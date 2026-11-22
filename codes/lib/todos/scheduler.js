@@ -14,6 +14,7 @@ import { sameWallClock } from "../scheduling/time.js";
 import { scheduleWork } from "../agent-queue.js";
 import { getAgent } from "../agents-store.js";
 import { isAgentThreadId } from "../web/conversations.js";
+import { getUserTodosEnabled } from "../user-settings.js";
 
 const TICK_MS = 1000;
 const inFlight = new Set();
@@ -56,8 +57,11 @@ function notifyChanged() {
 
 function tick() {
     if (!runAgentTodo && !remindUserTodo) return;
+    const userOn = getUserTodosEnabled();
     for (const due of listDueTodos()) {
         const item = due.item;
+        // 직접 할 일이 꺼져 있으면 사용자 할 일(위임 포함)은 알림·자동 실행 모두 건드뛴다.
+        if (!userOn && (item.list || "user") === "user") continue;
         const key = flightKey(item.id);
         if (inFlight.has(key)) continue;
         if (item.kind === "cron" && item.consumedSlot && item.nextRunAt && sameWallClock(item.consumedSlot, item.nextRunAt, item.timezone)) {

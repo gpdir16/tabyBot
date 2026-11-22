@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import { MAX_REASON, MAX_RUNS, clip, readStore, writeStore } from "./persist.js";
 import { executorIdOf, isRunning, listTodos, publicTodo } from "./items.js";
 import { bumpNextRun, pendingSlotDelivered } from "./when.js";
+import { getUserTodosEnabled } from "../../user-settings.js";
 
 // ── 에이전트 실행 상태(배정·대기·완료·재조정). ──
 
@@ -173,7 +174,8 @@ export function reconcileRuns() {
 
 export function formatTodosForPrompt(agentId) {
     const { items, suggestions } = listTodos();
-    const open = items.filter((row) => row.status === "open" && (row.list || "user") === "user");
+    const userOn = getUserTodosEnabled();
+    const open = userOn ? items.filter((row) => row.status === "open" && (row.list || "user") === "user") : [];
     const jobs = items.filter((row) => row.status === "open" && (row.list || "user") === agentId);
     const lines = open.map((row) => {
         const when = row.when ? ` · ${row.when}` : "";
@@ -188,7 +190,7 @@ export function formatTodosForPrompt(agentId) {
                 : "";
         return `- \`${row.id}\` ${row.title}${when}${assigned}${offers}${mine}${offered}${periodDone}${lastEdit}`;
     });
-    const pending = suggestions.map((row) => {
+    const pending = (userOn ? suggestions : []).map((row) => {
         const who = row.agentName || row.agentId || "agent";
         return `- [${row.kind}] ${row.title || row.targetId}, ${who}${row.reason ? `: ${row.reason}` : ""}`;
     });

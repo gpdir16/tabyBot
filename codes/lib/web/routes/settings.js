@@ -348,6 +348,7 @@ function buildSettingsPayload() {
         thinkingLevelsByProvider,
         showReplyFooter: config.showReplyFooter !== false, // 레거시: 이제 UI에서 쓰지 않는다(활동 탭으로 이동). 이전 클라이언트 호환용으로만 남긴다
         updateCheckEnabled: config.updateCheckEnabled !== false,
+        userTodosEnabled: config.userTodosEnabled !== false,
         allTabExcludesFoldered: config.allTabExcludesFoldered === true,
         foldersInList: config.foldersInList === true,
         onboardingDismissed: config.onboardingDismissed === true,
@@ -407,6 +408,7 @@ const BOOLEAN_FIELDS = [
     "foldersInList",
     "onboardingDismissed",
     "compressOnModelChange",
+    "userTodosEnabled",
 ];
 const MAX_AUTO_MODEL_CANDIDATES = 30;
 

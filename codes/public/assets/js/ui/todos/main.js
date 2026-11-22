@@ -154,6 +154,13 @@
             closeHandPop();
         });
         state.on("todos", onTodosChanged);
+        // 직접 할 일 스위치(설정)가 바뀌면 서버가 목록도 필터링하므로 다시 받아 그린다.
+        state.on("settings", () => {
+            if (!C.isOpen()) return;
+            C.refresh().catch(() => {
+                // 실패해도 다음 이벤트 때 다시 받는다
+            });
+        });
         // 에이전트가 바뀌면 행의 담당 이름이 달라진다(할 일 창들은 screen.on으로 windows.js가 다시 그린다).
         state.on("bots", () => {
             if (C.isOpen()) C.build();

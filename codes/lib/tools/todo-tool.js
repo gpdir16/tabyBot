@@ -1,4 +1,5 @@
 import { addSuggestion, addTodo, completeTodo, getTodo, listTodos, offerHandoff, removeTodo, updateTodo, withdrawHandoff } from "../todos/store.js";
+import { getUserTodosEnabled } from "../user-settings.js";
 import { queueTodoNow } from "../todos/scheduler.js";
 import { getAgent } from "../agents-store.js";
 import { isAgentThreadId } from "../web/conversations.js";
@@ -208,10 +209,11 @@ function emitIfOk(result) {
 const TODO_TOOL_HANDLERS = {
     todo_list(_args, _ctx, agentId) {
         const { items, suggestions, recovered } = listTodos();
+        const userOn = getUserTodosEnabled();
         return {
-            todos: items.filter((row) => (row.list || "user") === "user"),
+            todos: userOn ? items.filter((row) => (row.list || "user") === "user") : [],
             automations: items.filter((row) => (row.list || "user") === agentId),
-            suggestions,
+            suggestions: userOn ? suggestions : [],
             recovered,
         };
     },
@@ -312,10 +314,14 @@ const TODO_TOOL_HANDLERS = {
     },
 };
 
+// 사용자 할 일(직접 할 일)을 대상으로 하는 도구들. 설정에서 기능이 꺼져 있으면 아예 부르지 못하게 막는다.
+const USER_TODO_TOOLS = new Set(["todo_suggest", "todo_offer", "todo_withdraw", "todo_complete"]);
+
 export function executeTodoTool(name, args, ctx = {}) {
     const agentId = ctx.agentId;
     if (!agentId) return { error: "no agent in this turn" };
     const handler = Object.hasOwn(TODO_TOOL_HANDLERS, name) ? TODO_TOOL_HANDLERS[name] : null;
     if (!handler) return { error: `Unknown todo tool: ${name}` };
+    if (USER_TODO_TOOLS.has(name) && !getUserTodosEnabled()) return { error: "user_todos_disabled" };
     return handler(args, ctx, agentId);
 }

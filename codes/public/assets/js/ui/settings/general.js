@@ -90,6 +90,17 @@
             ]),
         );
 
+        sec.append(T.h("hr", { class: "divider" }));
+
+        // 직접 할 일(사용자 할 일) 기능 전체 스위치. 끄면 목록·에이전트 도구·스케줄러까지 모두 끈다.
+        sec.append(
+            T.h("div", { class: "set-row" }, [
+                T.h("div", { class: "set-label", text: t("userTodosEnabled") }),
+                C.switchEl(s.userTodosEnabled !== false, (v) => C.put({ userTodosEnabled: v }), t("userTodosEnabled")),
+            ]),
+        );
+        sec.append(T.h("div", { class: "set-desc", text: t("userTodosEnabledDesc") }));
+
         // 설치 창을 열 수 있으면 그 창을, 못 여는 모바일 브라우저(iOS 등)면 직접 추가하는 방법을 띄운다.
         if (T.notifications?.canInstall() || T.notifications?.canGuideInstall()) {
             sec.append(

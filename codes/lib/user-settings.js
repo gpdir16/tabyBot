@@ -8,6 +8,12 @@ export function getUserUpdateCheckEnabled(config = loadUserConfig()) {
     return null;
 }
 
+// 사용자 할 일(직접 할 일) 기능 전체 스위치. 끄면 UI 목록·에이전트 도구·스케줄러 알림까지 모두 끈다.
+// 자동화(봇 소유 잡)는 이 설정과 무관하게 계속 돌아간다.
+export function getUserTodosEnabled(config = loadUserConfig()) {
+    return config.userTodosEnabled !== false;
+}
+
 export const NSFW_LEVELS = ["strict", "moderate", "explicit"];
 const DEFAULT_NSFW_LEVEL = "moderate";
 

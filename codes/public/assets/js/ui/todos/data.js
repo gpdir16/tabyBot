@@ -106,6 +106,11 @@
     async function addFromComposer(title, assigneeId) {
         const text = String(title || "").trim();
         if (!text) return false;
+        // 직접 할 일이 설정에서 꺼져 있으면 추가 자체를 막는다(자동화는 별도 경로).
+        if (state.state.settings?.userTodosEnabled === false) {
+            T.toast.show("error", t("userTodosDisabled"));
+            return false;
+        }
         try {
             const r = await T.api.createTodo({ title: text, timezone: C.serverTz(), assigneeId: assigneeId || undefined });
             C.scrollToRow = { id: r?.item?.id || "", until: Date.now() + 900 };
