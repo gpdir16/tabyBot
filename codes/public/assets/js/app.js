@@ -183,15 +183,10 @@
         }
     }
 
-    function syncViewportHeight() {
-        if (window.scrollY) window.scrollTo(0, 0);
-        const vv = window.visualViewport;
-        const raw = Math.round(vv?.height || window.innerHeight);
-        const textEntry = isTextEntry(document.activeElement || document.body);
-        const touchVv = !!vv && coarsePointer?.matches;
-        // 키보드가 닫혀 있는데 갑자기 줄어든 읽기가 오면(iOS가 닫힌 뒤에도 몇 번이고 보내는 값), 바로 믿지
-        // 않고 이만큼 버텨야 진짜 변화(회전 등)로 받아들인다. 확정 전에는 지금 높이를 유지한다.
-        // 데스크톱은 확대/축소로 visualViewport가 줄어드는 것과 겹치지 않게 터치 기기에서만 본다.
+    // 키보드가 닫혀 있는 상태에서 줄어든 읽기가 오면 바로 믿지 않고 잠깐 지켜 본다.
+    // iOS는 키보드를 닫은 뒤에도 몇 번이고 줄어든 높이를 보내므로, 이만큼 버틴 값만 진짜 변화(회전 등)로 받는다.
+    // 되돌아올 때는 확정 표시를 걸어 다음 동기화가 그 높이를 받아들이게 한다. 축소가 아니면 타이머를 거둔다.
+    function gateShrink(raw, textEntry, touchVv) {
         const shrinkPending = touchVv && !textEntry && appliedHeight && raw < appliedHeight - 1 && !shrinkConfirmed;
         if (shrinkPending) {
             if (!shrinkTimer) {
@@ -205,12 +200,24 @@
                     }
                 }, SHRINK_CONFIRM_MS);
             }
-        } else if (shrinkTimer) {
+            return appliedHeight; // 확정 전에는 지금 높이를 유지한다
+        }
+        if (shrinkTimer) {
             clearTimeout(shrinkTimer);
             shrinkTimer = 0;
             shrinkConfirmed = false;
         }
-        const height = shrinkPending ? appliedHeight : raw;
+        return raw;
+    }
+
+    function syncViewportHeight() {
+        if (window.scrollY) window.scrollTo(0, 0);
+        const vv = window.visualViewport;
+        const raw = Math.round(vv?.height || window.innerHeight);
+        const textEntry = isTextEntry(document.activeElement || document.body);
+        const touchVv = !!vv && coarsePointer?.matches;
+        const height = gateShrink(raw, textEntry, touchVv);
+        const shrinkPending = height !== raw;
         const changed = vvLastHeight && Math.abs(height - vvLastHeight) > 1;
         // 열림 판정: 텍스트 입력 중이고 뷰포트가 확실히 줄었을 때만 키보드가 열린 것으로 본다.
         const kbOpen = touchVv && textEntry && !!vvFullHeight && vvFullHeight - height > 100;
