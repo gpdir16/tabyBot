@@ -12,6 +12,17 @@
         if (typeof marked === "undefined" || typeof DOMPurify === "undefined") return;
         try {
             marked.use({ gfm: true, breaks: true });
+            // ~를 취소선으로 바꾸지 않는다: 이 marked 버전은 tokenizer.del 오버라이드를 무시하므로
+            // walkTokens에서 del 토큰을 원본 텍스트(~포함)로 되돌려 "10개~30개" 같은 범위 표기를 지킨다.
+            marked.use({
+                walkTokens(token) {
+                    if (token.type === "del") {
+                        token.type = "text";
+                        token.text = token.raw;
+                        delete token.tokens;
+                    }
+                },
+            });
             // 외부 링크: 새 탭 + opener 차단
             DOMPurify.addHook("afterSanitizeAttributes", (node) => {
                 if (node.tagName === "A") {
@@ -25,6 +36,16 @@
         ready = true;
     }
 
+    /* 한국어 볼드 실패 수정: ** 바로 앞이 문장부호(따옴표·괄호 등)이고 뒤가 글자면 이 버전의
+       marked는 강조를 닫지 못한다("\"도미노\"**야"). 문장부호와 ** 사이에 zero-width space를
+       넣으면 열고 닫힘이 모두 정상 처리된다. *** 시퀀스와 코드펜스·인라인 코드 안은 건드리지 않는다. */
+    function fixCjkEmphasis(src) {
+        return src
+            .split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/g)
+            .map((seg, i) => (i % 2 === 1 ? seg : seg.replace(/(?<=[\p{P}\p{S}])(?<!\*)\*\*(?!\*)(?=\p{L})/gu, "\u200B**")))
+            .join("");
+    }
+
     // 마크다운 문자열을 살균된 DOM 컨테이너(div.md)로 바꾼다.
     function render(text, opt) {
         const o = opt || {};
@@ -35,7 +56,7 @@
         let html = null;
         if (ready) {
             try {
-                html = DOMPurify.sanitize(marked.parse(src));
+                html = DOMPurify.sanitize(marked.parse(fixCjkEmphasis(src)));
             } catch (_) {
                 html = null;
             }
