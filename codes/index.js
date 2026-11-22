@@ -14,6 +14,12 @@ import { prepareAllProfiles, shutdownComputer } from "./lib/web/computer.js";
 import { deleteOnceSecrets } from "./lib/secrets/store.js";
 import { flushUsageLog } from "./lib/llm/usage-log.js";
 
+// 오래 돌려야 하는 개인 서버라, 한 번의 미처리 거부로 프로세스가 통째로 죽지 않게 막는다.
+// 원인을 로그로 남겨 두고 계속 돌린다(예: 능동 체크인이 API 키 없는 설정으로 모델을 호출한 경우).
+process.on("unhandledRejection", (err) => {
+    console.error("tabyBot: unhandled rejection (서버는 계속 돕니다):", err?.stack || err);
+});
+
 async function shutdown() {
     shutdownComputer();
     flushUsageLog();

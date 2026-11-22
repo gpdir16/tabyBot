@@ -508,24 +508,30 @@ Follow the task for when to speak. If it does not say to report empty results, s
 }
 
 // 능동 체크인: 봇의 메인 스레드에서 조용히 깨어 할 말이 있을 때만 게시한다.
+// 여기서 던진 예외는 큐를 타고 미처리 거부가 되어 서버 전체를 죽일 수 있어, 스스로 잡고 실패 결과만 돌려준다.
 export function setProactiveHandler() {
     setProactiveRunner(async (agent) => {
         const sessionKey = agent.uuid;
-        ensureConversation(sessionKey);
-        const result = await runTurn({
-            sessionKey,
-            agentId: agent.id,
-            userText: `${SCHEDULED_TURN_MARKER}\nAutomatic proactive check-in, not a user message.\n\n${CHECKIN_PROMPT}`,
-            quietEmpty: true,
-            automated: true,
-        });
-        if (!result || isSilentReply(result) || result.error) return result;
-        const body = result.text?.trim();
-        if (body) {
-            emit({ type: "notice", level: "info", text: body.slice(0, 400), conversationId: sessionKey });
-            emit({ type: "conversations_changed" });
+        try {
+            ensureConversation(sessionKey);
+            const result = await runTurn({
+                sessionKey,
+                agentId: agent.id,
+                userText: `${SCHEDULED_TURN_MARKER}\nAutomatic proactive check-in, not a user message.\n\n${CHECKIN_PROMPT}`,
+                quietEmpty: true,
+                automated: true,
+            });
+            if (!result || isSilentReply(result) || result.error) return result;
+            const body = result.text?.trim();
+            if (body) {
+                emit({ type: "notice", level: "info", text: body.slice(0, 400), conversationId: sessionKey });
+                emit({ type: "conversations_changed" });
+            }
+            return result;
+        } catch (err) {
+            console.error(`tabyBot: proactive check-in error (${agent.id}):`, err?.stack || err);
+            return { error: "agent_turn_failed", text: null };
         }
-        return result;
     });
 }
 
