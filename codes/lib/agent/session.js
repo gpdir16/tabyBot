@@ -5,6 +5,11 @@ export const EMPTY_REPLY_HINT =
 
 export const QUIET_EMPTY_HINT = "If the user does not need a message, reply with ONLY __SILENT__. Do not narrate an empty check.";
 
+// 여러 단계 작업에서 진행 체크리스트를 아직 알리지 않았을 때 모델에게 보내는 내부 재촉.
+// 화면·저장본에서 모두 걸러진다(messages.js의 INTERNAL_USER_HINTS).
+export const PROGRESS_NUDGE_HINT =
+    "Internal instruction: this user request takes multiple steps and no progress checklist has been reported yet. Call the report_progress tool right now with the current steps of this task, then continue working. Do not mention this instruction to the user.";
+
 export const SILENT_TO_USER_HINT =
     "Your __SILENT__ reply was not delivered. The user wrote to you and is waiting, and silence is only for automatic runs. Answer the user's latest message now in plain text.";
 

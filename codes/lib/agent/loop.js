@@ -10,7 +10,7 @@ import { countMessagesTokens, countRequestTokens, countTokens } from "./context.
 import { learnTokenScale } from "../llm/token-estimate.js";
 import { firstAgentId, firstAgent, getAgent } from "../agents-store.js";
 import { buildPendingUserMessages } from "./history/messages.js";
-import { EMPTY_REPLY_HINT, QUIET_EMPTY_HINT, SILENT_TO_USER_HINT } from "./session.js";
+import { EMPTY_REPLY_HINT, PROGRESS_NUDGE_HINT, QUIET_EMPTY_HINT, SILENT_TO_USER_HINT } from "./session.js";
 import { purgeOnceSecrets } from "./user-ask.js";
 
 const SILENT_REPLY_TOKEN = "__SILENT__";
@@ -92,6 +92,7 @@ class AgentTurn {
         contextBaseLength,
         session,
         setStatus,
+        onToolProgress,
         onTextDelta,
         onCheckpoint,
         quietEmpty,
@@ -99,6 +100,7 @@ class AgentTurn {
         maxEmptyReplyRetries,
         cacheKey,
         toolTokens,
+        automated = false,
     }) {
         this.llm = llm;
         this.cacheKey = cacheKey || null;
@@ -108,6 +110,10 @@ class AgentTurn {
         this.contextBaseLength = contextBaseLength;
         this.session = session;
         this.setStatus = setStatus;
+        this.onToolProgress = onToolProgress;
+        this.automated = automated;
+        // 사용자가 시킨 여러 단계 작업에서 진행 미보고를 한 번만 재촉하는 플래그.
+        this.progressNudged = false;
         this.onTextDelta = onTextDelta;
         this.onCheckpoint = onCheckpoint;
         this.quietEmpty = quietEmpty;
@@ -349,6 +355,10 @@ class AgentTurn {
             }
             this.toolCallCount += 1;
 
+            // 도구 실행 시작/종료를 화면에 흘린다(진행 체크리스트용).
+            const toolProgress = (phase) => this.onToolProgress?.({ toolCallId: tc.id, name: tc.function.name, phase, at: new Date().toISOString() });
+            toolProgress("start");
+
             if (this.session) this.session.toolRunning = true;
             const result = await executeTool(tc.function.name, parsed.args, {
                 ...toolContext,
@@ -367,6 +377,18 @@ class AgentTurn {
             });
 
             this.pushToolResult(tc.id, result);
+            toolProgress("end");
+            // 사용자가 시킨 여러 단계 작업인데 진행 체크리스트를 아직 안 알렸으면 한 번 재촉한다.
+            // 화면·저장본에 보이지 않는 내부 지시문이다(session.js의 PROGRESS_NUDGE_HINT).
+            if (
+                !this.automated &&
+                !this.progressNudged &&
+                this.toolCallCount >= 3 &&
+                !this.messages.some((m) => Array.isArray(m.tool_calls) && m.tool_calls.some((tc2) => tc2.function?.name === "report_progress"))
+            ) {
+                this.progressNudged = true;
+                this.messages.push({ role: "user", content: PROGRESS_NUDGE_HINT, at: new Date().toISOString() });
+            }
             if (this.stopRequested) {
                 this.pushSkippedToolResults(toolCalls, toolIndex + 1);
                 this.checkpoint();
@@ -477,6 +499,7 @@ async function runAgentTurn(
         agentId = null,
         onTextDelta,
         onStatusPhase,
+        onToolProgress,
         attachments = [],
         session = null,
         history = null,
@@ -487,6 +510,7 @@ async function runAgentTurn(
         silenceHint = null,
         todoId = null,
         userMessageMeta = null,
+        automated = false,
     } = {},
 ) {
     clearFileReadCache();
@@ -543,6 +567,7 @@ async function runAgentTurn(
         contextBaseLength,
         session,
         setStatus,
+        onToolProgress,
         onTextDelta,
         onCheckpoint,
         quietEmpty,
@@ -550,6 +575,7 @@ async function runAgentTurn(
         maxEmptyReplyRetries,
         cacheKey: resolvedSessionKey,
         toolTokens,
+        automated,
     });
 
     if (turn.stopRequested) return turn.stopped(null);

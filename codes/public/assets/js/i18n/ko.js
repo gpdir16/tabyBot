@@ -353,6 +353,7 @@
         statModelCalls: "모델 호출 {n}회",
         statToolCalls: "도구 호출 {n}회",
         statTokens: "토큰 {used} / {window}",
+        progressCount: "완료 {done} / {total}",
         activityTitle: "활동",
         activityContext: "컨텍스트",
         turnsAll: "모든 턴",

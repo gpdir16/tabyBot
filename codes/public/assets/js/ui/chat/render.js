@@ -256,7 +256,7 @@
             asksEl,
             interEl,
             stream,
-            toolN: -1,
+            progressSig: null,
             interN: -1,
             askSig: "",
             labelKey: null,
@@ -301,12 +301,17 @@
             C.liveEls.interEl.classList.toggle("hidden", !live.intermediate.length);
         }
 
-        // 도구 카드
-        if (live.tools.length !== C.liveEls.toolN) {
-            C.liveEls.toolN = live.tools.length;
-            C.liveEls.toolsEl.replaceChildren(...live.tools.map(C.buildToolCard));
-            C.liveEls.toolsEl.classList.toggle("hidden", !live.tools.length);
+        // 작업 진행 체크리스트(report_progress가 선언한 단계). 단계·도구 변화를 시그니처로 감지한다.
+        const progressSig = `${live.progress?.length || 0}:${live.progress?.filter((s) => s.done).length || 0}:${live.tools.length}:${live.tools.some((x) => x.phase !== "end") ? 1 : 0}`;
+        if (progressSig !== C.liveEls.progressSig) {
+            C.liveEls.progressSig = progressSig;
+            T.progressUI.render(C.liveEls.toolsEl, live);
+            // 단계가 채워지거나 늘어날 때 답변 하단 고정이면 부드럽게 따라 내려간다.
+            if (C.pinnedBottom) C.scrollToBottom(true);
         }
+        // 단계 체크리스트가 "작업 중"을 대신 보여 주는 동안에는 ●●● 거품 껍데기를 숨긴다.
+        // 텍스트가 없는 라이브 버블은 24×14px 조각으로 남아 깨져 보인다(CSS :has와 이중 보장).
+        C.liveEls.bubble.classList.toggle("hidden", !live.text && (live.progress?.length || 0) > 0);
 
         // ask 카드(답변/해제 상태 변화도 재구성). 이력에 이미 저장된 질문은 제자리 카드가 맡는다.
         const liveAsks = live.asks.filter((a) => !C.askedIds?.has(a.askId));

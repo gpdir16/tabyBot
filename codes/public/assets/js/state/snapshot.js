@@ -133,6 +133,8 @@
         applyDelta: C.applyDelta,
         applySay: C.applySay,
         applyTool: C.applyTool,
+        applyToolProgress: C.applyToolProgress,
+        applyProgress: C.applyProgress,
         applyAsk: C.applyAsk,
         applyAskResolved: C.applyAskResolved,
         applyUserMessage: C.applyUserMessage,

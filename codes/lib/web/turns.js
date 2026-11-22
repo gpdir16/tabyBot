@@ -246,6 +246,9 @@ export async function runTurn({
                 attachments: appendToRecovery ? [] : attachments,
                 userMessageMeta: appendToRecovery || !messageId ? null : { id: messageId, at: messageAt },
                 onStatusPhase: (phase, detail) => status(phase, detail),
+                // 도구 실행 시작/종료: 진행 체크리스트를 위한 이벤트. 그룹 방은 bus가 speaker를 덧붙인다.
+                onToolProgress: (event) => emit({ type: "tool_progress", conversationId: sessionKey, ...event, automated: automated || undefined }),
+                automated: automated || false,
                 onTextDelta: (text, full) => deltas.push(text, full),
                 onCheckpoint: automated
                     ? undefined // 자동 턴은 중간 체크포인트를 쓰지 않는다. 무의미 턴이면 통째로 저장을 건너뛴다.

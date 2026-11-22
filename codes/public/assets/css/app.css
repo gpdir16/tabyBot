@@ -590,7 +590,7 @@ kbd {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: var(--sp-2);
+    gap: 3px;
     max-width: 88%;
     min-width: 0;
     position: relative;
@@ -899,6 +899,214 @@ kbd {
     to {
         background-position: 8em 0;
     }
+}
+
+/* ── 작업 진행 체크리스트(라이브 블록, 말풍선) ─────────────
+   재질은 .bubble을 그대로 쓰고, 배치와 세로 한도만 보탠다.
+   단계 선언이 없으면 이 카드는 뜨지 않고 기존 ●●● 거품이 폴백 인디케이터가 된다. */
+.progress-bubble {
+    min-width: 240px;
+    max-width: min(78%, 420px);
+    padding: 9px 12px;
+    font-size: var(--fs-s);
+}
+.progress-bubble .progress-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 4px;
+}
+.progress-bubble .nt-bar {
+    flex: 1;
+    height: 4px;
+    margin-top: 0; /* 기본 .nt-bar의 margin-top이 헤드 정렬을 어긋나게 한다 */
+}
+/* 채워진 구간 위로 accent 그라데이션이 흐른다(텍스트 shimmer와 같은 순환 방식) */
+.progress-bubble .nt-bar.progress-flow > i {
+    background-image: linear-gradient(90deg, var(--accent) 0%, var(--accent) 35%, #66b2ff 50%, var(--accent) 65%, var(--accent) 100%);
+    background-size: 8em 100%;
+    background-repeat: repeat-x;
+    animation: shimmer 1.4s linear infinite;
+    transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+    .progress-bubble .nt-bar.progress-flow > i {
+        background-image: none;
+        animation: none;
+    }
+}
+.progress-bubble .progress-count {
+    flex: none;
+    font-size: var(--fs-xs);
+    line-height: 1;
+    font-weight: 600;
+    color: var(--text-secondary);
+    font-feature-settings: "tnum";
+    letter-spacing: 0.01em;
+    user-select: none;
+}
+/* 스크롤 영역 위·아래 가장자리의 점진적 블러(헤더·입력창의 pblur 재사용) */
+.progress-viewport {
+    position: relative;
+}
+/* 목록이 넘치면 글자·마커도 가장자리에서 점진적으로 사라져야 "점진적"이 보인다.
+   .pblur는 그 뒤에 깔린 카드색 그라데이션, 여기는 스크롤 콘텐츠 자체의 페이드. */
+.progress-viewport .progress-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 96px; /* 완료 3단계쯤 보이고 넘으면 이 영역만 스크롤 */
+    overflow-y: auto;
+    scrollbar-width: none; /* 얇은 스크롤바가 블러 줄처럼 보이지 않게 — 페이드가 스크롤 힌트 */
+    overscroll-behavior: contain;
+}
+/* 목록이 실제로 넘칠 때만 글자·마커도 가장자리에서 점진적으로 사라지게.
+   updateFades가 스크롤 위치에 따라 --m-top/--m-bottom을 0~18px로 토글한다.
+   양끝에선 해당 끝은 켜고 반대쪽은 0이라 선명하게 보인다. */
+.progress-viewport .progress-steps.overflowing {
+    --m-top: 24px;
+    --m-bottom: 24px;
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--m-top), #000 calc(100% - var(--m-bottom)), transparent);
+    mask-image: linear-gradient(to bottom, transparent, #000 var(--m-top), #000 calc(100% - var(--m-bottom)), transparent);
+}
+.progress-viewport .progress-steps.at-top {
+    --m-top: 0px;
+}
+.progress-viewport .progress-steps.at-bottom {
+    --m-bottom: 0px;
+}
+.progress-viewport .progress-steps::-webkit-scrollbar {
+    display: none;
+}
+/* 카드의 가장자리는 두 겹으로 만든다:
+   ① .pfade: 카드 배경색 → 투명의 그라데이션(항상 이음이 없음)
+   ② .pblur: 카드 배경색 마스크를 씌워 리스트 글자·마커만 점진적으로 사라지게.
+      어두운 배경 위에 쌓는 헤더용 pblur를 그대로 쓰면 밝은 카드 위에서 나중 블러 층이
+      흐리기보다 어둡게 쌓여 나타나지 않는 사각 영역이 뚝 나뉘어 보인다.
+      그 마스크는 배경색 자체가 아니라 알파(불투명도)로 재지정한다. */
+.progress-viewport .pf-top,
+.progress-viewport .pf-bottom {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 12px;
+    z-index: 1;
+    pointer-events: none;
+}
+.progress-viewport .pf-top {
+    top: 0;
+    bottom: auto;
+}
+.progress-viewport .pf-bottom {
+    inset: auto 0 0 0;
+    transform: scaleY(-1); /* 위쪽 레이어의 카드색 → 투명 그라데이션을 아래로 뒤집는다 */
+}
+/* 카드용 페이드: 시작점은 카드색 100%, 끝점은 투명 — 여덟 층 알파 합성으로 만드는 점진적 그라데이션.
+   .pblur 클래스는 헤더·입력창에서 파생된 inset/position/transform 규칙까지 끌어오므로
+   여기선 콘텐츠(층별 채움)만 담당하고, 레이아웃은 위 .pf-top/.pf-bottom이 결정한다.
+   (.pblur.flip의 inset:-10px 같은 헤더 전용 규칙이 목록까지 새면 뷰포트 바깥으로 튄다.) */
+.progress-viewport .pblur {
+    /* 카드 배경 밑으로 둔다 — 카드색 층이 글자·마커 위를 덤으면 반투명한 사각 밴드로 보인다. */
+    z-index: -1;
+    pointer-events: none;
+}
+.progress-viewport .pblur > i {
+    position: absolute;
+    inset: 0;
+    background-color: var(--surface-2);
+    -webkit-mask-image: linear-gradient(to bottom, #000 var(--r), transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 var(--r), transparent 100%);
+}
+/* 첫 층을 opacity 1.0으로 두면 시작점(y=0)은 카드색이 100% 덮여 투명 이음 자체가 없다.
+   (여기서 시작 alpha가 0.71이었던 게 "뚝 끊겨 보이는" 근본 원인.)
+   이후 층은 1/2^k로 점반하며 끝으로 갈수록 급속히 투명해진다. */
+.progress-viewport .pblur > i:nth-child(1) {
+    opacity: 1;
+    --r: 0%;
+}
+.progress-viewport .pblur > i:nth-child(2) {
+    opacity: 0.25;
+    --r: 14%;
+}
+.progress-viewport .pblur > i:nth-child(3) {
+    opacity: 0.125;
+    --r: 26%;
+}
+.progress-viewport .pblur > i:nth-child(4) {
+    opacity: 0.0625;
+    --r: 38%;
+}
+.progress-viewport .pblur > i:nth-child(5) {
+    opacity: 0.03125;
+    --r: 52%;
+}
+.progress-viewport .pblur > i:nth-child(6) {
+    opacity: 0.015625;
+    --r: 64%;
+}
+.progress-viewport .pblur > i:nth-child(7) {
+    opacity: 0.0078125;
+    --r: 76%;
+}
+.progress-viewport .pblur > i:nth-child(8) {
+    opacity: 0.00390625;
+    --r: 88%;
+}
+.progress-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    font-size: var(--fs-s);
+    line-height: 1.4;
+    color: var(--text-secondary);
+}
+/* 세 마커(check · circle-fill · circle)는 모두 같은 14px 박스 — 행 정렬이 절대 어긋나지 않는다 */
+.progress-row .prog-mark {
+    display: block; /* 인라인 기본값의 베이스라인 어긋남 원천 차단 */
+    width: 14px;
+    height: 14px;
+    margin-top: 2px; /* 18px 줄의 광학 중심 */
+    flex: none;
+}
+.progress-row.done .prog-mark {
+    color: var(--success);
+}
+.progress-row.current .prog-mark {
+    color: var(--accent);
+    animation: progPulse 1.6s ease-in-out infinite;
+}
+.progress-row.todo .prog-mark {
+    color: var(--text-tertiary);
+}
+@keyframes progPulse {
+    0%,
+    100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.3;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .progress-row.current .prog-mark {
+        animation: none;
+    }
+}
+.progress-row.current .prog-name {
+    color: var(--text);
+    font-weight: 500;
+}
+.progress-row.done .prog-name {
+    color: var(--text-tertiary);
+}
+.progress-row .prog-name {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+/* 단계 체크리스트가 떠 있으면 ●●● 타이핑 거품은 숨긴다(같은 "작업 중"을 두 번 말하지 않게) */
+.msg-stack:has(.progress-bubble) .gen-label {
+    display: none;
 }
 
 /* ── 7. 마크다운 콘텐츠 ────────────────────────────────── */

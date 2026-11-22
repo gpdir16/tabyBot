@@ -170,6 +170,14 @@
             const call = msg.call || {};
             state.applyTool(msg.conversationId, call.name, call.argsSummary);
         },
+        tool_progress(msg) {
+            state.applySpeaker(msg.conversationId, msg.speaker, Boolean(msg.automated));
+            state.applyToolProgress(msg.conversationId, msg);
+        },
+        progress(msg) {
+            state.applySpeaker(msg.conversationId, msg.speaker, Boolean(msg.automated));
+            state.applyProgress(msg.conversationId, Array.isArray(msg.steps) ? msg.steps : []);
+        },
         turn_done(msg) {
             state.applyTurnDone(
                 msg.conversationId,

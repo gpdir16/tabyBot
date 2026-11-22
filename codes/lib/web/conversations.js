@@ -288,6 +288,59 @@ function askMessageFromToolCall(tc, result, at) {
 // ── 턴 상세 (활동 창의 턴 상세 창용) ────────────────────────
 // 화면용 턴 목록의 index로 원본 턴을 찾아, 모델이 오간 전체를 사용자 친화적 항목으로 재구성한다.
 // raw JSON은 그대로 보내지 않는다: 도구 호출은 {name, args}로, 결과는 짝지어 붙인다.
+
+// role:"tool" 결과를 tool_call_id로 모아 둔다.
+function toolResultMapOf(messages) {
+    const results = new Map();
+    for (const m of messages || []) {
+        if (m?.role !== "tool" || !m.tool_call_id) continue;
+        let parsed;
+        try {
+            parsed = JSON.parse(m.content);
+        } catch {
+            parsed = { text: String(m.content ?? "") };
+        }
+        results.set(m.tool_call_id, parsed);
+    }
+    return results;
+}
+
+// 사용자 메시지를 화면용 항목으로. 내부 지시·예약 턴 본문·비전 에코는 건너뛴다.
+function pushUserItems(items, m) {
+    if (Array.isArray(m.content)) return; // 비전 도구의 스크린샷 관찰 에코
+    const text = stripAttachedFiles(String(m.content ?? ""));
+    if (isInternalHintText(text.trim()) || isScheduledTurnText(text) || text.startsWith(PENDING_USER_PREFIX)) return;
+    items.push({ kind: "user", text });
+    for (const q of m.queued || []) {
+        const qt = stripAttachedFiles(String(q?.text ?? ""));
+        if (qt.trim()) items.push({ kind: "user", text: qt });
+    }
+}
+
+// assistant 메시지의 도구 호출을 화면용 항목으로 바꾼다. user_say는 발화로, 질문은 ask 항목으로 분리한다.
+function pushAssistantItems(items, m, results) {
+    const calls = [];
+    for (const tc of m.tool_calls || []) {
+        const name = tc?.function?.name;
+        if (!name) continue;
+        const args = parseToolArgs(tc) || {};
+        if (name === "user_say") {
+            const text = String(args.text ?? "").trim();
+            if (text && !isSilentMarkedText(text)) items.push({ kind: "say", text });
+            continue;
+        }
+        if (name === "user_ask" || name === "secret_request") {
+            const question = String(args.question || args.name || "").trim();
+            if (question) items.push({ kind: "ask", name, question, secret: name === "secret_request" });
+            continue;
+        }
+        calls.push({ name, args: parseToolArgs(tc), result: results.get(tc.id) ?? null });
+    }
+    const text = String(m.content ?? "").trim();
+    if (!calls.length && !text) return;
+    items.push({ kind: "assistant", text: text || "", calls });
+}
+
 export function getTurnDetail(id, index) {
     if (!isValidId(id)) return null;
     let raw;
@@ -300,57 +353,11 @@ export function getTurnDetail(id, index) {
     const turn = display[Number(index)];
     if (!turn) return null;
     const source = raw.find((t) => (turn.id ? t.id === turn.id : t.at === turn.at)) || turn;
-    const results = new Map();
-    for (const m of source.messages || []) {
-        if (m?.role !== "tool" || !m.tool_call_id) continue;
-        let parsed;
-        try {
-            parsed = JSON.parse(m.content);
-        } catch {
-            parsed = { text: String(m.content ?? "") };
-        }
-        results.set(m.tool_call_id, parsed);
-    }
+    const results = toolResultMapOf(source.messages);
     const items = [];
-    const pushCall = (calls, tc) => {
-        const name = tc?.function?.name;
-        if (!name) return;
-        calls.push({ name, args: parseToolArgs(tc), result: results.get(tc.id) ?? null });
-    };
     for (const m of source.messages || []) {
-        if (m?.role === "user") {
-            // 비전 도구의 스크린샷 관찰 에코(user role + 배열 본문, id 없음)는 건너뛴다.
-            if (Array.isArray(m.content)) continue;
-            const text = stripAttachedFiles(String(m.content ?? ""));
-            if (isInternalHintText(text.trim()) || isScheduledTurnText(text) || text.startsWith(PENDING_USER_PREFIX)) continue;
-            items.push({ kind: "user", text });
-            for (const q of m.queued || []) {
-                const qt = stripAttachedFiles(String(q?.text ?? ""));
-                if (qt.trim()) items.push({ kind: "user", text: qt });
-            }
-            continue;
-        }
-        if (m?.role !== "assistant") continue;
-        const calls = [];
-        for (const tc of m.tool_calls || []) {
-            const name = tc?.function?.name;
-            if (!name) continue;
-            const args = parseToolArgs(tc) || {};
-            if (name === "user_say") {
-                const text = String(args.text ?? "").trim();
-                if (text && !isSilentMarkedText(text)) items.push({ kind: "say", text });
-                continue;
-            }
-            if (name === "user_ask" || name === "secret_request") {
-                const question = String(args.question || args.name || "").trim();
-                if (question) items.push({ kind: "ask", name, question, secret: name === "secret_request" });
-                continue;
-            }
-            pushCall(calls, tc);
-        }
-        const text = String(m.content ?? "").trim();
-        if (!calls.length && !text) continue;
-        items.push({ kind: "assistant", text: text || "", calls });
+        if (m?.role === "user") pushUserItems(items, m);
+        else if (m?.role === "assistant") pushAssistantItems(items, m, results);
     }
     return { at: turn.at || null, status: turn.status || null, stats: turn.stats || null, items };
 }
@@ -366,26 +373,88 @@ export function toDisplayTurns(rawTurns) {
     const legacyQueuedSeen = new Set();
     for (const turn of rawTurns || []) {
         if (isDuplicateOfQueued(turn, absorbedIds, legacyQueuedSeen)) continue;
+        // 실행 중 턴의 중간 발화(user_say)는 라이브 버블이 단독으로 표시한다.
+        // 저장본에서도 버블을 만들면 라이브와 기록이 같은 말을 두 번 띄운다(근본: 단일 표시 출처).
+        const liveTurn = turn?.status === "in_progress";
         const toolResults = toolResultsOf(turn?.messages);
-        const messages = (turn?.messages || []).flatMap((m) => displayMessage(m, legacyQueuedSeen, toolResults));
-        // 도구 프레임 제거로 빈 turn이 되면 아예 생략. 질문 카드만 남은 턴과 방의 안내 줄도 화면에 남긴다.
+        // 턴에서 모델이 가장 먼저 출력한 본문: user_say 없이도 중간 발화로 보여 준다(작업 시작 안내).
+        // 같은 텍스트의 user_say가 뒤에 또 오면 중복이므로, 이 둘 중 먼저 것만 남기고 나중 것을 건너뛴다.
+        const firstTextIdx = (turn?.messages || []).findIndex(
+            (m) => m?.role === "assistant" && typeof m.content === "string" && m.content.trim() && !isSilentMarkedText(m.content),
+        );
+        const firstText = firstTextIdx >= 0 ? String(turn.messages[firstTextIdx].content || "").trim() : null;
+        const saySeen = new Set([firstText].filter(Boolean));
+        const messages = (turn?.messages || []).flatMap((m, mi) =>
+            displayMessage(m, legacyQueuedSeen, toolResults, firstTextIdx, mi, saySeen, liveTurn),
+        );
         if (messages.some((m) => m.role === "user" || m.role === "assistant" || m.role === "ask" || m.role === "notice"))
             turns.push({ ...turn, messages });
     }
+    collapseDuplicateUserMessages(turns);
     return turns;
 }
 
+// 같은 발화가 id를 달리 여러 번 저장된 경우(전송 경로 이중화로 원본과 줄바꿈만 다른 복사본이
+// 생기는 등) 화면에서는 하나만 남긴다. id가 달라 기존 흡수 필터(isDuplicateOfQueued)가
+// 못 걸러 내는 복사본이 대상이다. 판정은 공백·줄바꿈을 정규화한 본문이 같고 2분 안에 온 것.
+// 사이에 답변 등 다른 발화가 끼면 의도한 반복 발화이므로 묶지 않는다.
+const USER_DUP_WINDOW_MS = 120_000;
+
+function collapseDuplicateUserMessages(turns) {
+    let lastText = null;
+    let lastAt = 0;
+    for (const turn of turns) {
+        const kept = [];
+        for (const m of turn.messages) {
+            if (m?.role !== "user") {
+                kept.push(m);
+                lastText = null; // 답변이 끼면 새 발화다
+                continue;
+            }
+            const norm = String(m.content || "").replace(/\s+/g, ""); // 줄바꿈을 공백 없이 지운 복사본도 같은 발화다
+            const at = Date.parse(m.at || turn.at || "") || 0;
+            if (norm && norm === lastText && Math.abs(at - lastAt) <= USER_DUP_WINDOW_MS) continue;
+            kept.push(m);
+            lastText = norm || null;
+            lastAt = at;
+        }
+        turn.messages = kept;
+    }
+    // 묶음으로 빈 턴이 된 것은 화면에서 뺀다.
+    for (let i = turns.length - 1; i >= 0; i -= 1) {
+        const ms = turns[i].messages;
+        if (!ms.some((m) => m.role === "user" || m.role === "assistant" || m.role === "ask" || m.role === "notice")) turns.splice(i, 1);
+    }
+}
+
 // assistant 메시지 → 화면용 메시지 목록(보이지 않으면 빈 배열).
-function displayAssistant(m, toolResults) {
+// surfaceContent: 이 턴에서 모델이 가장 먼저 출력한 본문이다. user_say가 없어도 중간 발화 버블로 보여 준다.
+// saySeen: 이미 화면에 올라간 같은 텍스트(첫 본문 등) — user_say가 같은 말을 또 하면 건너뛴다.
+// liveTurn: 실행 중인 턴. 중간 발화(user_say·승격된 첫 본문)는 라이브 버블이 표시하므로 저장본에서는 뺀다.
+function displayAssistant(m, toolResults, surfaceContent = false, saySeen = new Set(), liveTurn = false) {
     if (Array.isArray(m.tool_calls) && m.tool_calls.length) {
-        // 툴 호출이 딸린 메시지의 본문은 내부 메모: user_say 호출의 text 인자만 사용자용 발화로 꺼내 버블로 남긴다.
+        // 툴 호출이 딸린 메시지의 본문은 원래 내부 메모다. 다만 턴의 첫 본문은 작업 시작 안내이므로
+        // user_say 호출이 없어도 중간 발화 버블로 남긴다(사용자 지시: 가장 먼저 출력한 답변은 중간 발화로 취급).
         // 질문 카드는 도구 호출 순서 그대로 끼워 넣어 발화와 시간 순서가 섞이지 않게 한다.
         const out = [];
+        const text = String(m.content || "").trim();
+        const said = (tc) => {
+            const args = parseToolArgs(tc);
+            return String(args?.text || "").trim();
+        };
+        const hasSay = m.tool_calls.some((tc) => tc?.function?.name === "user_say" && said(tc) && !isSilentMarkedText(said(tc)));
+        if (surfaceContent && text && !isSilentMarkedText(text) && !hasSay && !liveTurn) {
+            out.push({ role: "assistant", content: text, ...withTime(m) });
+            saySeen.add(text);
+        }
         for (const tc of m.tool_calls) {
             if (tc?.function?.name === "user_say") {
-                const args = parseToolArgs(tc);
-                const said = String(args?.text || "").trim();
-                if (said && !isSilentMarkedText(said)) out.push({ role: "assistant", content: said, ...withTime(m) });
+                if (liveTurn) continue; // 라이브 버블(intermediate)이 표시 중인 중간 발화다
+                const saidText = said(tc);
+                if (saidText && !isSilentMarkedText(saidText) && !saySeen.has(saidText)) {
+                    out.push({ role: "assistant", content: saidText, ...withTime(m) });
+                    saySeen.add(saidText);
+                }
                 continue;
             }
             const ask = askMessageFromToolCall(tc, toolResults?.get(tc.id), m.at);
@@ -443,7 +512,7 @@ function displayUser(m, legacyQueuedSeen) {
     return [publicMessage({ ...m, content })];
 }
 
-function displayMessage(m, legacyQueuedSeen, toolResults) {
+function displayMessage(m, legacyQueuedSeen, toolResults, firstTextIdx = -1, mi = -1, saySeen = new Set(), liveTurn = false) {
     if (m?.role === "user" && Array.isArray(m.content)) {
         // 비전 도구의 스크린샷 결과는 user role + 배열 본문으로 주입된다.
         // 사용자 발화가 아닌 내부 도구 에코이므로 버블로 만들지 않는다.
@@ -453,7 +522,7 @@ function displayMessage(m, legacyQueuedSeen, toolResults) {
     }
     // 도구 결과 프레임은 라이브 카드로만 보여준다. 발화 텍스트는 메신저 기록으로 남긴다.
     if (m?.role === "tool") return [];
-    if (m?.role === "assistant") return displayAssistant(m, toolResults);
+    if (m?.role === "assistant") return displayAssistant(m, toolResults, mi === firstTextIdx, saySeen, liveTurn);
     if (m?.role === "user" && typeof m.content === "string") return displayUser(m, legacyQueuedSeen);
     return [m?.attachments ? publicMessage(m) : m];
 }

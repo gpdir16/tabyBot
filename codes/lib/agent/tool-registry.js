@@ -9,6 +9,7 @@ import { userAskToolDefinitions, executeUserAskTool } from "../tools/user-ask-to
 import { secretToolDefinitions, executeSecretRequest } from "../tools/secret-tool.js";
 import { prepareToolSecrets, redactDeep, redactText } from "../secrets/vault.js";
 import { userSayToolDefinitions, executeUserSayTool } from "../tools/user-say-tool.js";
+import { progressToolDefinitions, executeProgressTool } from "../tools/progress-tool.js";
 import { vizToolDefinitions, executeVizTool } from "../tools/visualization.js";
 import { xvfbGuiToolDefinitions, executeXvfbGuiTool } from "../tools/xvfb-gui.js";
 import { browserToolDefinitions, BROWSER_TOOL_NAMES, executeBrowserTool } from "../tools/browser.js";
@@ -49,6 +50,7 @@ export async function getAllToolDefinitions() {
         ...userAskToolDefinitions,
         ...secretToolDefinitions,
         ...userSayToolDefinitions,
+        ...progressToolDefinitions,
         ...sessionSearchToolDefinitions,
         ...(listAgents().length ? consultAgentToolDefinitions : []),
         ...vizToolDefinitions,
@@ -85,6 +87,7 @@ async function runTool(name, args, ctx) {
         if (name === "user_ask") return await executeUserAskTool(name, args, ctx);
         if (name === "secret_request") return await executeSecretRequest(name, args, ctx);
         if (name === "user_say") return await executeUserSayTool(args, ctx);
+        if (name === "report_progress") return await executeProgressTool(args, ctx);
         if (name === "consult_agent") return await executeConsultAgent(name, args, ctx);
         if (name === "session_search") return await executeSessionSearchTool(name, args);
         if (name === "viz_create") return await executeVizTool(name, args);

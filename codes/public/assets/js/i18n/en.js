@@ -353,6 +353,7 @@
         statModelCalls: "{n} model calls",
         statToolCalls: "{n} tool calls",
         statTokens: "{used} / {window} tokens",
+        progressCount: "{done} / {total} done",
         activityTitle: "Activity",
         activityContext: "Context",
         turnsAll: "All turns",

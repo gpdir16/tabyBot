@@ -354,6 +354,7 @@
         statModelCalls: "モデル呼び出し {n}回",
         statToolCalls: "ツール呼び出し {n}回",
         statTokens: "トークン {used} / {window}",
+        progressCount: "完了 {done} / {total}",
         activityTitle: "アクティビティ",
         activityContext: "コンテキスト",
         turnsAll: "すべてのターン",

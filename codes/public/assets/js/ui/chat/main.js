@@ -223,6 +223,8 @@
         state.on("status", routeIfCurrent);
         state.on("delta", routeIfCurrent);
         state.on("tool", routeIfCurrent);
+        state.on("tool_progress", routeIfCurrent);
+        state.on("progress", routeIfCurrent);
         state.on("ask", routeIfCurrent);
         state.on("ask_resolved", routeIfCurrent);
         state.on("settings", () => {

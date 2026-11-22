@@ -13,6 +13,7 @@
             elapsedMs: null,
             text: "",
             tools: [],
+            progress: [],
             asks: [],
             intermediate: [],
             automated,
@@ -57,9 +58,11 @@
     function applyStatus(id, phase, detail, elapsedMs, automated = false) {
         const c = ensureLive(id, automated);
         if (phase) c.live.phase = phase;
-        // 툴 호출에 붙은 텍스트는 사용자에게 가지 않는 내부 메모: 버리기만 한다.
-        // 사용자용 중간 발화는 user_say 호출(applySay)로만 들어온다.
-        // 정본이 바뀌는 시점은 서버가 turns_changed로 따로 알린다.
+        // 도구 단계로 넘어가면 스트리밍 본문을 치운다. 다만 턴에서 아직 중간 발화가 하나도 없으면
+        // 그 본문은 모델이 가장 먼저 출력한 작업 시작 안내이므로, user_say 없이도 중간 발화 버블로 남긴다.
+        if (phase === "tools" && c.live.text.trim() && !c.live.intermediate.length) {
+            c.live.intermediate.push(c.live.text);
+        }
         if (phase === "tools") c.live.text = "";
         c.live.detail = detail || "";
         c.live.elapsedMs = elapsedMs != null ? elapsedMs : c.live.elapsedMs;
@@ -92,6 +95,29 @@
         const c = ensureLive(id);
         c.live.tools.push({ name: name || "", argsSummary: argsSummary || "" });
         C.emit("tool", { id });
+    }
+
+    // 도구 실행 시작/종료(tool_progress): 진행 체크리스트를 그리는 재료. 위 applyTool의 카드와는 별개다.
+    function applyToolProgress(id, msg) {
+        const c = ensureLive(id, Boolean(msg.automated));
+        const toolCallId = String(msg.toolCallId || "");
+        if (!toolCallId) return;
+        const phase = msg.phase === "end" ? "end" : "start";
+        const existing = c.live.tools.find((x) => x.toolCallId === toolCallId);
+        if (existing) {
+            existing.phase = phase;
+            if (msg.name) existing.name = String(msg.name);
+        } else {
+            c.live.tools.push({ toolCallId, name: String(msg.name || ""), phase });
+        }
+        C.emit("tool_progress", { id, toolCallId, phase });
+    }
+
+    // 모델이 report_progress로 선언한 단계 체크리스트(전체 상태 교체).
+    function applyProgress(id, steps) {
+        const c = ensureLive(id);
+        c.live.progress = Array.isArray(steps) ? steps : [];
+        C.emit("progress", { id });
     }
 
     function applyAsk(id, a) {
@@ -389,6 +415,8 @@
     C.applyDelta = applyDelta;
     C.applySay = applySay;
     C.applyTool = applyTool;
+    C.applyToolProgress = applyToolProgress;
+    C.applyProgress = applyProgress;
     C.applyAsk = applyAsk;
     C.applyAskResolved = applyAskResolved;
     C.normalizeTurn = normalizeTurn;
