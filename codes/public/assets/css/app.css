@@ -1818,6 +1818,9 @@ kbd {
     min-height: 44px;
     gap: 2px;
 }
+#composer .composer-row {
+    align-items: center;
+}
 #composerInput {
     flex: 1;
     min-width: 0;
@@ -5848,8 +5851,8 @@ body.sb-collapsed .btn-menu {
 }
 
 #composer {
-    padding: 0 var(--sp-1) var(--sp-1);
-    border-radius: 30px;
+    padding: 0 var(--sp-1);
+    border-radius: 26px;
     box-shadow: 0 0 24px rgba(0, 0, 0, 1);
 }
 
@@ -5942,6 +5945,15 @@ body.group-chat #btnHdrComputer {
     width: 100%;
     max-width: none;
     margin: 0;
+}
+
+/* 모바일 컴포저: 26px 라운딩 + 4px 인셋에서는 56px 첨부 칩의 모서리가 밖으로 나온다.
+   칩에만 위/왼쪽 여백을 줘 컴포저 안쪽에 들어오게 한다. (데스크톱 규칙과 무관) */
+@media (max-width: 860px) {
+    #composer .chips {
+        padding-top: var(--sp-2);
+        padding-left: var(--sp-1);
+    }
 }
 
 /* ── 휴대폰 전용(860px 이하) ───────────────────────────────
@@ -7131,12 +7143,20 @@ body.viewer-open {
         width: auto;
         max-width: 760px;
         margin: 0 auto;
-        padding: var(--sp-1);
+        border-radius: 16px;
     }
     #btnAttach,
     #btnSend {
-        width: 44px;
-        height: 44px;
+        width: 36px;
+        height: 36px;
+    }
+    #composer .chips {
+        padding: 0;
+        padding-top: var(--sp-1);
+    }
+    #composer .btn-send,
+    #composer .btn-icon {
+        border-radius: var(--radius-m);
     }
     .sb-scroll {
         padding: 0 0 var(--sp-2);
