@@ -95,6 +95,7 @@ class AgentTurn {
         onToolProgress,
         onTextDelta,
         onCheckpoint,
+        onPendingDelivered,
         quietEmpty,
         silenceHint,
         maxEmptyReplyRetries,
@@ -116,6 +117,8 @@ class AgentTurn {
         this.progressNudged = false;
         this.onTextDelta = onTextDelta;
         this.onCheckpoint = onCheckpoint;
+        // 대기 메시지가 실제 모델 입력에 들어간 순간 화면에 알린다(대기 표시를 내린다).
+        this.onPendingDelivered = onPendingDelivered;
         this.quietEmpty = quietEmpty;
         // 침묵을 되돌릴 때 붙이는 안내. 그룹 방에서는 누가 불렀는지에 맞춰 바꾼다.
         this.silenceHint = silenceHint || SILENT_TO_USER_HINT;
@@ -216,6 +219,10 @@ class AgentTurn {
         const messages = buildPendingUserMessages(pending);
         if (!messages.length) return false;
         this.messages.push(...messages);
+        // 이 시점부터는 모델 입력에 들어간 메시지다. 편집과 취소를 막고 화면의 대기 표시를 내린다.
+        const ids = messages.map((message) => message.id).filter(Boolean);
+        this.session.markDelivered?.(ids);
+        if (ids.length) this.onPendingDelivered?.(ids);
         return true;
     }
 
@@ -506,6 +513,7 @@ async function runAgentTurn(
         persistHistory = true,
         consultDepth = 0,
         onCheckpoint,
+        onPendingDelivered,
         quietEmpty = false,
         silenceHint = null,
         todoId = null,
@@ -570,6 +578,7 @@ async function runAgentTurn(
         onToolProgress,
         onTextDelta,
         onCheckpoint,
+        onPendingDelivered,
         quietEmpty,
         silenceHint,
         maxEmptyReplyRetries,

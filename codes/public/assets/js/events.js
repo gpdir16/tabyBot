@@ -69,7 +69,7 @@
 
     // 재생할 때는 내용을 그대로 다시 적용하지 않고 "그 대화를 다시 읽어라"로만 쓰는 이벤트.
     // 끊긴 사이에 지나간 사용자 메시지·턴 완료를 정본으로 되살린다(알림은 다시 울리지 않는다).
-    const REPLAY_AS_REFRESH = new Set(["user_message", "turn_done"]);
+    const REPLAY_AS_REFRESH = new Set(["user_message", "turn_done", "pending_changed", "pending_delivered"]);
 
     // hello는 서버 이벤트 번호의 기준점이다. 번호가 거꾸로 가면(서버 재시작) 중복 기록을 비우고,
     // 끊긴 사이의 이벤트를 폴링으로 되살린다.
@@ -201,7 +201,13 @@
             }
         },
         user_message(msg) {
-            state.applyUserMessage(msg.conversationId, msg.text || "");
+            state.applyUserMessage(msg.conversationId, msg.text || "", msg.messageId);
+        },
+        pending_changed(msg) {
+            state.applyPendingChanged(msg);
+        },
+        pending_delivered(msg) {
+            state.applyPendingDelivered(msg);
         },
         turns_changed(msg) {
             state.touchTurns(msg.conversationId);

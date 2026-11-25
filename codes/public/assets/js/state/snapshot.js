@@ -138,6 +138,8 @@
         applyAsk: C.applyAsk,
         applyAskResolved: C.applyAskResolved,
         applyUserMessage: C.applyUserMessage,
+        applyPendingChanged: C.applyPendingChanged,
+        applyPendingDelivered: C.applyPendingDelivered,
         applyTurnDone: C.applyTurnDone,
         refreshTurns: C.refreshTurns,
         touchTurns: C.touchTurns,

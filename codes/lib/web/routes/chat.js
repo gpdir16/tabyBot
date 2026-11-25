@@ -3,7 +3,7 @@ import { getConfigIssue } from "../../onboarding.js";
 import * as conversationsStore from "../conversations.js";
 import { EmptyUploadError, MAX_UPLOAD_BYTES, UploadTooLargeError, getFile, publicAttachment, saveUploadStream, storedAttachment } from "../files.js";
 import { emit, eventsSince } from "../bus.js";
-import { dispatchMessage, stopConversation } from "../turns.js";
+import { cancelPendingMessage, dispatchMessage, editPendingMessage, stopConversation } from "../turns.js";
 import { dispatchGroupMessage, stopGroup } from "../group-turns.js";
 import { isGroupId } from "../../groups-store.js";
 import { listPendingAsks, resolvePendingAskByAskId } from "../../agent/user-ask.js";
@@ -85,6 +85,36 @@ function registerConversationsRoutes(router) {
             });
         }
         ctx.json200({ ok: true, id: dispatched.id });
+    });
+
+    // 아직 모델에 전달되지 않은 메시지 수정과 취소. 그룹 방은 별도 경로라 지원하지 않는다.
+    router.add("PATCH", "/api/conversations/:id/messages/:messageId", async (ctx) => {
+        const id = ctx.params.id;
+        const messageId = String(ctx.params.messageId || "");
+        if (isGroupId(id)) return ctx.json400("not_supported");
+        if (!CLIENT_ID_RE.test(messageId)) return ctx.json400("invalid_message_id");
+        if (!conversationsStore.getConversationMeta(id)) return ctx.json404();
+        const body = await ctx.json().catch(() => ({}));
+        const text = String(body?.text ?? "").trim();
+        if (text.length > 32_000) return ctx.json400("message_too_long");
+        const result = editPendingMessage({ sessionKey: id, messageId, text });
+        if (result.error === "not_found") return ctx.json404();
+        if (result.error === "already_delivered") return ctx.json409("already_delivered");
+        if (result.error) return ctx.json400(result.error);
+        ctx.json200({ ok: true, id: messageId });
+    });
+
+    router.add("DELETE", "/api/conversations/:id/messages/:messageId", (ctx) => {
+        const id = ctx.params.id;
+        const messageId = String(ctx.params.messageId || "");
+        if (isGroupId(id)) return ctx.json400("not_supported");
+        if (!CLIENT_ID_RE.test(messageId)) return ctx.json400("invalid_message_id");
+        if (!conversationsStore.getConversationMeta(id)) return ctx.json404();
+        const result = cancelPendingMessage({ sessionKey: id, messageId });
+        if (result.error === "not_found") return ctx.json404();
+        if (result.error === "already_delivered") return ctx.json409("already_delivered");
+        if (result.error) return ctx.json400(result.error);
+        ctx.json200({ ok: true, id: messageId });
     });
 
     // 읽음 처리: 다른 기기의 배지도 지워지게 목록 변경을 알린다.

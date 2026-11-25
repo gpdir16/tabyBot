@@ -372,15 +372,68 @@
         return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
     }
 
+    function buildPendingStatus(p) {
+        return T.h("div", { class: "msg-pending-status" }, [
+            T.h("span", { class: "msg-pending-label", text: t("pendingUntilModel") }),
+            T.h("button", { type: "button", class: "msg-pending-btn", text: t("edit"), onclick: () => C.editPending(p.id) }),
+            T.h("button", { type: "button", class: "msg-pending-btn", text: t("cancel"), onclick: () => void C.cancelPending(p.id) }),
+        ]);
+    }
+
     function buildPendingRow(p) {
         const el = C.buildUserMessage(p.text, null, !p.sent, p.attachments, p.at);
         el.dataset.pending = p.id;
+        // 아직 모델이 읽지 않은 메시지: 흐리게 두고 수정과 취소를 붙인다.
+        if (p.sent && !p.delivered) {
+            el.classList.add("pending-queued");
+            el.querySelector(".msg-user-stack")?.append(buildPendingStatus(p));
+        }
         C.watchBubble(el.querySelector(".bubble"));
         return el;
     }
 
-    function pendingRow(p) {
-        return [...thread.querySelectorAll(".msg-row[data-pending]")].find((el) => el.dataset.pending === p.id) || null;
+    // 수정 = 대기 메시지를 취소하고 그 내용을 컴포저로 가져온다. 수정하는 동안 모델이 원본을 읽어 버리는 일이 없다.
+    // 저장하면 새 메시지로 다시 보내진다(새 id로 대기열에 들어간다).
+    async function editPending(id) {
+        const convId = currentThreadId();
+        if (!convId) return;
+        const p = state.conv(convId)?.pending.find((x) => x.id === id);
+        if (!p) return;
+        try {
+            await T.api.cancelPendingMessage(convId, id);
+        } catch (err) {
+            if (err?.status === 409 && err.payload?.error === "already_delivered") {
+                T.toast.show("info", t("alreadyDelivered"));
+                T.state.applyPendingDelivered({ conversationId: convId, ids: [id] });
+                T.state.touchTurns(convId);
+                return;
+            }
+            T.toast.show("error", T.api.errorText(err, t("pendingActionFailed")));
+            return;
+        }
+        T.state.applyPendingChanged({ conversationId: convId, action: "cancel", id });
+        T.composer.startEdit({ conversationId: convId, id, text: p.text, attachments: p.attachments || [] });
+    }
+
+    async function cancelPending(id) {
+        const convId = currentThreadId();
+        if (!convId) return;
+        try {
+            await T.api.cancelPendingMessage(convId, id);
+            T.state.applyPendingChanged({ conversationId: convId, action: "cancel", id });
+        } catch (err) {
+            if (err?.status === 409 && err.payload?.error === "already_delivered") {
+                T.toast.show("info", t("alreadyDelivered"));
+                T.state.applyPendingDelivered({ conversationId: convId, ids: [id] });
+                T.state.touchTurns(convId);
+                return;
+            }
+            T.toast.show("error", T.api.errorText(err, t("pendingActionFailed")));
+        }
+    }
+
+    function pendingRow(id) {
+        return [...thread.querySelectorAll(".msg-row[data-pending]")].find((el) => el.dataset.pending === id) || null;
     }
 
     // 컴포저/재생성 공용 진입. attachments: [{id, objUrl}]
@@ -409,17 +462,21 @@
         C.scrollToBottom(false);
 
         try {
-            await T.api.sendMessage(convId, text, atts.map((a) => a.id).filter(Boolean), pend.id);
+            // 서버가 접수한 id가 다를 수 있다. 이 버블을 서버 id로 맞춰야 대기 목록, 취소, 수정이 같은 것을 본다.
+            const sent = await T.api.sendMessage(convId, text, atts.map((a) => a.id).filter(Boolean), pend.id);
+            const oldId = pend.id;
+            if (sent?.id && String(sent.id) !== pend.id) pend.id = String(sent.id);
             pend.sent = true;
             // 컴포저가 전송 후 미리보기 주소(objUrl)를 해제한다. 버블은 업로드된 파일 주소로 그린다.
             pend.attachments = atts.map(({ objUrl: _objUrl, ...rest }) => rest);
-            pendingRow(pend)?.classList.remove("optimistic");
+            const old = pendingRow(oldId) || pendingRow(pend.id);
+            if (old) old.replaceWith(buildPendingRow(pend));
             return true;
         } catch (err) {
             // 롤백: 낙관적 항목 제거 + 입력 복원은 컴포저가 처리
             const i = c.pending.indexOf(pend);
             if (i > -1) c.pending.splice(i, 1);
-            if (state.state.currentId === convId) pendingRow(pend)?.remove();
+            if (state.state.currentId === convId) pendingRow(pend.id)?.remove();
             const notConfigured = err?.status === 409 && err.payload?.error === "not_configured";
             T.toast.show("error", notConfigured ? T.api.errorDetail(err) : T.api.errorText(err, t("sendFailed")));
             // 키, 로그인, 모델은 모두 모델과 프로바이더 탭에서 고친다.
@@ -434,4 +491,6 @@
     C.applySync = applySync;
     C.requestSync = requestSync;
     C.submitMessage = submitMessage;
+    C.editPending = editPending;
+    C.cancelPending = cancelPending;
 })(window.Taby);

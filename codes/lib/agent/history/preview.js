@@ -116,6 +116,7 @@ export function writePreview(chatId, turns) {
         if (typeof manifest.readAt !== "string") manifest.readAt = manifest.lastActivityAt || lastActivityAtFromTurns(turns) || "";
         const text = previewSnippetFromTurns(turns);
         if (text) manifest.preview = text;
+        else delete manifest.preview;
         const lastAt = lastActivityAtFromTurns(turns);
         if (lastAt) manifest.lastActivityAt = lastAt;
         manifest.unread = unreadCountFromTurns(turns, manifest.readAt);

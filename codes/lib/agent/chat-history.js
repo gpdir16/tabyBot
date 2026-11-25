@@ -29,4 +29,8 @@ export {
     prepareChatTurnRecovery,
     lastChatTurnMessages,
     appendChatTurn,
+    findPendingUserTurn,
+    updatePendingUserTurn,
+    removePendingUserTurn,
+    isUserMessageInRunTurn,
 } from "./history/turns.js";

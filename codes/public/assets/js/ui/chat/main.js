@@ -244,6 +244,13 @@
             C.updateJump();
         });
 
+        // 대기 메시지의 편집, 취소, 전달. 기록이 바뀌기 전에도 버블 표시를 바로 맞춘다.
+        state.on("pending", (p) => {
+            if (p.id !== state.state.currentId) return;
+            C.renderConversation();
+            C.updateJump();
+        });
+
         state.on("turn_done", (p) => {
             if (p.id !== state.state.currentId) return;
             // 라이브 DOM을 승격하지 않는다. 스트림이 없거나 비면 빈 껍데기만 남아
@@ -298,7 +305,15 @@
         refreshHeader();
     }
 
-    T.chat = { init, open, refreshCurrent, submitMessage: C.submitMessage, refreshHeader, openMessageTarget, isViewing };
+    T.chat = {
+        init,
+        open,
+        refreshCurrent,
+        submitMessage: C.submitMessage,
+        refreshHeader,
+        openMessageTarget,
+        isViewing,
+    };
 
     C.refreshHeader = refreshHeader;
 })(window.Taby);

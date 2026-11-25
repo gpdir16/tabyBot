@@ -153,6 +153,46 @@ export function lastChatTurnMessages(chatId) {
     return last?.messages?.map(cloneStoredMessage) || [];
 }
 
+// 아직 어느 실행에도 합쳐지지 않은 대기 턴에서 메시지 하나를 찾는다.
+export function findPendingUserTurn(chatId, id) {
+    for (const turn of loadChatHistory(chatId)) {
+        if (!isStandalonePendingTurn(turn)) continue;
+        const message = turn.messages[0];
+        if (message?.id === id) return message;
+    }
+    return null;
+}
+
+// 대기 턴의 본문을 고친다. 대기 턴이 아니거나(이미 실행에 합쳐짐) 본문이 비면 오류.
+export function updatePendingUserTurn(chatId, id, { text }) {
+    const turns = loadChatHistory(chatId);
+    const turn = turns.find((row) => isStandalonePendingTurn(row) && row.messages[0]?.id === id);
+    if (!turn) return { error: "not_found" };
+    const message = turn.messages[0];
+    const next = String(text ?? "").trim();
+    if (!next && !message.attachments?.length) return { error: "empty_message" };
+    message.content = next;
+    replaceChatHistory(chatId, turns);
+    writePreview(chatId, turns);
+    return { message };
+}
+
+// 대기 턴을 기록에서 지운다. 지웠으면 true.
+export function removePendingUserTurn(chatId, id) {
+    const turns = loadChatHistory(chatId);
+    const idx = turns.findIndex((row) => isStandalonePendingTurn(row) && row.messages[0]?.id === id);
+    if (idx < 0) return false;
+    turns.splice(idx, 1);
+    replaceChatHistory(chatId, turns);
+    writePreview(chatId, turns);
+    return true;
+}
+
+// 이 메시지가 이미 실행 턴에 합쳐졌는가(대기 턴이 아님). 전달 여부 판정에 쓴다.
+export function isUserMessageInRunTurn(chatId, id) {
+    return loadChatHistory(chatId).some((turn) => !isStandalonePendingTurn(turn) && userMessageIdsOf(turn.messages).includes(id));
+}
+
 // 실행이 끝난 턴을 확정한다. 체크포인트가 있었으면 그 자리를 덮고, 복구 실행이면
 // 끊긴 턴(baseMessages)과 새 실행분을 하나의 완료 턴으로 합친다.
 export function appendChatTurn(chatId, turnMessages, extra = {}) {

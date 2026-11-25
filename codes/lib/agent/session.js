@@ -31,6 +31,8 @@ class AgentSession {
         this.chatId = String(chatId);
         this.abortController = new AbortController();
         this.pendingUserMessages = [];
+        // 이미 모델 입력에 들어간 메시지 id. 대기 표시를 내리고 편집과 취소를 막는 기준이다.
+        this.deliveredMessageIds = new Set();
         this.running = true;
         // 이 실행이 받은 마지막 사용자 메시지 시각(ms). 바로 이어 보낸 메시지인지 가늠한다.
         this.lastUserMessageAt = null;
@@ -69,9 +71,22 @@ class AgentSession {
         return this.pendingUserMessages.map((message) => message.id).filter(Boolean);
     }
 
-    // 이미 다른 경로로 대화에 들어간 메시지는 대기열에서 뺀다.
+    // 이미 다른 경로로 대화에 들어간 메시지는 대기열에서 뺀다. 들어간 것이므로 전달됨으로 표시한다.
     dropPendingMessages(ids) {
+        this.markDelivered(ids);
         this.pendingUserMessages = this.pendingUserMessages.filter((message) => !ids.has(message.id));
+    }
+
+    // 대기열에서 뺀다. 편집과 취소에 쓴다. 없으면 null.
+    removePendingMessage(id) {
+        const idx = this.pendingUserMessages.findIndex((message) => message.id === id);
+        if (idx < 0) return null;
+        return this.pendingUserMessages.splice(idx, 1)[0];
+    }
+
+    // 모델 입력에 들어간 메시지를 기억한다. 체크포인트 전에도 편집과 취소를 막을 수 있다.
+    markDelivered(ids) {
+        for (const id of ids || []) if (id) this.deliveredMessageIds.add(id);
     }
 
     isAborted() {
@@ -137,4 +152,44 @@ export function enqueueAgentMessage(chatId, message) {
     if (!session) return false;
     if (session.automated) return false;
     return session.addPendingMessage(message);
+}
+
+// 실행 중인 세션의 대기 메시지. delivered가 true면 이미 모델 입력에 들어갔다.
+export function pendingAgentMessages(chatId) {
+    const session = getActiveAgentSession(chatId);
+    if (!session) return [];
+    return session.pendingUserMessages.map((message) => ({
+        ...message,
+        delivered: session.deliveredMessageIds.has(message.id),
+    }));
+}
+
+// 메시지 하나의 대기 상태. message가 null이면 대기열에 없다.
+export function findPendingAgentMessage(chatId, id) {
+    const session = getActiveAgentSession(chatId);
+    if (!session) return { active: false, delivered: false, message: null };
+    return {
+        active: true,
+        delivered: session.deliveredMessageIds.has(id),
+        message: session.pendingUserMessages.find((message) => message.id === id) || null,
+    };
+}
+
+// 대기열의 메시지 본문을 고친다. 이미 전달됐으면 updated=false, delivered=true.
+export function updatePendingAgentMessage(chatId, id, { text }) {
+    const found = findPendingAgentMessage(chatId, id);
+    if (found.delivered) return { delivered: true, updated: false };
+    if (!found.message) return { delivered: false, updated: false };
+    const next = String(text ?? "").trim();
+    if (!next && !found.message.attachments?.length) return { delivered: false, updated: false, error: "empty_message" };
+    found.message.text = next;
+    return { delivered: false, updated: true, message: found.message };
+}
+
+// 대기열에서 메시지를 뺀다. 이미 전달됐으면 removed=false, delivered=true.
+export function removePendingAgentMessage(chatId, id) {
+    const session = getActiveAgentSession(chatId);
+    if (!session) return { active: false, delivered: false, removed: false };
+    if (session.deliveredMessageIds.has(id)) return { active: true, delivered: true, removed: false };
+    return { active: true, delivered: false, removed: Boolean(session.removePendingMessage(id)) };
 }

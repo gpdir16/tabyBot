@@ -231,6 +231,115 @@
         return c.pending.length !== before;
     }
 
+    function sameAttachments(a, b) {
+        const x = Array.isArray(a) ? a : [];
+        const y = Array.isArray(b) ? b : [];
+        if (x.length !== y.length) return false;
+        return x.every((att, i) => att?.id === y[i]?.id && att?.name === y[i]?.name);
+    }
+
+    function pendingItem(p) {
+        return {
+            id: p.id,
+            text: String(p.text ?? ""),
+            attachments: Array.isArray(p.attachments) ? p.attachments : [],
+            at: p.at || null,
+            sent: true,
+            server: true,
+            delivered: p.delivered === true,
+        };
+    }
+
+    // 서버 id와 화면의 낙관적 id가 어긋난 경우(예전 클라이언트가 id를 못 보낸 경우 등) 같은 메시지를 찾는다.
+    // 본문과 첨부 수가 같고 보낸 시각이 가까울 때만 묶는다. 같은 말을 연달아 보낸 경우의 오합치를 줄인다.
+    function findOptimisticTwin(c, item) {
+        if (!item.text) return null;
+        const at = Date.parse(item.at || "");
+        return (
+            c.pending.find((p) => {
+                if (p.server || p.id === item.id) return false;
+                if (String(p.text || "") !== item.text) return false;
+                if ((p.attachments?.length || 0) !== (item.attachments?.length || 0)) return false;
+                const sentAt = Date.parse(p.at || "");
+                return !Number.isFinite(at) || !Number.isFinite(sentAt) || Math.abs(at - sentAt) < 5000;
+            }) || null
+        );
+    }
+
+    // 서버의 대기 메시지와 화면의 대기 버블을 맞춘다. 서버에서 사라진 메시지는
+    // 취소됐거나(기록에 없음) 이미 실행 턴에 합쳐진 것(기록에 있음)이다.
+    function syncPending(c, pending, incoming) {
+        const server = new Map((Array.isArray(pending) ? pending : []).filter((p) => p?.id).map((p) => [p.id, p]));
+        const inHistory = new Set();
+        for (const turn of incoming || []) {
+            for (const m of turn.messages || []) {
+                if (m.role === "user" && m.id) inHistory.add(m.id);
+            }
+        }
+        let changed = false;
+        const next = [];
+        for (const p of server.values()) {
+            const item = pendingItem(p);
+            let cur = c.pending.find((x) => x.id === item.id);
+            if (!cur) cur = findOptimisticTwin(c, item);
+            if (!cur) {
+                next.push(item);
+                changed = true;
+                continue;
+            }
+            if (cur.id !== item.id) {
+                cur.id = item.id;
+                changed = true;
+            }
+            if (cur.text !== item.text || cur.delivered !== item.delivered || !sameAttachments(cur.attachments, item.attachments)) {
+                changed = true;
+            }
+            Object.assign(cur, item);
+            next.push(cur);
+        }
+        for (const p of c.pending) {
+            if (server.has(p.id) || inHistory.has(p.id)) continue;
+            // 서버에 한 번이라도 있었는데 지금 없는 메시지는 취소된 것이다.
+            if (p.server) continue;
+            // 아직 서버 반영 전인 낙관적 버블은 남긴다.
+            next.push(p);
+        }
+        if (next.length !== c.pending.length) changed = true;
+        c.pending = next;
+        return changed;
+    }
+
+    // 편집과 취소 SSE. 보낸 화면에서도 서버 응답 직후 같은 내용을 적용해 즉시 반영한다.
+    function applyPendingChanged(msg) {
+        const c = C.conv(msg.conversationId);
+        if (!c) return;
+        const id = msg.id;
+        if (msg.action === "cancel") {
+            const i = c.pending.findIndex((p) => p.id === id);
+            if (i > -1) c.pending.splice(i, 1);
+        } else if (msg.action === "edit" && msg.message) {
+            const cur = c.pending.find((p) => p.id === id);
+            const item = pendingItem(msg.message);
+            if (cur) Object.assign(cur, item);
+            else c.pending.push(item);
+        }
+        C.emit("pending", { id: msg.conversationId, messageId: id });
+    }
+
+    // 대기 메시지가 모델 입력에 들어간 순간. 버블은 체크포인트가 올 때까지 남기고 표시만 바꿔 끼운다.
+    function applyPendingDelivered(msg) {
+        const c = C.conv(msg.conversationId);
+        if (!c) return;
+        const ids = new Set(Array.isArray(msg.ids) ? msg.ids : []);
+        let changed = false;
+        for (const p of c.pending) {
+            if (!ids.has(p.id) || p.delivered) continue;
+            p.delivered = true;
+            changed = true;
+        }
+        if (changed) C.emit("pending", { id: msg.conversationId });
+    }
+
     // 서버의 실행 상태와 새 정본에 맞춰 라이브 상태를 정리한다. 바뀌었으면 true.
     function settleLive(c, id, detail, _incoming, requestedAt) {
         if (detail.running === false) {
@@ -268,6 +377,9 @@
             const { turns: _turns, ...meta } = r;
             if (meta?.id) C.upsertMeta(Object.assign({}, c.meta, meta));
         }
+        if (reconcilePending(c, incoming)) changed = true;
+        if (syncPending(c, r?.pendingMessages, incoming)) changed = true;
+        // 낙관적 버블을 서버 id로 맞춘 직후 기록에 이미 들어간 메시지일 수 있다. 한 번 더 걷어 낸다.
         if (reconcilePending(c, incoming)) changed = true;
         if (settleLive(c, id, r || {}, incoming, requestedAt)) changed = true;
         if (changed) C.emit("turns", { id });
@@ -325,9 +437,18 @@
 
     // 다른 탭·기기에서 보낸 것까지 포함해, 사용자 메시지가 접수됐다는 알림.
     // 이 탭이 보낸 메시지의 낙관적 버블은 정본에 같은 id가 나타날 때 reconcilePending이 걷어 낸다.
-    function applyUserMessage(id, text) {
+    function applyUserMessage(id, text, messageId) {
         const c = C.conv(id);
         if (!c) return;
+        // 서버가 접수한 id가 이 화면의 낙관적 버블과 다를 수 있다(예전 클라이언트 id 거절 등).
+        // 같은 본문의 아직 전송 중인 버블 하나를 서버 id로 맞춰 두면 취소와 수정, 중복 제거가 함께 맞는다.
+        if (messageId) {
+            const pending = c.pending.find((p) => !p.sent && p.text === text);
+            if (pending) {
+                pending.id = String(messageId);
+                pending.sent = true;
+            }
+        }
         const snippet = String(text || "")
             .replace(/\s+/g, " ")
             .trim()
@@ -424,5 +545,7 @@
     C.touchTurns = touchTurns;
     C.freshLive = freshLive;
     C.applyUserMessage = applyUserMessage;
+    C.applyPendingChanged = applyPendingChanged;
+    C.applyPendingDelivered = applyPendingDelivered;
     C.applyTurnDone = applyTurnDone;
 })(window.Taby);

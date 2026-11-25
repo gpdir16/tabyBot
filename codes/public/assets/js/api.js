@@ -126,6 +126,9 @@
         },
         markRead: (id) => request(`/api/conversations/${enc(id)}/read`, { method: "POST", json: {} }),
         stopConversation: (id) => request(`/api/conversations/${enc(id)}/stop`, { method: "POST", json: {} }),
+        editPendingMessage: (id, messageId, text) =>
+            request(`/api/conversations/${enc(id)}/messages/${enc(messageId)}`, { method: "PATCH", json: { text } }),
+        cancelPendingMessage: (id, messageId) => request(`/api/conversations/${enc(id)}/messages/${enc(messageId)}`, { method: "DELETE" }),
         searchMessages: (q) => request(`/api/search/messages?q=${enc(q || "")}`),
         eventsPoll: (since, recentMs) => request(`/api/events/poll?since=${enc(since || 0)}${recentMs ? `&recentMs=${enc(recentMs)}` : ""}`),
 

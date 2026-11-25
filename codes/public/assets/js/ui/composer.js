@@ -26,6 +26,9 @@
     let handMenu = null;
     let dragDepth = 0;
     let draftId = null;
+    // 대기 중인 메시지를 컴포저에서 고치는 중이면 { conversationId, id }.
+    let editing = null;
+    let editingHasAttachments = false;
     const drafts = new Map(); // uuid → { text, attachments }
     const HOME_DRAFT = "__home__";
 
@@ -46,8 +49,16 @@
 
     function updateSendState() {
         const uploading = attachments.some((a) => a.uploading);
-        const hasText = !!input.value.trim();
+        // 수정 중에는 본문을 비워도 기존 첨부만으로 저장할 수 있다.
+        const hasText = !!input.value.trim() || (editing && editingHasAttachments);
         btnSend.disabled = uploading || (!hasText && !attachments.length);
+    }
+
+    // 할 일 모드와 대기 메시지 수정 모드에 맞춰 첨부 버튼과 입력 안내를 바꾼다.
+    function updateComposerChrome() {
+        const todo = T.todosUI?.isOpen?.();
+        btnAttach.classList.toggle("hidden", !!todo || !!editing);
+        input.placeholder = editing ? t("editMessagePlaceholder") : todo ? t("todosQuickAdd") : t("sendPlaceholder");
     }
 
     /* ── 첨부 칩 ────────────────────────────────────────────── */
@@ -55,9 +66,28 @@
     function renderChips() {
         chipsEl.textContent = "";
         const hand = handoffTo && T.todosUI?.isOpen?.() ? handoffTo : null;
-        chipsEl.classList.toggle("hidden", !attachments.length && !hand);
+        chipsEl.classList.toggle("hidden", !attachments.length && !hand && !editing);
         btnHandoff.classList.toggle("has", !!hand);
         btnHandoff.setAttribute("aria-expanded", handMenu ? "true" : "false");
+        if (editing) {
+            chipsEl.append(
+                T.h("div", { class: "chip cm-edit" }, [
+                    T.h("span", { text: t(editingHasAttachments ? "editingMessageWithFiles" : "editingMessage") }),
+                    T.h(
+                        "button",
+                        {
+                            class: "chip-x",
+                            "aria-label": t("cancel"),
+                            onclick(e) {
+                                e.stopPropagation();
+                                cancelEdit();
+                            },
+                        },
+                        [T.icon("x")],
+                    ),
+                ]),
+            );
+        }
         if (hand) {
             const chip = T.h("div", { class: "chip cm-hand" }, [
                 T.h("span", { class: "td-dot", style: `background:${hand.color || "var(--accent)"}` }),
@@ -136,6 +166,7 @@
     }
 
     function addFiles(files) {
+        if (editing) return;
         if (T.todosUI?.isOpen?.()) {
             T.toast.show("info", t("todosNoAttach"));
             return;
@@ -180,9 +211,9 @@
     /* ── 전송 / 정지 ────────────────────────────────────────── */
     function syncMode() {
         const todo = T.todosUI?.isOpen?.();
-        input.placeholder = todo ? t("todosQuickAdd") : t("sendPlaceholder");
+        if (todo && editing) cancelEdit();
         box.classList.toggle("todo", !!todo);
-        btnAttach.classList.toggle("hidden", !!todo);
+        updateComposerChrome();
         btnHandoff.classList.toggle("hidden", !todo);
         if (!todo) closeHandMenu();
         renderChips();
@@ -280,42 +311,107 @@
         if (T.tooltip) T.tooltip.hide();
     }
 
-    async function send() {
-        if (btnSend.disabled) return;
-        if (T.todosUI?.isOpen?.()) {
-            const text = input.value.trim();
-            if (!text) return;
-            if (handoffTo && !(state.state.bots || []).some((b) => b.id === handoffTo.id)) {
-                handoffTo = null;
-                renderChips();
-                grow();
-                T.toast.show("error", t("todosAssigneeRemoved"));
-                return;
-            }
-            const handId = handoffTo?.id || null;
-            input.value = "";
-            grow();
-            updateSendState();
-            const ok = await T.todosUI.addFromComposer(text, handId);
-            if (!ok) {
-                if (T.todosUI?.isOpen?.()) {
-                    const cur = input.value.trim();
-                    restore(cur && cur !== text ? `${cur}\n${text}` : text, []);
-                    input.focus();
-                } else {
-                    drafts.set("__todos__", { text, attachments: [] });
-                }
-            } else {
-                input.focus();
-            }
+    // 대기 중인 메시지를 컴포저로 가져온다. 이 시점에 원본은 이미 서버에서 취소된 상태다.
+    // 저장하면 새 메시지로 다시 보내지고, X로 닫으면 입력한 글은 그대로 남는다.
+    function startEdit({ conversationId, id, text, attachments: files }) {
+        if (!conversationId || !id) return;
+        // 같은 메시지를 다시 눌렀으면 쓰던 글을 유지한 채 포커스만 준다.
+        if (editing?.id === id) {
+            input.focus();
             return;
         }
+        // 지금 쓰던 글은 초안으로 남긴다.
+        saveDraft();
+        editing = { conversationId, id };
+        attachments = (Array.isArray(files) ? files : []).map((a) => ({
+            id: a.id,
+            name: a.name,
+            mime: a.mime,
+            size: a.size,
+            objUrl: a.id ? T.api.fileHref(a.id) : a.url || a.objUrl || "",
+            uploading: false,
+        }));
+        editingHasAttachments = attachments.length > 0;
+        input.value = String(text || "");
+        renderChips();
+        grow();
+        updateSendState();
+        updateComposerChrome();
+        input.focus();
+        input.selectionStart = input.selectionEnd = input.value.length;
+    }
+
+    function cancelEdit() {
+        if (!editing) return;
+        editing = null;
+        editingHasAttachments = false;
+        // 원본은 이미 취소됐다. 쓰던 글은 지우지 않고 새 메시지로 보낼 수 있게 둔다.
+        renderChips();
+        grow();
+        updateSendState();
+        updateComposerChrome();
+        input.focus();
+    }
+
+    // 수정 모드를 끝낸다. keepText=false면 입력창을 비워 다음 메시지를 바로 쓰게 한다.
+    function endEdit({ keepText }) {
+        editing = null;
+        editingHasAttachments = false;
+        if (!keepText) {
+            input.value = "";
+            attachments = [];
+        }
+        renderChips();
+        grow();
+        updateSendState();
+        updateComposerChrome();
+        input.focus();
+    }
+
+    async function sendEdited() {
+        const target = editing;
+        // 수정은 취소한 메시지를 새 메시지로 다시 보내는 것이다. 취소된 원본과는 별개 id가 된다.
+        const ok = await sendChat();
+        // 기다리는 사이에 다른 대화로 갔거나 수정 모드가 끝났으면 지금 입력창을 건드리지 않는다.
+        if (editing !== target) return;
+        if (ok) endEdit({ keepText: false });
+    }
+
+    async function sendTodo() {
+        const text = input.value.trim();
+        if (!text) return;
+        if (handoffTo && !(state.state.bots || []).some((b) => b.id === handoffTo.id)) {
+            handoffTo = null;
+            renderChips();
+            grow();
+            T.toast.show("error", t("todosAssigneeRemoved"));
+            return;
+        }
+        const handId = handoffTo?.id || null;
+        input.value = "";
+        grow();
+        updateSendState();
+        const ok = await T.todosUI.addFromComposer(text, handId);
+        if (!ok) {
+            if (T.todosUI?.isOpen?.()) {
+                const cur = input.value.trim();
+                restore(cur && cur !== text ? `${cur}\n${text}` : text, []);
+                input.focus();
+            } else {
+                drafts.set("__todos__", { text, attachments: [] });
+            }
+        } else {
+            input.focus();
+        }
+    }
+
+    async function sendChat() {
         const text = input.value.trim();
         const readyAtts = attachments
             .filter((a) => !a.uploading)
             .map((a) => ({ id: a.id, name: a.name, mime: a.mime, size: a.size, objUrl: a.objUrl }));
-        if (!text && !readyAtts.length) return;
-        if (attachments.some((a) => a.uploading)) return;
+        if (!text && !readyAtts.length) return false;
+        if (attachments.some((a) => a.uploading)) return false;
 
         // 즉시 비우고(스냅 반응), 실패 시 복원
         input.value = "";
@@ -338,6 +434,14 @@
             if (state.state.currentId) drafts.delete(state.state.currentId);
         }
         input.focus();
+        return ok;
+    }
+
+    function send() {
+        if (btnSend.disabled) return;
+        if (editing) return sendEdited();
+        if (T.todosUI?.isOpen?.()) return sendTodo();
+        return sendChat();
     }
 
     function restore(text, atts) {
@@ -456,15 +560,16 @@
         });
 
         state.on("current", (id) => {
+            if (editing && editing.conversationId !== id) cancelEdit();
             if (T.todosUI?.isOpen?.()) {
                 syncMode();
                 return;
             }
             loadDraft(id);
-            input.placeholder = t("sendPlaceholder");
+            updateComposerChrome();
         });
         T.i18n.onChange(() => {
-            input.placeholder = T.todosUI?.isOpen?.() ? t("todosQuickAdd") : t("sendPlaceholder");
+            updateComposerChrome();
         });
 
         // 다른 라우트가 컴포저를 가렸다가 놓는 순간 미뤄둔 높이 재측정을 수행한다.
@@ -488,5 +593,5 @@
         saveDraft();
     }
 
-    T.composer = { init, setValue, syncMode };
+    T.composer = { init, setValue, syncMode, startEdit, cancelEdit, endEdit };
 })(window.Taby);

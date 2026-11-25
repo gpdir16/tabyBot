@@ -61,6 +61,7 @@
             }, 400);
         });
         state.on("user_message", C.render);
+        state.on("pending", C.render);
         state.on("turn_done", C.render);
         state.on("settings", C.render);
         state.on("conn", C.renderConn);

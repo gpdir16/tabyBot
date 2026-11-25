@@ -4,7 +4,7 @@ import path from "node:path";
 import { readJsonFile, writeJsonAtomic } from "../atomic-file.js";
 import { firstAgentId, getAgentByUuid, listAgents } from "../agents-store.js";
 import { isGroupId, listGroups, parseMemberKey } from "../groups-store.js";
-import { isAgentSessionAutomated, isAgentSessionRunning } from "../agent/session.js";
+import { isAgentSessionAutomated, isAgentSessionRunning, pendingAgentMessages, findPendingAgentMessage } from "../agent/session.js";
 import {
     conversationDir,
     lastActivityAtFromTurns,
@@ -159,7 +159,58 @@ export function getConversationDetail(id) {
     } catch {
         turns = [];
     }
-    return { ...meta, turns: toDisplayTurns(turns) };
+    return { ...meta, turns: toDisplayTurns(turns), pendingMessages: pendingMessagesOf(id) };
+}
+
+// 아직 모델에 전달되지 않은 사용자 메시지. 저장된 대기 턴과 실행 중 세션의 대기열을 합친다.
+// delivered=true면 이미 모델 입력에 들어갔고, 체크포인트만 기다리는 중이다.
+function pendingMessagesOf(id) {
+    // 그룹 방은 메시지를 방 기록에 바로 넣고 멤버 세션으로 끼워 넣는다. 대기 턴 개념이 없다.
+    if (isGroupId(id)) return [];
+    const queued = new Map(
+        pendingAgentMessages(id)
+            .filter((message) => message?.id)
+            .map((message) => [message.id, message]),
+    );
+    let turns = [];
+    try {
+        turns = loadChatHistory(id);
+    } catch {
+        turns = [];
+    }
+    const out = [];
+    for (const turn of turns) {
+        if (!isStandalonePendingTurn(turn)) continue;
+        const stored = turn.messages[0];
+        if (!stored?.id) continue;
+        const queuedMessage = queued.get(stored.id);
+        out.push(
+            publicPendingMessage(
+                {
+                    ...stored,
+                    ...(queuedMessage?.text != null ? { text: queuedMessage.text } : {}),
+                    ...(queuedMessage?.attachments ? { attachments: queuedMessage.attachments } : {}),
+                    at: queuedMessage?.at || stored.at || turn.at || null,
+                },
+                queuedMessage ? queuedMessage.delivered : findPendingAgentMessage(id, stored.id).delivered,
+            ),
+        );
+        queued.delete(stored.id);
+    }
+    // 저장 전에 대기열에만 들어간 메시지(아주 짧은 구간).
+    for (const message of queued.values()) out.push(publicPendingMessage(message, message.delivered));
+    return out;
+}
+
+function publicPendingMessage(message, delivered) {
+    const publicAttachments = publicMessage({ attachments: message.attachments })?.attachments || [];
+    return {
+        id: message.id,
+        text: String(message.text ?? message.content ?? ""),
+        attachments: publicAttachments,
+        at: message.at || null,
+        delivered: delivered === true,
+    };
 }
 
 // 메시지 전문 검색: 모든 에이전트의 전체 세션(아카이브 포함)에서 표시용 발화 텍스트를 찾는다.
@@ -372,6 +423,10 @@ export function toDisplayTurns(rawTurns) {
     }
     const legacyQueuedSeen = new Set();
     for (const turn of rawTurns || []) {
+        // 아직 실행에 합쳐지지 않은 대기 턴(id가 있는 것)은 대화 상세의 pendingMessages가
+        // 대기 줄로 표시한다. 여기서도 그리면 같은 메시지가 두 번 보인다.
+        // id 없는 옛 기록은 아래 기존 경로로 표시한다(취소와 수정 대상이 아니다).
+        if (isStandalonePendingTurn(turn) && turn.messages[0]?.id) continue;
         if (isDuplicateOfQueued(turn, absorbedIds, legacyQueuedSeen)) continue;
         // 실행 중 턴의 중간 발화(user_say)는 라이브 버블이 단독으로 표시한다.
         // 저장본에서도 버블을 만들면 라이브와 기록이 같은 말을 두 번 띄운다(근본: 단일 표시 출처).

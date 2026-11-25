@@ -14,8 +14,20 @@ import {
     prepareChatTurnRecovery,
     settlePendingUserTurns,
     userMessageIdsOf,
+    findPendingUserTurn,
+    updatePendingUserTurn,
+    removePendingUserTurn,
+    isUserMessageInRunTurn,
 } from "../agent/chat-history.js";
-import { beginAgentSession, endAgentSession, enqueueAgentMessage, requestAgentStop, restartOnQuickFollowup } from "../agent/session.js";
+import {
+    beginAgentSession,
+    endAgentSession,
+    enqueueAgentMessage,
+    requestAgentStop,
+    findPendingAgentMessage,
+    updatePendingAgentMessage,
+    removePendingAgentMessage,
+} from "../agent/session.js";
 import { ASK_CANCEL_USER_MESSAGE, cancelPendingAsk } from "../agent/user-ask.js";
 import { cancelQueuedAgentWork, scheduleWork } from "../agent-queue.js";
 import { loadUserConfig } from "../config-loader.js";
@@ -38,6 +50,40 @@ function isReplyFailure(result) {
 
 function shouldRecover(result) {
     return isReplyFailure(result) || result?.error === "agent_error" || result?.error === "agent_turn_failed";
+}
+
+// 예약된 실행이 시작되기 전에 취소된 메시지. 세션이 바뀌어도 취소가 유지되도록 모듈에 둔다.
+const cancelledPendingIds = new Map();
+const CANCELLED_PENDING_TTL_MS = 10 * 60 * 1000;
+const CANCELLED_PENDING_MAX = 500;
+
+function markCancelledPending(messageId) {
+    cancelledPendingIds.set(messageId, Date.now());
+    if (cancelledPendingIds.size <= CANCELLED_PENDING_MAX) return;
+    const cutoff = Date.now() - CANCELLED_PENDING_TTL_MS;
+    for (const [id, at] of cancelledPendingIds) if (at < cutoff) cancelledPendingIds.delete(id);
+}
+
+function consumeCancelledPending(messageId) {
+    if (!cancelledPendingIds.has(messageId)) return false;
+    cancelledPendingIds.delete(messageId);
+    return true;
+}
+
+// 실행을 시작시킨 메시지의 준비. 시작 전에 취소됐으면 cancelled, 본문이 고쳐졌으면 최신 본문을 돌려준다.
+function prepareTurnOrigin(sessionKey, messageId, userText, displayText) {
+    if (consumeCancelledPending(messageId)) return { cancelled: true };
+    const pending = findPendingUserTurn(sessionKey, messageId);
+    if (!pending) return { userText, displayText };
+    // 저장할 때 옛 displayText로 덮어쓰지 않게 null로 둔다.
+    return { userText: String(pending.content ?? "").trim(), displayText: null };
+}
+
+// 시작 전에 취소된 실행이 깨어났을 때: 기다리던 메시지는 다음 턴으로 넘기고 세션을 정리한다.
+function skipCancelledOrigin({ session, sessionKey, agentId }) {
+    const leftover = session.drainPendingMessages();
+    endAgentSession(sessionKey);
+    if (leftover.length) startUserTurn({ sessionKey, agentId, messages: leftover });
 }
 
 export function isSilentReply(result) {
@@ -211,6 +257,19 @@ export async function runTurn({
     const lang = loadUserConfig().language || "en";
     const session = beginAgentSession(sessionKey, { automated });
     if (messageAt) session.lastUserMessageAt = Date.parse(messageAt);
+    if (messageId) {
+        const origin = prepareTurnOrigin(sessionKey, messageId, userText, displayText);
+        // 예약된 실행이 시작되기 전에 취소된 메시지는 보내지 않는다.
+        if (origin.cancelled) {
+            skipCancelledOrigin({ session, sessionKey, agentId });
+            return { error: "stopped_by_user", text: null };
+        }
+        userText = origin.userText;
+        displayText = origin.displayText;
+        // 이 실행을 시작시킨 메시지는 첫 모델 호출에 바로 들어간다. 대기 표시를 이 시점에 내린다.
+        session.markDelivered([messageId]);
+        emit({ type: "pending_delivered", conversationId: sessionKey, ids: [messageId] });
+    }
     // 이 실행의 기록은 turnId로 찾는다. 위치(마지막 턴)로 찾으면 실행 중에 온 메시지와 뒤섞인다.
     const turnId = newMessageId();
     let recoveryBaseMessages = recovery ? lastChatTurnMessages(sessionKey) : null;
@@ -250,6 +309,7 @@ export async function runTurn({
                 onToolProgress: (event) => emit({ type: "tool_progress", conversationId: sessionKey, ...event, automated: automated || undefined }),
                 automated: automated || false,
                 onTextDelta: (text, full) => deltas.push(text, full),
+                onPendingDelivered: (ids) => emit({ type: "pending_delivered", conversationId: sessionKey, ids }),
                 onCheckpoint: automated
                     ? undefined // 자동 턴은 중간 체크포인트를 쓰지 않는다. 무의미 턴이면 통째로 저장을 건너뛴다.
                     : (turnMessages) => {
@@ -435,8 +495,8 @@ export function dispatchMessage({ sessionKey, agentId, id = null, userText, atta
         // user_ask·secret_request가 답을 기다리는 중이면 기다림을 끝낸다. 도구가 바로 돌아와야 다음 라운드에서
         // 이 메시지를 읽는다. 안 그러면 질문 시간이 끝날 때까지(최대 10분) 메시지가 대기열에만 머문다.
         cancelPendingAsk(sessionKey, ASK_CANCEL_USER_MESSAGE);
-        // 직전 메시지에서 얼마 안 돼 보낸 메시지는 끼워 넣지 않고 실행을 멈춘 뒤 새 턴으로 다시 보낸다.
-        restartOnQuickFollowup(sessionKey, message.at);
+        // 최근 메시지라도 실행을 끊지 않고 대기열에 넣는다. 모델이 다음 라운드에서 읽고,
+        // 그 전까지 화면에는 전달 대기로 보인다. 사용자는 그사이 취소하거나 수정할 수 있다.
         return { id: message.id, queued: true };
     }
     startUserTurn({ sessionKey, agentId, messages: [message] });
@@ -473,6 +533,61 @@ export function recoverInterruptedTurns({ memberSessions = [] } = {}) {
             }
         }
     })();
+}
+
+// 대기 메시지 하나의 현재 상태. 전달됐으면 delivered, 없으면 notFound.
+function pendingMessageState(sessionKey, messageId) {
+    const session = findPendingAgentMessage(sessionKey, messageId);
+    if (session.delivered || isUserMessageInRunTurn(sessionKey, messageId)) return { delivered: true };
+    const stored = findPendingUserTurn(sessionKey, messageId);
+    const message = session.message || stored;
+    if (!message) return { notFound: true };
+    return { message, inSession: Boolean(session.message), inStore: Boolean(stored) };
+}
+
+// 아직 모델에 전달되지 않은 메시지를 고친다. 대기열과 저장된 대기 턴을 함께 고쳐야 한다.
+export function editPendingMessage({ sessionKey, messageId, text }) {
+    const state = pendingMessageState(sessionKey, messageId);
+    if (state.delivered) return { error: "already_delivered" };
+    if (state.notFound) return { error: "not_found" };
+    const next = String(text ?? "").trim();
+    // 내부 파일 경로는 화면으로 보내지 않는다(다른 첨부 응답과 같은 규칙).
+    const attachments = (Array.isArray(state.message.attachments) ? state.message.attachments : []).map((att) => ({
+        id: att.id,
+        name: att.name,
+        mime: att.mime,
+        size: att.size,
+        ...(att.url ? { url: att.url } : {}),
+        ...(att.caption ? { caption: att.caption } : {}),
+    }));
+    if (!next && !attachments.length) return { error: "empty_message" };
+    if (state.inSession) updatePendingAgentMessage(sessionKey, messageId, { text: next });
+    if (state.inStore) {
+        const stored = updatePendingUserTurn(sessionKey, messageId, { text: next });
+        if (stored.error) return { error: stored.error };
+    }
+    emit({
+        type: "pending_changed",
+        conversationId: sessionKey,
+        action: "edit",
+        id: messageId,
+        message: { id: messageId, text: next, attachments, at: state.message.at || null },
+    });
+    emit({ type: "conversations_changed" });
+    return { ok: true, id: messageId };
+}
+
+// 아직 모델에 전달되지 않은 메시지를 취소한다. 대기열과 저장된 대기 턴에서 함께 지운다.
+export function cancelPendingMessage({ sessionKey, messageId }) {
+    const state = pendingMessageState(sessionKey, messageId);
+    if (state.delivered) return { error: "already_delivered" };
+    if (state.notFound) return { error: "not_found" };
+    if (state.inSession) removePendingAgentMessage(sessionKey, messageId);
+    else markCancelledPending(messageId);
+    if (state.inStore) removePendingUserTurn(sessionKey, messageId);
+    emit({ type: "pending_changed", conversationId: sessionKey, action: "cancel", id: messageId });
+    emit({ type: "conversations_changed" });
+    return { ok: true, id: messageId };
 }
 
 export function stopConversation(sessionKey) {

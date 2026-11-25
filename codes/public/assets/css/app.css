@@ -849,6 +849,59 @@ kbd {
     opacity: 0.82;
 }
 
+/* 아직 모델이 읽지 않은 메시지: 말풍선만 흐리게 두고 수정과 취소를 붙인다. */
+.msg-row.pending-queued .bubble,
+.msg-row.pending-queued .msg-atts {
+    opacity: 0.55;
+}
+.msg-pending-status {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 2px;
+    max-width: 100%;
+    padding: 0 6px;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--text-tertiary);
+}
+.msg-pending-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-right: 4px;
+}
+.msg-pending-label::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    animation: pending-dot 1.4s ease-in-out infinite;
+}
+.msg-pending-btn {
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    padding: 2px 5px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+.msg-pending-btn:hover {
+    background: var(--hover);
+}
+@keyframes pending-dot {
+    0%,
+    100% {
+        opacity: 0.35;
+    }
+    50% {
+        opacity: 1;
+    }
+}
+
 .msg-row.assistant .md.empty {
     display: none;
 }
@@ -1682,6 +1735,39 @@ kbd {
     box-shadow: none;
 }
 .cm-hand .chip-x:hover {
+    color: var(--danger);
+    transform: none;
+}
+
+/* 컴포저의 대기 메시지 수정 칩. 첨부 칩(56px 정사각형)과 달리 글자 폭만큼 늘어난다. */
+.chip.cm-edit {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    width: auto;
+    max-width: min(100%, 360px);
+    height: 30px;
+    padding: 0 var(--sp-1) 0 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-m);
+    background: var(--surface-3);
+    font-size: var(--fs-s);
+    color: var(--text);
+    white-space: nowrap;
+}
+.chip.cm-edit > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.chip.cm-edit .chip-x {
+    position: static;
+    width: 20px;
+    height: 20px;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+}
+.chip.cm-edit .chip-x:hover {
     color: var(--danger);
     transform: none;
 }
