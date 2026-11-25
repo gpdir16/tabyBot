@@ -1,0 +1,41 @@
+# tabyBot 데스크톱 테마: 어두운 단색 타이틀바, 얇은 테두리, Noto 폰트.
+border.width: 0
+border.color: #171719
+padding.width: 6
+padding.height: 5
+window.handle.width: 0
+window.client.padding.width: 0
+menu.overlap: 2
+*.justify: center
+*.font: shadow=n
+
+window.active.title.bg: flat
+window.active.title.bg.color: #171719
+window.inactive.title.bg: flat
+window.inactive.title.bg.color: #171719
+
+window.active.label.text.color: #e8e8ea
+window.inactive.label.text.color: #8e8e93
+
+window.active.button.*.bg: flat
+window.active.button.*.bg.color: #171719
+window.active.button.*.image.color: #c7c7cc
+window.inactive.button.*.bg: flat
+window.inactive.button.*.bg.color: #171719
+window.inactive.button.*.image.color: #5e5e66
+
+window.active.grip.bg: flat
+window.active.grip.bg.color: #171719
+window.inactive.grip.bg: flat
+window.inactive.grip.bg.color: #171719
+
+menu.title.bg: flat
+menu.title.bg.color: #171719
+menu.title.text.color: #e8e8ea
+menu.items.bg: flat
+menu.items.bg.color: #26262b
+menu.items.text.color: #e8e8ea
+menu.items.active.bg: flat
+menu.items.active.bg.color: #3a3a44
+menu.items.active.text.color: #ffffff
+menu.separator.color: #3a3a44

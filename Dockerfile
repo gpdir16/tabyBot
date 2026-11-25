@@ -65,6 +65,8 @@ RUN apt-get update \
         fonts-freefont-ttf \
         fonts-liberation \
         fonts-noto \
+        fonts-noto-mono \
+        fonts-noto-cjk \
         fonts-noto-color-emoji \
         fontconfig \
         ca-certificates \
@@ -72,11 +74,16 @@ RUN apt-get update \
         python3 \
         xdotool \
         xterm \
+        openbox \
         x11-apps \
         imagemagick \
         tini \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
+
+# 창 관리자: openbox 하나만. 독/패널/portal 없이 브라우저와 앱 창을 얹는다.
+COPY docker/desktop/themerc /usr/share/themes/tabybot/openbox-3/themerc
+COPY docker/desktop/rc.xml /etc/xdg/openbox/rc.xml
 
 # camoufox-js fetch가 브라우저를 $HOME/.cache에 받는다. HOME=/app/user는
 # 런타임에 볼륨이 마운트되는 경로라 이미지에 넣으면 그대로 가려진다.
@@ -102,6 +109,12 @@ RUN mkdir -p /app/user \
     && mkdir -p /app/user/.cache \
     && ln -s /opt/camoufox /app/user/.cache/camoufox \
     && rm -rf /tmp/camoufox-* /tmp/node-compile-cache /tmp/prune-camoufox-fonts.mjs /tmp/patch-camoufox-tabs.mjs /tmp/pin-camoufox-version.mjs
+
+# 브라우저 아이콘(taby-camoufox)은 창 아이콘과 창 전환에만 쓰인다.
+# 목록은 hicolor에 있어야 찾으므로 이 디렉터리에 넣는다(아이콘 캐시 명령은 쓰지 않는다).
+RUN mkdir -p /usr/share/icons/hicolor/128x128/apps /usr/share/icons/hicolor/48x48/apps \
+    && cp /opt/camoufox/browser/chrome/icons/default/default128.png /usr/share/icons/hicolor/128x128/apps/taby-camoufox.png \
+    && convert /opt/camoufox/browser/chrome/icons/default/default48.png /usr/share/icons/hicolor/48x48/apps/taby-camoufox.png
 
 COPY package.json package-lock.json* ./
 RUN npm ci --omit=dev && npm cache clean --force

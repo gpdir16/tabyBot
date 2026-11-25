@@ -54,6 +54,29 @@ export function camofoxProfilesDir() {
 export function ensureProfilePrefs(user) {
     resetSessionRestorePrefs(user);
     upgradeProfileCompat(user);
+    ensureDarkTheme(user);
+}
+
+// GTK 다크 테마 없이도 브라우저 UI와 페이지가 어둡게 뜨게, 프로필에 다크 설정을 넣는다.
+// 시스템이 다크면 Firefox가 prefers-color-scheme을 다크로 답하므로 다크 모드를 지원하는
+// 사이트는 스스로 어두워진다. 지원하지 않는 사이트는 그 사이트 색을 그대로 쓴다.
+// 색을 강제(document_color_use=2)하면 글꼴·색이 깨지는 사이트가 생겨 쓰지 않는다.
+const DARK_PREFS = [
+    'user_pref("browser.theme.content-theme", "dark");',
+    'user_pref("layout.css.prefers-color-scheme.content-override", 0);',
+    'user_pref("ui.systemUsesDarkTheme", 1);',
+];
+
+function ensureDarkTheme(user) {
+    const file = path.join(camofoxProfilesDir(), user, "user.js");
+    const current = readText(file);
+    const missing = DARK_PREFS.filter((line) => !current.includes(line));
+    if (!missing.length) return;
+    try {
+        writeFileAtomic(file, `${current}${current && !current.endsWith("\n") ? "\n" : ""}${missing.join("\n")}\n`);
+    } catch {
+        // user.js를 쓸 수 없으면 다음 기동 때 다시 맞춘다
+    }
 }
 
 /* ── Firefox 세션 복원 끄기: 예전에는 user.js로 browser.startup.page=3과 resume_from_crash를 켰다.

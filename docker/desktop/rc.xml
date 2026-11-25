@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<openbox_config>
+    <theme>
+        <name>tabybot</name>
+        <titleLayout>LC</titleLayout>
+        <keepBorder>no</keepBorder>
+        <animateIconify>no</animateIconify>
+        <font place="ActiveWindow">
+            <name>Noto Sans</name>
+            <size>10</size>
+            <weight>normal</weight>
+            <slant>normal</slant>
+        </font>
+        <font place="InactiveWindow">
+            <name>Noto Sans</name>
+            <size>10</size>
+            <weight>normal</weight>
+            <slant>normal</slant>
+        </font>
+        <font place="MenuHeader">
+            <name>Noto Sans</name>
+            <size>10</size>
+            <weight>normal</weight>
+            <slant>normal</slant>
+        </font>
+        <font place="MenuItem">
+            <name>Noto Sans</name>
+            <size>10</size>
+            <weight>normal</weight>
+            <slant>normal</slant>
+        </font>
+    </theme>
+    <focus>
+        <focusNew>yes</focusNew>
+    </focus>
+    <desktops>
+        <number>1</number>
+    </desktops>
+    <applications>
+        <!-- 원격 화면 안의 모든 일반 창은 OS 창처럼 보이지 않게 한다.
+             제목바·테두리 없이 (0,0)에서 최대화하므로 드래그 이동도 할 수 없다. -->
+        <application type="normal">
+            <decor>no</decor>
+            <position force="yes">
+                <x>0</x>
+                <y>0</y>
+            </position>
+            <maximized>true</maximized>
+        </application>
+    </applications>
+</openbox_config>

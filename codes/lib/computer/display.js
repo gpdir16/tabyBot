@@ -214,6 +214,9 @@ async function newSession(geometry) {
         if (!xvfbPid) continue;
         const sess = { display, geometry, xvfb_pid: xvfbPid, apps: [], created_at: new Date().toISOString() };
         saveSession(sess);
+        // 창 관리자가 없으면 브라우저 창이 (0,0)에 겹쳐 포커스도 받지 못한다.
+        launchWindowManager(sess);
+        await waitForWindowManager(sess);
         return { sess };
     }
     return { error: `Failed to start Xvfb on :${DISPLAY}..:${DISPLAY + 4}. Check /tmp/tabybot-xvfb/xvfb.log` };
@@ -232,6 +235,36 @@ export async function ensureSession(geometry) {
         starting = null;
     });
     return await starting;
+}
+
+// 화면을 열 때마다 사용자 설정을 한 번 더 맞춘다. 홈 볼륨이 비었거나 이전 세션에서
+// 파일이 지워진 경우에도 매번 정상 동작한다(네트워크를 쓰지 않으므로 비용이 없다).
+export function ensureUserConfig() {
+    const home = process.env.HOME || "/root";
+    const rcDir = path.join(home, ".config", "openbox");
+    try {
+        fs.mkdirSync(rcDir, { recursive: true });
+        fs.copyFileSync("/etc/xdg/openbox/rc.xml", path.join(rcDir, "rc.xml"));
+    } catch {
+        // 사용자 설정을 만들 수 없으면 시스템 기본값에 맡긴다
+    }
+}
+
+// openbox가 읽는 사용자 설정을 시스템 사본으로 맞춘다.
+export function launchWindowManager(sess) {
+    ensureUserConfig();
+    return launchApp(sess, "openbox");
+}
+
+// openbox가 뜨기 전에 브라우저를 열면 창 관리 규칙이 적용되지 않아
+// 기본 위치(64,23 등)에 일반 창으로 남는다. WM 등록까지 짧게 기다린다.
+async function waitForWindowManager(sess) {
+    for (let i = 0; i < 20; i++) {
+        const r = await run(`DISPLAY=:${sess.display} xprop -root _NET_SUPPORTING_WM_CHECK`, { timeout: 1000 });
+        if (r.ok && /window id/i.test(r.stdout)) return true;
+        await sleep(100);
+    }
+    return false;
 }
 
 export async function screenshot(sess) {

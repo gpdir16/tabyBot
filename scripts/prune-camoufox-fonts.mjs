@@ -27,7 +27,40 @@ let allowed;
 try {
     groups = JSON.parse(fs.readFileSync(path.join(fontsDir, "groups.json"), "utf8"));
     const config = await import(pathToFileURL(path.join(camoufoxJsDir, "dist", "mappings", "fonts.config.js")).href);
-    allowed = new Set(config.default?.lin || []);
+    // 허용 목록은 언어별 선택지일 뿐, fontconfig의 기본·대체 글꼴까지는 담고 있지 않다.
+    // 이들을 같이 남기지 않으면 sans-serif가 엉뚱한 언어 글꼴로 잡혀 라틴 확장자와 한글이 깨진다.
+    const required = [
+        "Noto Sans",
+        "Noto Serif",
+        "Noto Sans UI",
+        "Noto Sans Mono",
+        "DejaVu Sans",
+        "DejaVu Sans Mono",
+        "Droid Sans Fallback",
+        "Z003",
+        "Noto Sans CJK JP",
+        "Noto Sans CJK KR",
+        "Noto Sans CJK SC",
+        "Noto Sans CJK TC",
+        "Noto Sans CJK HK",
+        "Noto Serif CJK JP",
+        "Noto Serif CJK KR",
+        "Noto Serif CJK SC",
+        "Noto Serif CJK TC",
+        "Noto Serif CJK HK",
+    ];
+    allowed = new Set([...(config.default?.lin || []), ...required]);
+    // Camoufox도 실행 시 같은 기본 글꼴을 허용해야 한다. 파일만 남기고 이 목록을
+    // 그대로 두면 내부 화이트리스트가 기본·대체 글꼴을 다시 차단한다.
+    const missing = required.filter((name) => !(config.default?.lin || []).includes(name));
+    if (missing.length) {
+        const configFile = path.join(camoufoxJsDir, "dist", "mappings", "fonts.config.js");
+        const source = fs.readFileSync(configFile, "utf8");
+        const marker = "    lin: [";
+        if (!source.includes(marker)) skip("linux allow list marker not found");
+        const additions = missing.map((name) => `        ${JSON.stringify(name)},`).join("\n");
+        fs.writeFileSync(configFile, source.replace(marker, `${marker}\n${additions}`), "utf8");
+    }
 } catch (err) {
     skip(err.message);
 }
