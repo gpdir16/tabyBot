@@ -1,0 +1,48 @@
+# 브라우저 공유 구조 검증용 스택. 실사용 컨테이너(tabybot, 8999)와 이미지, 볼륨, 네트워크를 모두 분리한다.
+#   docker compose -f docker-compose.test.yml up -d --build
+#   http://127.0.0.1:8990
+name: tabybot-test
+
+services:
+    tabybot-test:
+        build:
+            context: .
+            args:
+                TABYBOT_VERSION: test
+        image: tabybot-test:local
+        pull_policy: build
+        container_name: tabybot-test
+        labels:
+            - tabybot.environment=test
+        environment:
+            TABYBOT_MODE: docker
+            TABYBOT_HOME: ""
+            TABYBOT_DOCKER_SHELL: docker
+            CAMOFOX_HOST: 127.0.0.1
+            CAMOFOX_PORT: 9377
+            CAMOFOX_AUTH_MODE: disabled
+            CAMOFOX_HEADLESS: "false"
+            CAMOFOX_HUMANIZE: "true"
+            CAMOFOX_IDLE_TIMEOUT_MS: "3153600000000"
+            CAMOFOX_IDLE_EXIT_TIMEOUT_MS: "3153600000000"
+            CAMOFOX_SESSION_TIMEOUT: "3153600000000"
+            CAMOFOX_PROFILES_DIR: /app/user/camofox/profiles
+            CAMOFOX_COOKIES_DIR: /app/user/camofox/cookies
+            CAMOFOX_DOWNLOADS_DIR: /app/user/camofox/downloads
+            CAMOFOX_TRACES_DIR: /app/user/camofox/traces
+        volumes:
+            - tabybot-test-user:/app/user
+        ports:
+            - "127.0.0.1:8990:8999"
+        networks:
+            - tabybot-test-net
+        restart: "no"
+
+networks:
+    tabybot-test-net:
+        name: tabybot-test-net
+        driver: bridge
+
+volumes:
+    tabybot-test-user:
+        name: tabybot-test-user

@@ -96,9 +96,10 @@ COPY docker/desktop/rc.xml /etc/xdg/openbox/rc.xml
 # juggler 코드 모양이 바뀌었으면 패치 스크립트가 빌드를 멈춘다.
 # 브라우저 릴리스는 CAMOFOX_BROWSER_RELEASE로 고정한다. 설치 중 postinstall fetch는 건너뛰고,
 # 상한을 고정한 뒤 fetch를 따로 돌려 고정된 릴리스(+애드온·GeoIP)를 받는다.
-COPY scripts/prune-camoufox-fonts.mjs scripts/patch-camoufox-tabs.mjs scripts/pin-camoufox-version.mjs scripts/camoufox-tabs.cfg /tmp/
+COPY scripts/prune-camoufox-fonts.mjs scripts/patch-camoufox-tabs.mjs scripts/patch-camofox-tabs.mjs scripts/pin-camoufox-version.mjs scripts/camoufox-tabs.cfg /tmp/
 RUN mkdir -p /app/user \
     && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --global "camofox-browser@${CAMOFOX_VERSION}" \
+    && node /tmp/patch-camofox-tabs.mjs "$(npm root --global)/camofox-browser" \
     && node /tmp/pin-camoufox-version.mjs "$(npm root --global)/camofox-browser/node_modules/camoufox-js" "${CAMOFOX_BROWSER_RELEASE}" \
     && node "$(npm root --global)/camofox-browser/node_modules/camoufox-js/dist/__main__.js" fetch \
     && npm cache clean --force \
@@ -108,7 +109,14 @@ RUN mkdir -p /app/user \
     && node /tmp/patch-camoufox-tabs.mjs /opt/camoufox \
     && mkdir -p /app/user/.cache \
     && ln -s /opt/camoufox /app/user/.cache/camoufox \
-    && rm -rf /tmp/camoufox-* /tmp/node-compile-cache /tmp/prune-camoufox-fonts.mjs /tmp/patch-camoufox-tabs.mjs /tmp/pin-camoufox-version.mjs
+    && rm -rf /tmp/camoufox-* /tmp/node-compile-cache /tmp/prune-camoufox-fonts.mjs /tmp/patch-camoufox-tabs.mjs /tmp/patch-camofox-tabs.mjs /tmp/pin-camoufox-version.mjs
+
+# 모두가 함께 쓰는 브라우저 프로필에 기본으로 넣는 차단 확장(uBlock Origin).
+# 버전을 고정해 빌드마다 같은 파일을 쓴다. 런타임에 프로필 extensions/로 복사한다.
+ARG UBLOCK_VERSION=1.77.0
+RUN mkdir -p /opt/tabybot-addons \
+    && curl -fsSL --retry 3 -o "/opt/tabybot-addons/uBlock0@raymondhill.net.xpi" \
+        "https://github.com/gorhill/uBlock/releases/download/${UBLOCK_VERSION}/uBlock0_${UBLOCK_VERSION}.firefox.signed.xpi"
 
 # 브라우저 아이콘(taby-camoufox)은 창 아이콘과 창 전환에만 쓰인다.
 # 목록은 hicolor에 있어야 찾으므로 이 디렉터리에 넣는다(아이콘 캐시 명령은 쓰지 않는다).

@@ -5,8 +5,9 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { writeFileAtomic } from "../../atomic-file.js";
 import * as display from "../../computer/display.js";
-import { camofoxEnv } from "../../computer/camofox-user.js";
+import { camofoxEnv, camofoxUser } from "../../computer/camofox-user.js";
 import { USER_DIR } from "../../paths.js";
+import { USER_OWNER, ownerOf, reconcile } from "../../computer/browser-tabs.js";
 import { isDockerRuntime } from "../../runtime.js";
 
 let camofoxBin; // "yes" | null | undefined(미확인)
@@ -55,6 +56,44 @@ export function ensureProfilePrefs(user) {
     resetSessionRestorePrefs(user);
     upgradeProfileCompat(user);
     ensureDarkTheme(user);
+    ensureExtensionPrefs(user);
+    ensureAddons(user);
+}
+
+/* ── 기본 확장: 모두가 함께 쓰는 프로필에 uBlock Origin을 넣는다.
+   Firefox는 프로필 extensions/의 <애드온 id>.xpi를 사이드로드하고, 첫 실행 때 자동으로 끄는 것이
+   기본값이라(autoDisableScopes=15) 그 값을 0으로 내려 바로 켜지게 한다. ── */
+const ADDONS_DIR = "/opt/tabybot-addons";
+const UBLOCK_ID = "uBlock0@raymondhill.net";
+const EXTENSION_PREFS = ['user_pref("extensions.autoDisableScopes", 0);', 'user_pref("extensions.enabledScopes", 15);'];
+
+function ensureExtensionPrefs(user) {
+    const file = path.join(camofoxProfilesDir(), user, "user.js");
+    const current = readText(file);
+    const missing = EXTENSION_PREFS.filter((line) => !current.includes(line));
+    if (!missing.length) return;
+    try {
+        writeFileAtomic(file, `${current}${current && !current.endsWith("\n") ? "\n" : ""}${missing.join("\n")}\n`);
+    } catch {
+        // user.js를 쓸 수 없으면 다음 기동 때 다시 맞춘다
+    }
+}
+
+function ensureAddons(user) {
+    const source = path.join(ADDONS_DIR, `${UBLOCK_ID}.xpi`);
+    try {
+        if (!fs.existsSync(source)) return;
+        const dir = path.join(camofoxProfilesDir(), user, "extensions");
+        fs.mkdirSync(dir, { recursive: true });
+        const dest = path.join(dir, `${UBLOCK_ID}.xpi`);
+        const from = fs.statSync(source);
+        const current = fs.existsSync(dest) ? fs.statSync(dest) : null;
+        if (current && current.size === from.size) return;
+        fs.copyFileSync(source, dest);
+        blog("browser addon installed", { user, addon: UBLOCK_ID });
+    } catch {
+        // 확장을 설치하지 못해도 브라우징은 계속된다
+    }
 }
 
 // GTK 다크 테마 없이도 브라우저 UI와 페이지가 어둡게 뜨게, 프로필에 다크 설정을 넣는다.
@@ -186,17 +225,23 @@ export function tabSnapshotFile(user) {
 
 export function readTabSnapshot(user) {
     try {
-        const urls = JSON.parse(fs.readFileSync(tabSnapshotFile(user), "utf8"));
-        return Array.isArray(urls) ? urls.filter((u) => /^https?:\/\//.test(u)) : [];
+        const raw = JSON.parse(fs.readFileSync(tabSnapshotFile(user), "utf8"));
+        if (!Array.isArray(raw)) return [];
+        // 예전 형식(URL 배열)과 지금 형식({url, owner})을 모두 읽는다.
+        return raw
+            .map((item) => (typeof item === "string" ? { url: item, owner: USER_OWNER } : { url: item?.url, owner: item?.owner || USER_OWNER }))
+            .filter((item) => typeof item.url === "string" && /^https?:\/\//.test(item.url));
     } catch {
         return [];
     }
 }
 
-function writeTabSnapshot(user, urls) {
+// 탭 스냅샷. 브라우저 창을 닫아도 마지막 목록을 남겨 두었다가 다시 띄울 때 복원한다.
+// (탭을 직접 모두 닫았을 때만 빈 목록이 된다.)
+export function saveTabSnapshot(user, entries) {
     try {
         const file = tabSnapshotFile(user);
-        const body = JSON.stringify(urls);
+        const body = JSON.stringify(entries.map((e) => ({ url: e.url, owner: e.owner })));
         if (fs.existsSync(file) && fs.readFileSync(file, "utf8") === body) return;
         writeFileAtomic(file, body);
     } catch {
@@ -242,17 +287,35 @@ export async function camofoxUserTabs(user) {
     return t?.ok && Array.isArray(t.json?.tabs) ? t.json.tabs : null;
 }
 
-// 브라우저가 살아있는 동안 유저별 열린 탭 URL을 주기적으로 저장한다.
+// 브라우저가 살아있는 동안 탭 목록을 주기적으로 저장한다. 소유자까지 적어 두어
+// 앱을 다시 띄우고 탭을 복원해도 누가 연 탭인지 유지된다.
+// GUI로 탭을 닫거나 직접 연 경우도 여기서 따라잡는다.
 async function snapshotAllTabs() {
     try {
         const h = await camofoxApi("/health", { timeoutMs: 5_000 });
         const users = h.json?.activeUserIds;
         if (!Array.isArray(users)) return;
+        const shared = camofoxUser();
         for (const user of users) {
             const t = await camofoxApi(`/tabs?userId=${encodeURIComponent(user)}`, { timeoutMs: 5_000 });
-            const urls = (t.json?.tabs || []).map((x) => x.url).filter((u) => /^https?:\/\//.test(u));
-            if (urls.length) writeTabSnapshot(user, urls);
+            const tabs = (t.json?.tabs || []).filter((x) => x.url && /^https?:\/\//.test(x.url));
+            if (user === shared) {
+                // 공유 프로필의 탭만 장부에 적는다. 에이전트가 CLI로 직접 띄운 예전 프로필 탭은 장부와 무관하다.
+                reconcile(tabs.map((x) => x.tabId || x.targetId).filter(Boolean));
+                saveTabSnapshot(
+                    user,
+                    tabs.map((x) => ({ url: x.url, owner: ownerOf(x.tabId || x.targetId) })),
+                );
+            } else if (tabs.length) {
+                // 예전에 봇별로 쓰던 프로필이 아직 떠 있으면 그 탭도 스냅샷에 남긴다.
+                saveTabSnapshot(
+                    user,
+                    tabs.map((x) => ({ url: x.url, owner: USER_OWNER })),
+                );
+            }
         }
+        // 공유 브라우저가 activeUserIds에 없으면 창이 닫힌 것이다. 이때는 스냅샷을 지우지 않고
+        // 마지막 목록을 남겨 두었다가, 다음에 창을 띄울 때 그대로 복원한다.
     } catch {
         // camofox가 응답하지 않으면 정리할 세션을 알 수 없어 건너뛴다
     }
@@ -262,7 +325,7 @@ let tabSnapTimer = null;
 
 export function startTabSnapshotter() {
     if (tabSnapTimer) return;
-    tabSnapTimer = setInterval(() => void snapshotAllTabs(), 15_000);
+    tabSnapTimer = setInterval(() => void snapshotAllTabs(), 5_000);
     tabSnapTimer.unref?.();
     void snapshotAllTabs();
 }

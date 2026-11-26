@@ -1,6 +1,6 @@
-// 공유 화면에 뜬 camofox 브라우저 창. 프로필(camofox 유저)마다 창이 하나 뜨고 탭은 그 안에 열린다
-// (scripts/camoufox-tabs.cfg). 창 관리자가 없어 프로필 창은 모두 (0,0)에 겹친다.
-// 탭을 앞으로 가져와 X 창과 잇고 맨 앞으로 올리는 일을 browser_click과 컴퓨터 화면이 같이 쓴다.
+// 공유 화면에 뜬 camofox 브라우저 창. 모두가 프로필 하나(tabybot)와 창 하나를 함께 쓰고
+// 탭은 그 안에 열린다(scripts/camoufox-tabs.cfg). 에이전트가 CLI로 예전 프로필을 열어 두면
+// 그 창도 같은 화면에 겹쳐 뜬다. 탭과 X 창을 잇는 일을 browser_click과 컴퓨터 화면이 같이 쓴다.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";

@@ -5,10 +5,12 @@ import * as display from "../../computer/display.js";
 import { attachTerminal, killAllSessions, terminalEnabled } from "../../computer/pty.js";
 import { isDockerRuntime } from "../../runtime.js";
 import { getAgent, getAgentByUuid, listAgents } from "../../agents-store.js";
+import { agentIdOf, agentOwner, ownerOf } from "../../computer/browser-tabs.js";
 import { camofoxUser } from "../../computer/camofox-user.js";
 import { ensureBrowserWindow, openBrowser } from "./browser.js";
-import { startTabSnapshotter } from "./camofox.js";
+import { camofoxServerUp, startTabSnapshotter } from "./camofox.js";
 import { registerComputerFileRoutes } from "./files.js";
+import { browserDataSummary, browserTabsSummary, clearBrowserData } from "./browser-data.js";
 import { listOpenTabs, raiseTabWindow } from "./windows.js";
 
 // ── 화면 스트림과 터미널 WebSocket 연결. ──
@@ -23,7 +25,6 @@ let wsServer = null;
 
 /* ── 화면 스트림 허브: 캡처는 하나만 돌리고 모든 접속자에게 같은 프레임을 보낸다 ── */
 const screen = { clients: new Set(), timer: null, busy: false, lastHash: "", lastDims: null };
-
 // 한 번 캡처해서 모든 접속자에게 보낸다. 바뀐 프레임만 해시로 걸러 보낸다.
 async function screenTick() {
     if (!screen.clients.size) return;
@@ -68,7 +69,7 @@ function ensureScreenLoop() {
     }
 }
 
-async function handleScreenConn(conn, url) {
+async function handleScreenConn(conn) {
     if (!isDockerRuntime()) {
         conn.sendJson({ type: "error", error: "docker_only" });
         conn.close();
@@ -88,8 +89,7 @@ async function handleScreenConn(conn, url) {
     screen.clients.add(conn);
     screen.lastHash = "";
     ensureScreenLoop();
-    const agentParam = url?.searchParams?.get("agent");
-    void ensureBrowserWindow(agentParam);
+    void ensureBrowserWindow();
 
     // 입력은 접속별 큐로 순서대로 처리한다. move는 처리 중 사이에 쌓인 것을
     // 최신 것으로 합치고, 큐가 빌 때마다 즉시 프레임을 뽑아 반응성을 높인다.
@@ -144,7 +144,7 @@ function handleTerminalConn(conn, url) {
 
 export function initComputerWs(auth) {
     wsServer = createWsServer({ auth });
-    wsServer.add("/ws/computer/screen", (conn, _req, url) => void handleScreenConn(conn, url));
+    wsServer.add("/ws/computer/screen", (conn, _req, _url) => void handleScreenConn(conn));
     wsServer.add("/ws/computer/terminal", (conn, _req, url) => handleTerminalConn(conn, url));
     return wsServer;
 }
@@ -173,8 +173,26 @@ function statusPayload() {
     };
 }
 
+// 앱이 살아 있는 동안 브라우저 창을 유지한다. 사용자가 GUI로 창을 닫아도 몇 초 안에 다시 띄우고,
+// 탭 스냅샷이 있으면 닫기 전 탭과 소유자를 복원한다. 컴퓨터 화면을 보고 있지 않아도 동작한다.
+// camofox 서버가 아직 없으면(한 번도 브라우저를 쓰지 않았으면) 새로 띄우지 않는다.
+let browserKeepTimer = null;
+
+function startBrowserKeepAlive() {
+    if (browserKeepTimer) return;
+    browserKeepTimer = setInterval(() => {
+        void (async () => {
+            if (!isDockerRuntime()) return;
+            if (!(await camofoxServerUp())) return;
+            await ensureBrowserWindow();
+        })();
+    }, 3_000);
+    browserKeepTimer.unref?.();
+}
+
 export function registerComputerRoutes(router) {
     startTabSnapshotter();
+    startBrowserKeepAlive();
     registerComputerFileRoutes(router);
     router.add("GET", "/api/computer/status", (ctx) => {
         ctx.json200(statusPayload());
@@ -194,14 +212,23 @@ export function registerComputerRoutes(router) {
         ctx.json200(statusPayload());
     });
 
-    // 공유 화면에 뜬 브라우저 창을 프로필별로 묶는다. 봇 자기 프로필이면 봇 이름을 붙인다.
+    // 공유 화면에 뜬 브라우저 탭. 모두가 프로필 하나를 쓰므로 탭마다 누가 열었는지(사용자/에이전트)를 붙여 내려준다.
+    // 에이전트가 CLI로 예전 프로필을 열어 둔 경우 그 탭도 함께 보인다.
     router.add("GET", "/api/computer/windows", async (ctx) => {
         const tabs = (await listOpenTabs()) || [];
-        const names = new Map(listAgents().map((a) => [camofoxUser(a), a.name]));
+        const shared = camofoxUser();
+        const names = new Map(listAgents().map((a) => [agentOwner(a.id), a.name || a.id]));
         const profiles = new Map();
         for (const tab of tabs) {
-            if (!profiles.has(tab.user)) profiles.set(tab.user, { user: tab.user, name: names.get(tab.user) || "", tabs: [] });
-            profiles.get(tab.user).tabs.push({ tabId: tab.tabId, title: tab.title, url: tab.url });
+            if (!profiles.has(tab.user)) profiles.set(tab.user, { user: tab.user, name: tab.user === shared ? "" : tab.user, tabs: [] });
+            const owner = tab.user === shared ? ownerOf(tab.tabId) : "legacy";
+            profiles.get(tab.user).tabs.push({
+                tabId: tab.tabId,
+                title: tab.title,
+                url: tab.url,
+                owner,
+                ownerName: tab.user === shared ? names.get(owner) || agentIdOf(owner) : tab.user,
+            });
         }
         ctx.json200({ profiles: [...profiles.values()] });
     });
@@ -219,10 +246,27 @@ export function registerComputerRoutes(router) {
 
     router.add("POST", "/api/computer/browser/open", async (ctx) => {
         const body = await ctx.json().catch(() => ({}));
-        const r = await openBrowser(body?.agentId, body?.url);
+        const r = await openBrowser(body?.url);
         if (r.error === "docker_only") return ctx.json400("docker_only");
         if (r.error === "camofox_missing") return ctx.json400("camofox_missing");
         if (r.error) return ctx.json400(typeof r.error === "string" ? r.error : "browser_open_failed");
+        ctx.json200(r);
+    });
+
+    // 설정 > 브라우저: 모두가 함께 쓰는 프로필(로그인, 쿠키), 다운로드, 추적과 탭 장부를 관리한다.
+    router.add("GET", "/api/browser/data", async (ctx) => {
+        ctx.json200(await browserDataSummary());
+    });
+
+    // 화면이 몇 초마다 물어보는 가벼운 상태. 탭 수는 브라우저에서 직접 읽는다.
+    router.add("GET", "/api/browser/tabs", async (ctx) => {
+        ctx.json200(await browserTabsSummary());
+    });
+
+    router.add("POST", "/api/browser/data/clear", async (ctx) => {
+        const body = await ctx.json().catch(() => ({}));
+        const r = await clearBrowserData(String(body?.target || ""));
+        if (r.error) return ctx.json400(r.error);
         ctx.json200(r);
     });
 }

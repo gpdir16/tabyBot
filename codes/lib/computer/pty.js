@@ -22,14 +22,14 @@ function pickShell() {
     return "/bin/sh";
 }
 
-function buildEnv(agentId) {
+function buildEnv() {
     return camofoxEnv({
         ...process.env,
         HOME: isDockerRuntime() ? USER_DIR : process.env.HOME || USER_DIR,
         TERM: "xterm-256color",
         COLORTERM: "truecolor",
-        // 이 셸의 camofox 호출이 해당 봇의 브라우저 프로필을 쓰게 한다.
-        CAMOFOX_CLI_USER: camofoxUser(agentId),
+        // 이 셸의 camofox 호출도 모두가 함께 쓰는 브라우저 프로필을 쓰게 한다.
+        CAMOFOX_CLI_USER: camofoxUser(),
     });
 }
 
@@ -60,7 +60,7 @@ function broadcastJson(sess, obj) {
 }
 
 function spawnSession(sess) {
-    const env = buildEnv(sess.agentId);
+    const env = buildEnv();
     const cwd = sess.cwd;
     fs.mkdirSync(cwd, { recursive: true });
 

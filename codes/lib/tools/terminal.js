@@ -208,7 +208,7 @@ function executeBackgroundTool(name, args, { maxChars } = {}) {
     return { error: `Unknown terminal tool: ${name}` };
 }
 
-export function executeTerminalTool(name, args, { signal, agentId, secretEnv } = {}) {
+export function executeTerminalTool(name, args, { signal, secretEnv } = {}) {
     if (!["terminal_run", "bg_status", "bg_list", "bg_kill"].includes(name)) {
         return { error: `Unknown terminal tool: ${name}` };
     }
@@ -231,8 +231,8 @@ export function executeTerminalTool(name, args, { signal, agentId, secretEnv } =
     const cwd = resolveCwd(args?.cwd);
     // secretEnv: {{secret:NAME}}이 치환된 환경 변수. 이 명령에만 넘기고 출력은 레지스트리가 마스킹한다.
     const env = camofoxEnv({ ...process.env, ...secretEnv, HOME: isDockerRuntime() ? USER_DIR : process.env.HOME || USER_DIR });
-    // --user 생략한 camofox 호출이 웹 컴퓨터 뷰와 같은 봇 프로필을 쓰게 한다.
-    if (agentId) env.CAMOFOX_CLI_USER = camofoxUser(agentId);
+    // --user 생략한 camofox 호출도 모두가 함께 쓰는 브라우저 프로필을 쓰게 한다.
+    env.CAMOFOX_CLI_USER = camofoxUser();
 
     if (signal?.aborted) {
         return { ok: false, cwd, aborted: true, exitCode: null, stdout: "", stderr: "Stopped by user." };

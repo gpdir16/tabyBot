@@ -139,6 +139,7 @@ docker compose up -d
 | zod                            | 4.6.7   | MIT                  | [저장소](https://github.com/colinhacks/zod)                         |
 | camofox-browser                | 2.4.7   | MIT                  | [저장소](https://github.com/redf0x1/camofox-browser)                |
 | Camoufox                       | 없음    | MPL-2.0              | [저장소](https://github.com/daijro/camoufox)                        |
+| uBlock Origin                  | 1.77.0  | GPL-3.0              | [저장소](https://github.com/gorhill/uBlock)                         |
 | Playwright                     | 없음    | Apache-2.0           | [저장소](https://github.com/microsoft/playwright)                   |
 
 <details>

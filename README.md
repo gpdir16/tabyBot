@@ -139,6 +139,7 @@ docker compose up -d
 | zod                            | 4.6.7   | MIT                  | [Repository](https://github.com/colinhacks/zod)                         |
 | camofox-browser                | 2.4.7   | MIT                  | [Repository](https://github.com/redf0x1/camofox-browser)                |
 | Camoufox                       | n/a     | MPL-2.0              | [Repository](https://github.com/daijro/camoufox)                        |
+| uBlock Origin                  | 1.77.0  | GPL-3.0              | [Repository](https://github.com/gorhill/uBlock)                         |
 | Playwright                     | n/a     | Apache-2.0           | [Repository](https://github.com/microsoft/playwright)                   |
 
 <details>

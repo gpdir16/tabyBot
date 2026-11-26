@@ -1,15 +1,17 @@
 ---
 name: browser
-description: Browse the web with your own persistent stealth browser through the browser_* tools. Use for reading pages, searching, filling forms, logging in, downloads, and getting past Cloudflare checks.
+description: Browse the web with the shared persistent stealth browser through the browser_* tools. Use for reading pages, searching, filling forms, logging in, downloads, and getting past Cloudflare checks.
 ---
 
 # Browser
 
-You have your own browser profile. Cookies and logins persist across sessions, and in Docker the user can watch it live in the computer view. Drive it only through the `browser_*` tools.
+You share one browser, one window, and one profile with every other agent and the user. Cookies and logins persist across sessions, and in Docker the user can watch it live in the computer view. Drive it only through the `browser_*` tools.
+
+Every tab belongs to whoever opened it: you, another agent, or the user. `browser_tabs` shows the owner. Do not navigate away from a tab you do not own, and do not close one unless the user asked.
 
 ## Tools
 
-- `browser_open`: open a URL in a new tab. Returns `tab_id`, url, title, and a snapshot
+- `browser_open`: open a URL. Reuses the tab you used last unless you pass `new_tab: true`. Returns `tab_id`, url, title, and a snapshot
 - `browser_navigate`: go to a URL, or `back` / `forward` / `reload`, in the current tab
 - `browser_snapshot`: read the page as an accessibility tree with refs (`[e12]`), paged by `offset`
 - `browser_click`: click a ref or CSS selector; or x and y from a screenshot with the real mouse; or `target: "turnstile"`
@@ -19,13 +21,13 @@ You have your own browser profile. Cookies and logins persist across sessions, a
 - `browser_screenshot`: look at the tab as an image
 - `browser_wait`: wait until a selector exists or text appears
 - `browser_eval`: run JavaScript in the page and get the value
-- `browser_tabs`: list your tabs; `close` closes the ones you pass
+- `browser_tabs`: list every open tab with its owner; `close` closes the ones you own (pass `force: true` only when the user asked you to close someone else's)
 
 `tab_id` is optional everywhere. Without it, the tool uses the tab you used last.
 
 ## The loop
 
-1. `browser_open` the first page. For the next page in the same task, `browser_navigate` the same tab instead of opening another.
+1. `browser_open` the first page. For the next page in the same task, `browser_navigate` the same tab instead of opening another. Pass `new_tab: true` only when you need two pages at once.
 2. Read the snapshot in the result and pick the element by its ref.
 3. Act with `browser_click`, `browser_type`, `browser_press`, or `browser_scroll`. The result already holds the new url, title, and snapshot. Do not call `browser_snapshot` just to check what happened.
 4. Repeat. Refs are renumbered whenever the page changes, so use refs from the latest result only.
@@ -48,7 +50,8 @@ You have your own browser profile. Cookies and logins persist across sessions, a
 
 ## Logins
 
-- The profile keeps its cookies, so check whether you are already logged in before typing a password.
+- The shared profile keeps its cookies, so check whether you are already logged in before typing a password.
+- Treat accounts in this browser as the user's. Do not sign out, change a password or email, or delete account data unless the user asked you to.
 - Type stored secrets as placeholders: `browser_type` with `text: "{{secret:ID}}"`. The runtime fills in the value; results show the placeholder again.
 
 ## Search
@@ -63,8 +66,9 @@ A click that starts a download lists it under `downloads` in the result, with `d
 ## Closing tabs
 
 - Every open tab keeps using memory and CPU, even in the background. When a task is done, close the tabs it opened with `browser_tabs` and `close` before your final reply.
+- Close only tabs you own. A tab owned by the user or another agent stays open; if the user explicitly asks you to close one, pass `force: true`.
 - Keep a tab only when unfinished work will come back to it (a half-filled form, a login waiting for a code) or the user asked to keep it open.
-- Closing a tab does not log you out. Cookies and logins stay in the profile.
+- Closing a tab does not log you out. Cookies and logins stay in the shared profile.
 
 ## Errors
 

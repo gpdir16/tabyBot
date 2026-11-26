@@ -269,7 +269,7 @@
         }
     }
 
-    // 프로필마다 한 줄. 탭이 여럿인 프로필은 하위 메뉴로 탭을 고른다.
+    // 브라우저 창은 하나다. 탭마다 누가 열었는지(사용자/에이전트)를 붙여 하위 메뉴로 고른다.
     async function openWindowMenu(btn, touch) {
         let profiles = [];
         try {
@@ -282,12 +282,16 @@
             T.toast.show("info", t("computerNoWindows"));
             return;
         }
+        const tabLabel = (tab) => {
+            const title = tab.title || tab.url || tab.tabId;
+            const owner = tab.owner === "user" ? t("computerOwnerUser") : tab.ownerName || "";
+            return owner ? `${owner}: ${title}` : title;
+        };
         const items = profiles.map((p) => {
-            const name = p.name ? `${p.name} (${p.user})` : p.user;
-            const tabLabel = (tab) => tab.title || tab.url || tab.tabId;
+            const name = p.name ? `${p.name} (${p.user})` : t("computerWindows");
             if (p.tabs.length === 1) {
                 const tab = p.tabs[0];
-                return { label: `${name}: ${tabLabel(tab)}`, onSelect: () => void raiseWindow(p.user, tab.tabId) };
+                return { label: p.name ? `${name}: ${tabLabel(tab)}` : tabLabel(tab), onSelect: () => void raiseWindow(p.user, tab.tabId) };
             }
             return { label: name, children: p.tabs.map((tab) => ({ label: tabLabel(tab), onSelect: () => void raiseWindow(p.user, tab.tabId) })) };
         });

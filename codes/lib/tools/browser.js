@@ -1,4 +1,5 @@
-// 에이전트의 브라우저 도구(browser_*). camofox REST API를 그 에이전트의 프로필로만 부른다.
+// 에이전트의 브라우저 도구(browser_*). 모든 에이전트가 함께 쓰는 camofox 프로필(tabybot) 하나를 부른다.
+// 어떤 탭을 누가 열었는지는 browser-tabs 장부에 적고, 도구 결과와 탭 목록에 소유자로 붙인다.
 // 세션 기록을 보면 에이전트는 터미널에서 camofox CLI로 이동한 뒤 sleep으로 몇 초씩 기다렸다가 eval로 다시 읽었고,
 // 브라우저 시간의 절반 가까이가 그 sleep이었다. 그래서 페이지가 바뀔 수 있는 조작은 도구가 준비될 때까지 기다리고,
 // 결과에 URL, 제목, 짧은 스냅샷을 담아 확인용 왕복도 없앤다.
@@ -8,8 +9,11 @@ import { USER_DIR } from "../paths.js";
 import { loadUserConfig } from "../config-loader.js";
 import { defaultTimeZone, isValidTimeZone } from "../scheduling/time.js";
 import * as display from "../computer/display.js";
+import { getAgent } from "../agents-store.js";
 import { camofoxUser } from "../computer/camofox-user.js";
-import { camofoxApi, camofoxUserTabs, ensureCamofoxServer, ensureProfilePrefs, normalizeUrl } from "../web/computer/camofox.js";
+import { agentIdOf, agentOwner, entryOf, forgetTab, lastTabOf, ownerOf, reconcile, setOwner, touch } from "../computer/browser-tabs.js";
+import { camofoxApi, camofoxUserTabs, ensureCamofoxServer, ensureProfilePrefs, normalizeUrl, saveTabSnapshot } from "../web/computer/camofox.js";
+import { fitBrowserWindow } from "../web/computer/browser.js";
 import { tabScreenshot } from "../web/computer/windows.js";
 import { clickAtPoint, withChallengeHint } from "./browser-click.js";
 
@@ -35,8 +39,11 @@ const fn = (name, description, properties, required = []) => ({
 export const browserToolDefinitions = [
     fn(
         "browser_open",
-        "Open a URL in a new tab of your own browser (logins and cookies persist) and wait until the page is ready. Returns tab_id, url, title, and a snapshot of the page with element refs. Reuse the current tab with browser_navigate instead of opening a new one for every page.",
-        { url: { type: "string", description: "URL to open. https:// is added when missing." } },
+        "Open a URL and wait until the page is ready. Every agent shares one browser, one window, and one profile, so logins and cookies persist and other agents see the same tabs. By default this uses the tab you used last; pass new_tab: true only when you need a second page. Returns tab_id, url, title, a snapshot with element refs, and tab_owner (you, another agent, or the user).",
+        {
+            url: { type: "string", description: "URL to open. https:// is added when missing." },
+            new_tab: { type: "boolean", description: "Open another tab instead of reusing your current one." },
+        },
         ["url"],
     ),
     fn(
@@ -123,23 +130,24 @@ export const browserToolDefinitions = [
     ),
     fn(
         "browser_tabs",
-        "List your open tabs (tab_id, url, title, used_at: when a browser tool last used it, current: the tab used when tab_id is omitted). A tab without used_at has not been used by these tools since the app started; it may have been opened by the user or before a restart. Pass close with tab ids to close tabs you no longer need.",
-        { close: { type: "array", items: { type: "string" }, description: "Tab ids to close." } },
+        "List the browser tabs everyone shares. Each tab shows who opened it (you, another agent by name, or the user), when a tool last used it, and which one is your current tab. Pass close with tab ids to close tabs; only your own tabs close unless force: true, which you should use only when the user asked to close someone else's tab. Every open tab costs memory, so close the tabs you opened when their task is done.",
+        {
+            close: { type: "array", items: { type: "string" }, description: "Tab ids to close." },
+            force: { type: "boolean", description: "Also close tabs owned by the user or another agent. Use only when the user asked." },
+        },
     ),
 ];
 
 export const BROWSER_TOOL_NAMES = new Set(browserToolDefinitions.map((d) => d.function.name));
 
 /* ── 탭 고르기: tab_id를 안 주면 그 에이전트가 마지막으로 쓴 탭을 쓴다 ── */
-const lastTabByUser = new Map();
-// 유저별 탭 id -> 도구로 마지막에 쓴 시각(ms). 체크인이 아직 쓰는 탭을 닫지 않게 browser_tabs에 보여 준다.
-// 메모리에만 두므로 앱을 다시 띄우기 전에 쓴 탭이나 도구 밖에서 연 탭은 시각이 없다.
-const tabUsedAt = new Map();
 
-function markUsed(user, tabId) {
-    lastTabByUser.set(user, tabId);
-    if (!tabUsedAt.has(user)) tabUsedAt.set(user, new Map());
-    tabUsedAt.get(user).set(tabId, Date.now());
+// 장부의 소유자 값을 사람이 읽을 이름으로. 사용자 탭이면 "".
+// 이름을 지운 에이전트도 누구 탭인지 알 수 있게 id로 대신한다.
+function ownerName(owner) {
+    const id = agentIdOf(owner);
+    if (!id) return "";
+    return getAgent(id)?.name || id;
 }
 
 // 설정한 시간대의 "2026-10-29 17:50 (12 min ago)"
@@ -166,23 +174,33 @@ function formatUsedAt(ms, now = Date.now()) {
 
 async function openTabs(user) {
     const list = await camofoxUserTabs(user);
-    return list ? list.map((t) => ({ tabId: t.tabId || t.targetId, url: t.url || "", title: t.title || "" })).filter((t) => t.tabId) : null;
+    if (!list) return null;
+    const tabs = list.map((t) => ({ tabId: t.tabId || t.targetId, url: t.url || "", title: t.title || "" })).filter((t) => t.tabId);
+    // 닫힌 탭은 장부에서 지우고, 장부에 없는 탭(사용자가 직접 연 탭)은 사용자 소유로 적는다.
+    reconcile(tabs.map((t) => t.tabId));
+    return tabs.map((t) => ({ ...t, owner: ownerOf(t.tabId) }));
 }
 
-const tabSummary = (tabs) => tabs.map((t) => ({ tab_id: t.tabId, url: t.url, title: t.title }));
+const tabSummary = (tabs) =>
+    tabs.map((t) => ({
+        tab_id: t.tabId,
+        url: t.url,
+        title: t.title,
+        tab_owner: ownerName(t.owner) || "user",
+    }));
 
-async function resolveTab(user, requested) {
+async function resolveTab(user, owner, requested) {
     const tabs = await openTabs(user);
     if (!tabs?.length) return { error: "No browser tab is open. Open one with browser_open." };
     if (requested) {
         const hit = tabs.find((t) => t.tabId === requested);
         if (!hit) return { error: `Tab ${requested} is not open.`, tabs: tabSummary(tabs) };
-        markUsed(user, hit.tabId);
+        touch(hit.tabId);
         return { tab: hit, tabs };
     }
-    // 마지막으로 쓴 탭이 닫혔으면 목록의 마지막 탭을 쓴다
-    const tab = tabs.find((t) => t.tabId === lastTabByUser.get(user)) || tabs[tabs.length - 1];
-    markUsed(user, tab.tabId);
+    // 내가 마지막으로 쓴 탭. 없으면(이번에 처음 쓰는 에이전트) 화면에 보이는 마지막 탭을 쓴다.
+    const tab = tabs.find((t) => t.tabId === lastTabOf(owner)) || tabs[tabs.length - 1];
+    touch(tab.tabId);
     return { tab, tabs };
 }
 
@@ -231,7 +249,15 @@ async function readSnapshot(user, tabId, offset, size) {
 async function pageState(user, tabId, extra = {}) {
     const [tabs, snap] = await Promise.all([openTabs(user), readSnapshot(user, tabId, 0, ACTION_SNAPSHOT_CHARS)]);
     const tab = tabs?.find((t) => t.tabId === tabId);
-    const result = { ok: true, tab_id: tabId, url: tab?.url || snap.url || "", title: tab?.title || "", ...extra };
+    const owner = tab?.owner || ownerOf(tabId);
+    const result = {
+        ok: true,
+        tab_id: tabId,
+        url: tab?.url || snap.url || "",
+        title: tab?.title || "",
+        tab_owner: ownerName(owner) || "user",
+        ...extra,
+    };
     if (snap.error) result.snapshot_error = snap.error;
     else {
         result.snapshot = snap.snapshot;
@@ -241,23 +267,44 @@ async function pageState(user, tabId, extra = {}) {
 }
 
 /* ── 도구별 실행 ── */
-async function openTab(user, args) {
+async function openTab(user, owner, args) {
     const url = normalizeUrl(args.url);
     if (!/^https?:\/\//i.test(url)) return { error: "url must be an http(s) URL." };
     // Docker에서는 공유 화면에 창을 띄워 컴퓨터 화면에 보이게 하고, 로컬 설치는 화면 없이 띄운다
     let displayNum = null;
+    let displayGeometry = null;
     if (isDockerRuntime()) {
         const started = await display.ensureSession();
         if (started.error) return started;
         displayNum = started.sess.display;
+        displayGeometry = started.sess.geometry;
     }
     if (!(await ensureCamofoxServer(displayNum))) return { error: "The browser server did not start." };
     ensureProfilePrefs(user);
+    // Firefox가 기억한 마지막 창 위치가 화면 밖이면 화면 안으로 맞춘다.
+    const fitWindow = async () => {
+        if (displayNum == null) return;
+        await fitBrowserWindow(displayNum, display.geometryDims(displayGeometry));
+    };
+    // 탭을 최소로 쓴다: 내가 쓰던 탭이 있으면 새 탭을 열지 않고 그 탭에서 연다.
+    // 처음 쓰는 에이전트도 남의 탭을 빼앗지 않는다. 그럴 때는 새 탭을 연다.
+    const mine = lastTabOf(owner);
+    if (!args.new_tab && mine) {
+        const nav = await post(tabPath(mine, "navigate"), { userId: user, url }, 40_000).catch(() => null);
+        if (nav?.ok) {
+            touch(mine);
+            await settle(user, mine);
+            await fitWindow();
+            return pageState(user, mine);
+        }
+        // 그 탭이 이미 닫혔거나 이동에 실패하면 아래에서 새 탭을 연다
+    }
     const r = await post("/tabs", { userId: user, sessionKey: "default", url }, 60_000).catch(() => null);
     const tabId = r?.json?.tabId;
     if (!r?.ok || !tabId) return failure(r, "open");
-    markUsed(user, tabId);
+    setOwner(tabId, owner);
     await settle(user, tabId);
+    await fitWindow();
     return pageState(user, tabId);
 }
 
@@ -282,7 +329,7 @@ async function click(user, resolved, args) {
         // turnstile은 지정한 탭이 없으면 확인 화면이 떠 있는 탭을 찾아 누른다(마지막으로 쓴 탭부터)
         const candidates = args.tab_id || args.target !== "turnstile" ? [tab] : [tab, ...tabs.filter((t) => t.tabId !== tab.tabId).reverse()];
         const result = await clickAtPoint(user, candidates, args);
-        if (result.tab_id) markUsed(user, result.tab_id);
+        if (result.tab_id) touch(result.tab_id);
         return result;
     }
     const r = await post(tabPath(tab.tabId, "click"), { userId: user, ref: args.ref, selector: args.selector }, 40_000).catch(() => null);
@@ -377,15 +424,22 @@ async function evaluateExpression(user, tabId, args) {
     return { ok: true, tab_id: tabId, result };
 }
 
-async function listOrClose(user, args) {
+async function listOrClose(user, owner, args) {
     const close = Array.isArray(args.close) ? args.close.map(String) : [];
     const before = await openTabs(user);
     if (!before) return { error: "The browser is not running. Open a page with browser_open." };
     const closed = [];
+    const kept = [];
     const notFound = [];
     for (const tabId of close) {
-        if (!before.some((t) => t.tabId === tabId)) {
+        const target = before.find((t) => t.tabId === tabId);
+        if (!target) {
             notFound.push(tabId);
+            continue;
+        }
+        // 사용자나 다른 에이전트가 연 탭은 함부로 닫지 않는다. 사용자가 분명히 시켰을 때만 force로 닫는다.
+        if (target.owner !== owner && !args.force) {
+            kept.push({ tab_id: tabId, tab_owner: ownerName(target.owner) || "user" });
             continue;
         }
         const r = await camofoxApi(tabPath(tabId), {
@@ -394,35 +448,50 @@ async function listOrClose(user, args) {
             body: JSON.stringify({ userId: user }),
             timeoutMs: 15_000,
         }).catch(() => null);
-        if (r?.ok) closed.push(tabId);
-        else notFound.push(tabId);
+        if (r?.ok) {
+            closed.push(tabId);
+            forgetTab(tabId);
+        } else notFound.push(tabId);
     }
     const tabs = closed.length ? (await openTabs(user)) || [] : before;
-    const last = lastTabByUser.get(user);
-    const usedAt = tabUsedAt.get(user) || new Map();
-    // 닫힌 탭의 시각은 버린다
-    for (const tabId of usedAt.keys()) if (!tabs.some((t) => t.tabId === tabId)) usedAt.delete(tabId);
+    // GUI로 닫힌 탭이 아니라 도구로 닫은 탭은 앱이 곧 끝나도 다시 열리지 않게 스냅샷을 바로 갱신한다.
+    if (closed.length)
+        saveTabSnapshot(
+            user,
+            tabs.map((t) => ({ url: t.url, owner: t.owner })),
+        );
+    const last = lastTabOf(owner);
     const result = {
         ok: true,
-        tabs: tabs.map((t) => ({
-            tab_id: t.tabId,
-            url: t.url,
-            title: t.title,
-            ...(usedAt.has(t.tabId) ? { used_at: formatUsedAt(usedAt.get(t.tabId)) } : {}),
-            ...(t.tabId === last ? { current: true } : {}),
-        })),
+        tabs: tabs.map((t) => {
+            const entry = entryOf(t.tabId);
+            return {
+                tab_id: t.tabId,
+                url: t.url,
+                title: t.title,
+                tab_owner: ownerName(t.owner) || "user",
+                ...(t.owner === owner ? { mine: true } : {}),
+                ...(entry?.lastUsedAt ? { used_at: formatUsedAt(entry.lastUsedAt) } : {}),
+                ...(t.tabId === last ? { current: true } : {}),
+            };
+        }),
     };
     if (closed.length) result.closed = closed;
+    if (kept.length) {
+        result.kept = kept;
+        result.hint = "Tabs owned by the user or another agent stay open. Pass force: true only when the user asked to close them.";
+    }
     if (notFound.length) result.not_closed = notFound;
     return result;
 }
 
 export async function executeBrowserTool(name, args = {}, ctx = {}) {
-    const user = camofoxUser(ctx.agentId);
-    if (name === "browser_open") return openTab(user, args);
-    if (name === "browser_tabs") return listOrClose(user, args);
+    const user = camofoxUser();
+    const owner = agentOwner(ctx.agentId);
+    if (name === "browser_open") return openTab(user, owner, args);
+    if (name === "browser_tabs") return listOrClose(user, owner, args);
 
-    const resolved = await resolveTab(user, args.tab_id ? String(args.tab_id) : "");
+    const resolved = await resolveTab(user, owner, args.tab_id ? String(args.tab_id) : "");
     if (resolved.error) return resolved;
     const { tab } = resolved;
     if (name === "browser_navigate") return navigate(user, tab.tabId, args);

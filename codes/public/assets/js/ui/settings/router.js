@@ -11,7 +11,7 @@
 
     let putChain = Promise.resolve();
 
-    const TABS = ["general", "folders", "notices", "model", "account", "efficiency", "selfimprovement", "skills", "mcp", "secrets"];
+    const TABS = ["general", "browser", "folders", "notices", "model", "account", "efficiency", "selfimprovement", "skills", "mcp", "secrets"];
 
     // 설정 창인지(목록 "s"와 "s."로 시작하는 종류).
     function isSettingsWin(win) {

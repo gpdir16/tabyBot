@@ -11,6 +11,7 @@
     const NAV = [
         [
             { id: "general", label: "general", icon: "settings", color: "#8e8e93" },
+            { id: "browser", label: "browserTab", icon: "globe", color: "#32ade6" },
             { id: "folders", label: "folders", icon: "folder", color: "#0a84ff" },
             { id: "notices", label: "notices", icon: "bell", color: "#ff453a" },
         ],
