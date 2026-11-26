@@ -51,6 +51,7 @@ Every tab belongs to whoever opened it: you, another agent, or the user. `browse
 ## Logins
 
 - The shared profile keeps its cookies, so check whether you are already logged in before typing a password.
+- If the login is missing, call `secret_request` for the username and password, then type their placeholders. Do not ask the user to open the browser and sign in; it runs on the server, so they cannot type in it. Use `once: true` for one-time codes.
 - Treat accounts in this browser as the user's. Do not sign out, change a password or email, or delete account data unless the user asked you to.
 - Type stored secrets as placeholders: `browser_type` with `text: "{{secret:ID}}"`. The runtime fills in the value; results show the placeholder again.
 

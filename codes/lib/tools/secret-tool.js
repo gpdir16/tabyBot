@@ -5,6 +5,7 @@ import { askUser, attachAskToToolCall, cancelPendingAsk } from "../agent/user-as
 const SECRET_REQUEST_DESCRIPTION = [
     "Ask the user to provide a secret (password, API key, token) that you need but is not in the Stored secrets list.",
     "The user types it into a masked field and it goes straight into the encrypted vault. You never receive the value, only whether it was saved and its {{secret:ID}} placeholder.",
+    "Use this for website logins too: request the username and password here, then type their placeholders into the page with browser_type. Do not ask the user to open the browser and sign in; it runs on the server, so they cannot type in it.",
     "Never ask the user to type a secret into the chat.",
 ].join(" ");
 
@@ -27,7 +28,6 @@ export const secretToolDefinitions = [
                         description:
                             "Set true for one-time values such as login or verification codes and OTPs. The value is usable only for the rest of this turn, then deleted from the vault, so it never clutters the Stored secrets list.",
                     },
-                    timeout: { type: "number", description: "Seconds to wait (default 180, max 600)" },
                 },
                 required: ["name"],
             },
@@ -43,11 +43,9 @@ export function executeSecretRequest(_name, args, ctx) {
         .trim();
     if (!name || name.length > 60) return { error: "name is required (a short label, up to 60 characters)" };
 
-    const timeoutSec = Math.min(Math.max(Number(args?.timeout) || 180, 10), 600);
     const askPromise = askUser({
         sessionKey: ctx.sessionKey,
         question: name,
-        timeoutMs: timeoutSec * 1000,
         todoId: ctx.todoId || null,
         secret: { name, once: args?.once === true },
         onCreate: (ask) => attachAskToToolCall(ctx, ask),

@@ -15,7 +15,6 @@ const USER_MESSAGE_NOTE =
 function settle(entry, result) {
     if (entry.settled) return false;
     entry.settled = true;
-    clearTimeout(entry.timer);
     pendingAsks.delete(entry.key);
     if (entry.todoId && clearTodoWaiting(entry.todoId, entry.id)) emit({ type: "todos_changed" });
     entry.resolve(result);
@@ -101,7 +100,6 @@ export function listPendingAsks() {
             askId: e.id,
             question: e.question,
             options: e.options,
-            expiresAt: new Date(e.expiresAt).toISOString(),
             todoId: e.todoId || undefined,
             secret: e.secret?.name,
         }));
@@ -120,7 +118,7 @@ export function cancelPendingAsk(sessionKey, reason = "aborted") {
     return settleAndNotify(entry, `__CANCELLED__:${reason}`);
 }
 
-export function askUser({ sessionKey, question, options = [], timeoutMs = 120_000, todoId = null, secret = null, onCreate = null }) {
+export function askUser({ sessionKey, question, options = [], todoId = null, secret = null, onCreate = null }) {
     const key = String(sessionKey);
     cancelPendingAsk(key, "superseded");
 
@@ -129,21 +127,15 @@ export function askUser({ sessionKey, question, options = [], timeoutMs = 120_00
         id: crypto.randomBytes(6).toString("hex"),
         question: String(question),
         options: options.map((o) => String(o)),
-        expiresAt: Date.now() + timeoutMs,
         todoId: todoId ? String(todoId) : null,
         secret: secret ? { name: secret.name, id: null, once: secret.once === true } : null,
         settled: false,
         resolve: null,
-        timer: null,
     };
 
     const promise = new Promise((resolve) => {
         entry.resolve = resolve;
     });
-
-    entry.timer = setTimeout(() => {
-        settleAndNotify(entry, "__TIMEOUT__");
-    }, timeoutMs);
 
     pendingAsks.set(key, entry);
     if (entry.todoId && markTodoWaiting(entry.todoId, { askId: entry.id, question: entry.question, convId: key })) emit({ type: "todos_changed" });
@@ -153,7 +145,6 @@ export function askUser({ sessionKey, question, options = [], timeoutMs = 120_00
         askId: entry.id,
         question: entry.question,
         options: entry.options,
-        expiresAt: new Date(entry.expiresAt).toISOString(),
         todoId: entry.todoId || undefined,
         secret: entry.secret?.name,
     });
@@ -162,7 +153,6 @@ export function askUser({ sessionKey, question, options = [], timeoutMs = 120_00
         askId: entry.id,
         question: entry.question,
         options: entry.options,
-        expiresAt: new Date(entry.expiresAt).toISOString(),
         secret: entry.secret?.name || null,
     });
 
@@ -176,7 +166,6 @@ export function askUser({ sessionKey, question, options = [], timeoutMs = 120_00
                 ...(entry.secret.once ? { note: "One-time value: usable only until this turn ends, then deleted from the vault." } : {}),
             };
         }
-        if (raw === "__TIMEOUT__") return { error: "timeout", text: null };
         if (raw === `__CANCELLED__:${ASK_CANCEL_USER_MESSAGE}`) return { error: ASK_CANCEL_USER_MESSAGE, text: null, note: USER_MESSAGE_NOTE };
         if (typeof raw === "string" && raw.startsWith("__CANCELLED__:")) return { error: raw.slice(14), text: null };
         return { text: raw };

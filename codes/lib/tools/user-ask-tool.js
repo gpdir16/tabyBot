@@ -8,7 +8,7 @@ const USER_ASK_DESCRIPTION = [
     "Use when you need a decision or input only the user can give: which option to pick, a preference, missing materials, or anything ambiguous that blocks progress.",
     "Also works during scheduled todo runs. While you wait, the todo shows a 'needs answer' badge so the user can see you are blocked.",
     "Keep `question` to the question itself. Do not put explanations, findings, status updates, or conversation history in it; send those first with `user_say`, then ask a short, self-contained question. Markdown is supported in the question, but keep it focused.",
-    "Pass short options (e.g. ['승인', '취소']). The user can also type a custom answer. The wait times out (max 600s), so ask only what truly blocks you.",
+    "Pass short options (e.g. ['승인', '취소']). The user can also type a custom answer. The wait stays open until the user answers or sends a new message, so ask only what blocks you. For passwords, tokens, or codes, use secret_request instead.",
 ].join(" ");
 
 // 모델이 질문 칸에 배경 설명을 함께 넣는 경우가 있다. 빈 줄로 나뉜 문단 중
@@ -54,7 +54,6 @@ export const userAskToolDefinitions = [
                         items: { type: "string" },
                         description: "Optional button labels (max 8). The user can also type a free-text answer.",
                     },
-                    timeout: { type: "number", description: "Seconds to wait for an answer (default 120, max 600)" },
                 },
                 required: ["question"],
             },
@@ -73,12 +72,10 @@ export function executeUserAskTool(_name, args, ctx) {
     const options = Array.isArray(args?.options) ? args.options.map((o) => String(o).trim()).filter(Boolean) : [];
     if (options.length > 8) return { error: "options must be at most 8" };
 
-    const timeoutSec = Math.min(Math.max(Number(args?.timeout) || 120, 10), 600);
     const askPromise = askUser({
         sessionKey: ctx.sessionKey,
         question: split.question,
         options,
-        timeoutMs: timeoutSec * 1000,
         todoId: ctx.todoId || null,
         onCreate: (ask) => attachAskToToolCall(ctx, { ...ask, ...(split.preamble ? { preamble: split.preamble } : {}) }),
     });
