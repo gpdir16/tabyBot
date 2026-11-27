@@ -5,7 +5,7 @@ description: Browse the web with the shared persistent stealth browser through t
 
 # Browser
 
-You share one browser, one window, and one profile with every other agent and the user. Cookies and logins persist across sessions, and in Docker the user can watch it live in the computer view. Drive it only through the `browser_*` tools.
+The browser belongs to the agents, not the user. All agents share one browser, one window, and one profile. Cookies and logins persist across sessions. The user can watch it in the computer view, but it is not their browser and they cannot type in it. Drive it only through the `browser_*` tools.
 
 Every tab belongs to whoever opened it: you, another agent, or the user. `browser_tabs` shows the owner. Do not navigate away from a tab you do not own, and do not close one unless the user asked.
 

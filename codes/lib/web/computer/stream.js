@@ -9,6 +9,7 @@ import { agentIdOf, agentOwner, ownerOf } from "../../computer/browser-tabs.js";
 import { camofoxUser } from "../../computer/camofox-user.js";
 import { ensureBrowserWindow, openBrowser } from "./browser.js";
 import { camofoxServerUp, startTabSnapshotter } from "./camofox.js";
+import { setBrowserWindowOpen } from "../../computer/browser-window-state.js";
 import { registerComputerFileRoutes } from "./files.js";
 import { browserDataSummary, browserTabsSummary, clearBrowserData } from "./browser-data.js";
 import { listOpenTabs, raiseTabWindow } from "./windows.js";
@@ -180,14 +181,17 @@ let browserKeepTimer = null;
 
 function startBrowserKeepAlive() {
     if (browserKeepTimer) return;
-    browserKeepTimer = setInterval(() => {
-        void (async () => {
-            if (!isDockerRuntime()) return;
-            if (!(await camofoxServerUp())) return;
-            await ensureBrowserWindow();
-        })();
-    }, 3_000);
+    const check = async () => {
+        if (!isDockerRuntime()) return;
+        if (!(await camofoxServerUp())) {
+            setBrowserWindowOpen(false);
+            return;
+        }
+        await ensureBrowserWindow();
+    };
+    browserKeepTimer = setInterval(() => void check(), 5_000);
     browserKeepTimer.unref?.();
+    void check();
 }
 
 export function registerComputerRoutes(router) {

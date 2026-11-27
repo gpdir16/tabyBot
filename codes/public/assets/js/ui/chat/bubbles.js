@@ -359,12 +359,22 @@
                 });
                 card.append(opts);
             }
+            const secret = Boolean(ask.secret);
             const input = T.h("input", {
-                class: "ask-input",
-                type: ask.secret ? "password" : "text",
-                autocomplete: ask.secret ? "new-password" : "off",
-                spellcheck: ask.secret ? "false" : null,
-                placeholder: ask.secret ? t("secretAskPlaceholder") : t("askInputPlaceholder"),
+                // 비밀번호 관리자가 강력한 비밀번호를 제안하지 않게 type=text로 두고 점으로 가린다.
+                class: `ask-input${secret ? " secret-masked" : ""}`,
+                type: "text",
+                name: secret ? "secret-value" : null,
+                autocomplete: "off",
+                autocapitalize: "off",
+                autocorrect: "off",
+                spellcheck: secret ? "false" : null,
+                "data-lpignore": secret ? "true" : null,
+                "data-1p-ignore": secret ? "true" : null,
+                "data-bwignore": secret ? "true" : null,
+                "data-protonpass-ignore": secret ? "true" : null,
+                "data-form-type": secret ? "other" : null,
+                placeholder: secret ? t("secretAskPlaceholder") : t("askInputPlaceholder"),
                 onkeydown(e) {
                     e.stopPropagation();
                     if (e.key === "Enter") sendText();

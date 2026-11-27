@@ -5,6 +5,7 @@ import { killSession } from "../../computer/pty.js";
 import { isDockerRuntime } from "../../runtime.js";
 import { USER_DIR } from "../../paths.js";
 import { agentOwner, entryOf, forgetTab, setOwner, USER_OWNER } from "../../computer/browser-tabs.js";
+import { setBrowserWindowOpen } from "../../computer/browser-window-state.js";
 import { camofoxUser, camofoxEnv } from "../../computer/camofox-user.js";
 import {
     DEFAULT_URL,
@@ -66,6 +67,7 @@ export async function openBrowser(url) {
     }
     // Firefox가 기억한 마지막 창 위치가 화면 밖일 수 있어 공유 화면 안으로 맞춘다.
     await fitBrowserWindow(sess.display, display.geometryDims(sess.geometry));
+    setBrowserWindowOpen(true);
     return {
         ok: out.ok,
         user,
@@ -111,7 +113,7 @@ function mainBrowserWindow(windows) {
 }
 
 // 브라우저 창이 실제로 떠 있는지. 툴팁만 있으면 없는 것으로 본다.
-export async function browserWindowVisible(displayNum) {
+async function browserWindowVisible(displayNum) {
     const windows = await camoufoxWindows(displayNum);
     if (windows === null) return null;
     return Boolean(mainBrowserWindow(windows));
@@ -149,15 +151,20 @@ export async function ensureBrowserWindow() {
     if (browserInflight) return;
     browserInflight = true;
     try {
-        if (!(await hasCamofox())) return;
-        const sess = display.loadSession();
-        if (!sess) return;
-        const dims = display.geometryDims(sess.geometry);
-        if ((await browserWindowVisible(sess.display)) === true) {
-            // 창이 화면 밖에 걸쳐 있으면 안쪽으로 가져온다.
-            await fitBrowserWindow(sess.display, dims);
+        if (!(await hasCamofox())) {
+            setBrowserWindowOpen(false);
             return;
         }
+        const sess = display.loadSession();
+        if (!sess) {
+            setBrowserWindowOpen(false);
+            return;
+        }
+        const dims = display.geometryDims(sess.geometry);
+        const visible = await browserWindowVisible(sess.display);
+        setBrowserWindowOpen(visible);
+        // 창이 이미 보이면 fit을 다시 하지 않는다(3초마다 xdotool을 부르던 비용 제거).
+        if (visible === true) return;
         // 판정은 전부 직접 HTTP로 한다. camofox health CLI 출력은 파싱 실패 여지가 있다.
         const user = camofoxUser();
         const health = await ensureCamofoxServer(sess.display);
@@ -172,6 +179,7 @@ export async function ensureBrowserWindow() {
             }).catch(() => null);
             blog("ensureBrowserWindow: reopen window", { user, ok: !!made?.ok });
             await fitBrowserWindow(sess.display, dims);
+            setBrowserWindowOpen(true);
             return;
         }
         blog("ensureBrowserWindow: launch", { user, serverUp: !!health, snap: readTabSnapshot(user).length });
@@ -180,10 +188,12 @@ export async function ensureBrowserWindow() {
         // 새로 만든 빈 탭은 안에서 바로 닫는다.
         if (readTabSnapshot(user).length && (await restoreBrowserSession())) {
             await fitBrowserWindow(sess.display, dims);
+            setBrowserWindowOpen(true);
             return;
         }
         await openBrowser("");
         await fitBrowserWindow(sess.display, dims);
+        setBrowserWindowOpen(true);
     } finally {
         browserInflight = false;
     }

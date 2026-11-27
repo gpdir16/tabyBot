@@ -5,7 +5,7 @@ import { askUser, attachAskToToolCall, cancelPendingAsk } from "../agent/user-as
 const SECRET_REQUEST_DESCRIPTION = [
     "Ask the user to provide a secret (password, API key, token) that you need but is not in the Stored secrets list.",
     "The user types it into a masked field and it goes straight into the encrypted vault. You never receive the value, only whether it was saved and its {{secret:ID}} placeholder.",
-    "Use this for website logins too: request the username and password here, then type their placeholders into the page with browser_type. Do not ask the user to open the browser and sign in; it runs on the server, so they cannot type in it.",
+    "Use this for website logins too: request the username and password here, then type their placeholders into the page with browser_type. Do not ask the user to open the browser and sign in; it belongs to the agents, not the user, so they cannot type in it.",
     "Never ask the user to type a secret into the chat.",
 ].join(" ");
 

@@ -473,10 +473,38 @@ async function sendKeyEdgeInput({ display }, input) {
     return { ok: r.ok };
 }
 
+// xdotool type은 ASCII만 안정적이다. 한글 같은 멀티바이트는 X 클립보드에 넣고 붙여넣는다.
+function setClipboard(display, text) {
+    return new Promise((resolve) => {
+        let settled = false;
+        const done = (ok) => {
+            if (settled) return;
+            settled = true;
+            resolve(ok);
+        };
+        const proc = spawn("xclip", ["-selection", "clipboard"], {
+            env: { ...process.env, DISPLAY: `:${display}`, LANG: "C.UTF-8", LC_ALL: "C.UTF-8" },
+            stdio: ["pipe", "ignore", "ignore"],
+        });
+        proc.on("error", () => done(false));
+        proc.on("close", (code) => done(code === 0));
+        proc.stdin.on("error", () => {
+            /* close에서 결과를 받는다 */
+        });
+        proc.stdin.end(text);
+    });
+}
+
 async function sendTextInput({ display }, input) {
     const text = String(input.text || "");
     if (!text) return { error: "empty text" };
     if (text.length > 4096) return { error: "text too long" };
+    if ([...text].some((ch) => ch.codePointAt(0) > 0x7f)) {
+        if (!(await setClipboard(display, text))) return { error: "clipboard unavailable" };
+        // Firefox의 서식 없는 붙여넣기이자 xterm의 붙여넣기 단축키다.
+        const r = await xdotoolArgs(display, ["key", "--clearmodifiers", "ctrl+shift+v"]);
+        return { ok: r.ok, stderr: r.stderr || "" };
+    }
     const r = await xdotoolArgs(display, ["type", "--delay", "12", "--", text]);
     return { ok: r.ok };
 }

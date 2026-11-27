@@ -113,7 +113,9 @@
 
         const onFocus = () => void refreshLive();
         window.addEventListener("focus", onFocus);
-        const timer = setInterval(() => void refreshLive(), 1_000);
+        const timer = setInterval(() => {
+            if (document.visibilityState === "visible") void refreshLive();
+        }, 5_000);
         void load();
     }
 

@@ -118,6 +118,13 @@ RUN mkdir -p /opt/tabybot-addons \
     && curl -fsSL --retry 3 -o "/opt/tabybot-addons/uBlock0@raymondhill.net.xpi" \
         "https://github.com/gorhill/uBlock/releases/download/${UBLOCK_VERSION}/uBlock0_${UBLOCK_VERSION}.firefox.signed.xpi"
 
+# 한글 같은 멀티바이트 입력은 xdotool type이 아니라 X 클립보드에 넣고 붙여넣는다.
+# 큰 설치 레이어 뒤에 두어 위 캐시를 깨지 않게 한다.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends xclip \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
 # 브라우저 아이콘(taby-camoufox)은 창 아이콘과 창 전환에만 쓰인다.
 # 목록은 hicolor에 있어야 찾으므로 이 디렉터리에 넣는다(아이콘 캐시 명령은 쓰지 않는다).
 RUN mkdir -p /usr/share/icons/hicolor/128x128/apps /usr/share/icons/hicolor/48x48/apps \

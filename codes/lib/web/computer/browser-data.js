@@ -3,11 +3,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { USER_DIR } from "../../paths.js";
-import * as display from "../../computer/display.js";
 import { camofoxUser } from "../../computer/camofox-user.js";
 import { clear as clearTabLedger, reconcile } from "../../computer/browser-tabs.js";
 import { camofoxApi, camofoxProfilesDir, camofoxUserTabs, saveTabSnapshot } from "./camofox.js";
-import { browserWindowVisible } from "./browser.js";
+import { browserWindowOpen, setBrowserWindowOpen } from "../../computer/browser-window-state.js";
+import { isDockerRuntime } from "../../runtime.js";
 
 function pathsOf(user) {
     const downloads = process.env.CAMOFOX_DOWNLOADS_DIR || path.join(USER_DIR, "camofox", "downloads");
@@ -75,12 +75,9 @@ async function liveTabs(user) {
 async function liveState(user) {
     const health = await camofoxApi("/health", { timeoutMs: 3_000 }).catch(() => null);
     const serverUp = Boolean(health?.ok);
-    const sess = display.loadSession();
-    let windowOpen = serverUp;
-    if (sess) {
-        const visible = await browserWindowVisible(sess.display);
-        if (visible !== null) windowOpen = visible;
-    }
+    // 도커에서는 창 유지 루프가 갱신한 캐시를 쓴다. 여기서 xdotool을 부르지 않는다.
+    const cached = isDockerRuntime() ? browserWindowOpen() : null;
+    const windowOpen = cached === null ? serverUp : cached;
     const tabs = windowOpen ? await liveTabs(user) : null;
     return { running: windowOpen, tabs: tabs ? tabs.length : 0 };
 }
@@ -141,12 +138,14 @@ export async function clearBrowserData(target) {
         // 로그인과 쿠키를 지우려면 먼저 브라우저 컨텍스트를 닫아 프로필 파일을 놓게 한다.
         await closeAllTabs(user);
         await camofoxApi(`/sessions/${encodeURIComponent(user)}`, { method: "DELETE", timeoutMs: 15_000 }).catch(() => null);
+        setBrowserWindowOpen(false);
         removePath(p.profile);
         removePath(p.cookies);
         removed = true;
     } else if (target === "all") {
         await closeAllTabs(user);
         await camofoxApi(`/sessions/${encodeURIComponent(user)}`, { method: "DELETE", timeoutMs: 15_000 }).catch(() => null);
+        setBrowserWindowOpen(false);
         removePath(p.downloads);
         removePath(p.traces); // 화면에는 없지만 전체 초기화에는 디버그 추적도 포함한다.
         removePath(p.profile);

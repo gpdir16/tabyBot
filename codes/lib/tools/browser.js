@@ -14,6 +14,7 @@ import { camofoxUser } from "../computer/camofox-user.js";
 import { agentIdOf, agentOwner, entryOf, forgetTab, lastTabOf, ownerOf, reconcile, setOwner, touch } from "../computer/browser-tabs.js";
 import { camofoxApi, camofoxUserTabs, ensureCamofoxServer, ensureProfilePrefs, normalizeUrl, saveTabSnapshot } from "../web/computer/camofox.js";
 import { fitBrowserWindow } from "../web/computer/browser.js";
+import { setBrowserWindowOpen } from "../computer/browser-window-state.js";
 import { tabScreenshot } from "../web/computer/windows.js";
 import { clickAtPoint, withChallengeHint } from "./browser-click.js";
 
@@ -39,7 +40,7 @@ const fn = (name, description, properties, required = []) => ({
 export const browserToolDefinitions = [
     fn(
         "browser_open",
-        "Open a URL and wait until the page is ready. Every agent shares one browser, one window, and one profile, so logins and cookies persist and other agents see the same tabs. By default this uses the tab you used last; pass new_tab: true only when you need a second page. Returns tab_id, url, title, a snapshot with element refs, and tab_owner (you, another agent, or the user).",
+        "Open a URL and wait until the page is ready. The browser belongs to the agents, not the user. Every agent shares one browser, one window, and one profile, so logins and cookies persist and other agents see the same tabs. By default this uses the tab you used last; pass new_tab: true only when you need a second page. Returns tab_id, url, title, a snapshot with element refs, and tab_owner (you, another agent, or the user).",
         {
             url: { type: "string", description: "URL to open. https:// is added when missing." },
             new_tab: { type: "boolean", description: "Open another tab instead of reusing your current one." },
@@ -285,6 +286,7 @@ async function openTab(user, owner, args) {
     const fitWindow = async () => {
         if (displayNum == null) return;
         await fitBrowserWindow(displayNum, display.geometryDims(displayGeometry));
+        setBrowserWindowOpen(true);
     };
     // 탭을 최소로 쓴다: 내가 쓰던 탭이 있으면 새 탭을 열지 않고 그 탭에서 연다.
     // 처음 쓰는 에이전트도 남의 탭을 빼앗지 않는다. 그럴 때는 새 탭을 연다.

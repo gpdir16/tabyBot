@@ -234,19 +234,33 @@
             termKeys,
         };
 
-        // 숨은 키보드 입력기: input=인쇄 문자(IME 포함), keydown=특수키.
-        kbdInput.addEventListener("input", () => {
+        // 숨은 키보드 입력기: input=인쇄 문자, keydown=특수키.
+        // 한글 IME는 조합이 끝난 글자만 보내야 하고, 조합 중에 textarea를 비우면 조합이 깨진다.
+        let composing = false;
+        const sendTyped = () => {
             const v = kbdInput.value;
             kbdInput.value = "";
             if (v) C.sendScreen({ type: "type", text: v });
+        };
+        kbdInput.addEventListener("compositionstart", () => {
+            composing = true;
+        });
+        kbdInput.addEventListener("compositionend", (e) => {
+            composing = false;
+            const v = kbdInput.value || e.data || "";
+            kbdInput.value = "";
+            if (v) C.sendScreen({ type: "type", text: v });
+        });
+        kbdInput.addEventListener("input", (e) => {
+            if (composing || e.isComposing) return;
+            sendTyped();
         });
         kbdInput.addEventListener("keydown", (e) => {
+            if (composing || e.isComposing) return; // 조합 중에는 IME가 키를 처리한다
             const sym = C.KEYMAP[e.key];
             if (sym) {
                 C.sendScreen({ type: "key", key: sym, ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, meta: e.metaKey });
                 e.preventDefault();
-            } else if (e.key === "Unidentified" || e.key === "Process") {
-                return; // IME 합성 중: input 이벤트가 처리한다
             }
         });
         kbdInput.addEventListener("blur", () => {

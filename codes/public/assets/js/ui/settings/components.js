@@ -54,14 +54,23 @@
        onCommit: blur/Enter 시 확정값, onInput: 입력마다 값 전달(온보딩 draft 동기화용). */
     // onCommit: 포커스가 빠질 때 저장. onEnter: Enter로 저장(저장 버튼을 따로 두는 곳).
     function secretInput({ value = "", placeholder = "", aria = "", onInput, onCommit, onEnter }) {
+        // type=password면 브라우저가 강력한 비밀번호 생성/자동완성을 제안한다. text로 두고 점으로 가린다.
         const input = T.h("input", {
-            class: "input",
-            type: "password",
+            class: "input secret-masked",
+            type: "text",
             value,
             placeholder,
             "aria-label": aria,
-            autocomplete: "new-password",
+            name: "secret-value",
+            autocomplete: "off",
+            autocapitalize: "off",
+            autocorrect: "off",
             spellcheck: "false",
+            "data-lpignore": "true",
+            "data-1p-ignore": "true",
+            "data-bwignore": "true",
+            "data-protonpass-ignore": "true",
+            "data-form-type": "other",
         });
         const eye = T.h(
             "button",
@@ -70,8 +79,8 @@
                 "aria-label": t("showApiKey"),
                 "aria-pressed": "false",
                 onclick() {
-                    const show = input.type === "password";
-                    input.type = show ? "text" : "password";
+                    const show = input.classList.contains("secret-masked");
+                    input.classList.toggle("secret-masked", !show);
                     eye.setAttribute("aria-label", t(show ? "hideApiKey" : "showApiKey"));
                     eye.setAttribute("aria-pressed", String(show));
                     eye.replaceChildren(T.icon(show ? "eye-off" : "eye"));

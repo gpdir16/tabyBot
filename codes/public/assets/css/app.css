@@ -1551,6 +1551,12 @@ kbd {
         border-color var(--dur-1) var(--ease),
         box-shadow var(--dur-1) var(--ease);
 }
+/* 시크릿 입력은 type=text에 이 마스크를 씌운다. type=password를 쓰면 브라우저가
+   강력한 비밀번호 생성창을 띄우고 자동완성을 제안한다. */
+.secret-masked {
+    -webkit-text-security: disc;
+}
+
 .ask-input:focus {
     border-color: var(--accent);
     box-shadow: var(--focus-ring);
@@ -6690,9 +6696,11 @@ body.computer-route #jumpLatest {
 
 /* 모바일 가상키보드 입력기: 보이지 않지만 포커스 가능해야 한다 */
 .cp-kbd {
-    position: absolute;
-    left: 8px;
-    bottom: 8px;
+    /* 화면이 아니라 뷰포트에 고정한다. 포커스 때 브라우저가 이 칸을 보이게 하려고
+       문서를 스크롤하면 화면(캔버스)이 키보드 위로 밀려 사라진다. */
+    position: fixed;
+    left: 0;
+    bottom: 0;
     width: 2px;
     height: 2px;
     padding: 0;
