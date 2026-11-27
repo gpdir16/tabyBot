@@ -50,7 +50,19 @@
 
     /* ── 대화 캐시 ─────────────────────────────────────────── */
     function blankConv() {
-        return { meta: null, loaded: false, turns: [], pending: [], live: null };
+        // windowed: 화면이 최근 구간만 갖고 있는가. turnsNewer: 창보다 최신인(아직 안 받은) 턴 수.
+        return {
+            meta: null,
+            loaded: false,
+            turns: [],
+            pending: [],
+            live: null,
+            windowed: true,
+            turnsNewer: 0,
+            hasOlder: false,
+            etag: "",
+            windowReplaced: false,
+        };
     }
 
     // 없으면 스텁 메타로 생성(SSE가 목록 로드 전에 도착하는 경우)

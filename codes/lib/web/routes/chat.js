@@ -12,6 +12,7 @@ import { clearNotices, listNotices, markNoticesRead } from "../notices.js";
 import { listTasks } from "../tasks.js";
 import fs from "node:fs";
 import { getVapidPublicKey, removeSubscription, saveSubscription, sendTest, setForeground } from "../push.js";
+import { etagMatches } from "../http/response.js";
 
 // ── 대화와 질문(user_ask) 응답 API. ──
 
@@ -29,8 +30,28 @@ function registerConversationsRoutes(router) {
     router.add("GET", "/api/conversations/:id", (ctx) => {
         const id = ctx.params.id;
         if (!conversationsStore.getConversationMeta(id)) resolveConversationMeta(id);
-        const detail = conversationsStore.getConversationDetail(id);
+        // 검색 점프·턴 상세처럼 전체 인덱스가 필요한 드문 경우에만 전체를 보낸다.
+        if (ctx.query.full === "1") {
+            const detail = conversationsStore.getConversationDetail(id);
+            if (!detail) return ctx.json404();
+            ctx.json200(detail);
+            return;
+        }
+        const detail = conversationsStore.getConversationWindow(id, {
+            limit: ctx.query.limit,
+            before: ctx.query.before,
+            around: ctx.query.around,
+        });
         if (!detail) return ctx.json404();
+        const etag = `"${detail.etag}"`;
+        delete detail.etag;
+        ctx.res.setHeader("ETag", etag);
+        ctx.res.setHeader("Cache-Control", "no-store");
+        if (etagMatches(ctx.req, etag)) {
+            ctx.res.writeHead(304, { "Cache-Control": "no-store" });
+            ctx.res.end();
+            return;
+        }
         ctx.json200(detail);
     });
 

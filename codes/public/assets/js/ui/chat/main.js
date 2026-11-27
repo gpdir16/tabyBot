@@ -48,13 +48,24 @@
         open._token = token;
         state.setCurrent(id == null ? null : String(id));
         syncUrlForChat(id, o.params);
+        // 로컬 스냅샷에 이 대화의 최근 메시지가 있으면 서버를 기다리지 않고 바로 그린다.
+        const cached = id != null && Boolean(state.conv(id)?.loaded && state.conv(id)?.turns?.length);
 
         // 먼저 그린다. 캐시된 턴이 있으면 그대로, 없으면 빈 스레드. 로드를 기다렸다 그리면
         // 그동안 이전 대화가 화면에 남아 "다른 대화가 떴다가 바뀌는" 것처럼 보인다.
         // 그 대화에서 마지막으로 보던 위치로 돌아간다. 기억이 없으면 하단.
         C.renderConversation(id != null ? C.scrollMem.get(String(id)) || null : null);
 
-        if (id != null && !state.state.offline) await revalidateConversation(id);
+        if (id != null && !state.state.offline) {
+            const revalidate = revalidateConversation(id);
+            // 캐시가 있으면 서버 동기화는 백그라운드로 보낸다. 없을 때만 기다린다.
+            if (!cached) {
+                await revalidate;
+                state.startOlderPrefetch?.(String(id));
+            } else {
+                void revalidate.finally(() => state.startOlderPrefetch?.(String(id)));
+            }
+        }
         if (open._token !== token) return; // 로드 중 다른 대화로 전환됨
 
         // 1회성 파라미터 적용: 특정 메시지 이동(m)
@@ -88,6 +99,15 @@
         }
         if (location.pathname !== target) T.util.pushUrl(target);
         T.app?.renderRoute();
+        // 구간 화면은 최근 턴만 갖고 있어 옛 검색 결과의 인덱스가 없다. 점프할 때만 전체를 받는다.
+        const targetConv = state.conv(convId);
+        if (targetConv && targetConv.windowed !== false) {
+            try {
+                await state.loadAroundTurns(convId, Number(t));
+            } catch {
+                /* 점프 실패는 아래에서 현재 화면 기준으로 다시 시도한다 */
+            }
+        }
         const sel = `[data-t="${Number(t)}"][data-m="${Number(m)}"]`;
         // 라우트 전환과 대화 로드가 비동기라 행이 생길 때까지 짧게 기다린다.
         for (let i = 0; i < 40; i++) {
@@ -244,6 +264,13 @@
             C.updateJump();
         });
 
+        // 위로 올려 이전 구간을 받은 경우. 보던 위치를 앵커로 잡고 위에만 덧붙인다.
+        state.on("turns_older", (p) => {
+            if (p.id !== state.state.currentId) return;
+            C.renderOlderTurns?.();
+            C.updateJump();
+        });
+
         // 대기 메시지의 편집, 취소, 전달. 기록이 바뀌기 전에도 버블 표시를 바로 맞춘다.
         state.on("pending", (p) => {
             if (p.id !== state.state.currentId) return;
@@ -262,6 +289,12 @@
 
         state.on("conversations", syncRead);
         state.on("current", syncRead);
+        // 대화가 바뀌면 잠시 뒤 이전 구간 미리 받기를 시작한다. 서버 재검증(304 포함)이
+        // 끝난 뒤라야 hasOlder를 믿을 수 있어서 바로 부르지 않는다.
+        state.on("current", (id) => {
+            if (!id) return;
+            setTimeout(() => state.startOlderPrefetch?.(String(id)), 800);
+        });
 
         T.i18n.onChange(() => {
             C.renderConversation();

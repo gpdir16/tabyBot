@@ -609,26 +609,34 @@
 
     // 한가할 때 나머지 대화 기록을 미리 받아 둔다. 목록에서 누르면 바로 뜬다.
     // 최근 대화부터, 한 번에 하나씩(부트 직후 회선을 독점하지 않게).
-    const PREFETCH_MAX = 8;
     function prefetchThreads() {
+        const conn = navigator.connection;
         // 데이터 절약 모드에서는 누를 때 받는다.
-        if (navigator.connection?.saveData) return;
-        const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 600));
-        const ids = state.state.conversations.map((c) => c.id).filter((id) => state.chatByUuid(id));
-        let n = 0;
-        const next = () => {
-            const id = ids.shift();
-            if (!id || n >= PREFETCH_MAX || state.state.offline) return;
-            if (state.conv(id).loaded && state.conv(id).fetchedAt) return next();
-            n += 1;
-            state
-                .refreshTurns(id)
-                .catch(() => {
-                    /* 실패해도 다음 이벤트나 재접속 때 다시 받는다 */
-                })
-                .then(() => idle(next));
+        if (conn?.saveData) return;
+        // 2G/3G는 1개, 터치 기기는 2개, 데스크톱은 4개까지만 미리 받는다.
+        // 최근 구간(40턴)만 받으므로 터치 기기에서도 두 개까지 미리 받아 둔다.
+        // 느린 회선에서는 지금 보는 대화와 경쟁하지 않게 한 번에 하나씩만 요청한다.
+        const prefetchMax = /(2g|3g)$/.test(conn?.effectiveType || "") ? 0 : matchMedia("(pointer: coarse)").matches ? 2 : 3;
+        const start = () => {
+            const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 600));
+            const ids = state.state.conversations.map((c) => c.id).filter((id) => state.chatByUuid(id));
+            let n = 0;
+            const next = () => {
+                const id = ids.shift();
+                if (!id || n >= prefetchMax || state.state.offline) return;
+                if (state.conv(id).loaded && state.conv(id).fetchedAt) return next();
+                n += 1;
+                state
+                    .refreshTurns(id)
+                    .catch(() => {
+                        /* 실패해도 다음 이벤트나 재접속 때 다시 받는다 */
+                    })
+                    .then(() => idle(next));
+            };
+            idle(next);
         };
-        idle(next);
+        // 방금 연 대화의 첫 렌더와 겹치지 않게 잠시 뒤에 시작한다.
+        setTimeout(start, 2500);
     }
 
     /* ── 공용 라우터: 현재 경로를 해석해 본문을 그린다 ──

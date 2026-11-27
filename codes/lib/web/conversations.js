@@ -1,10 +1,12 @@
 // 대화 인덱스: 에이전트당 하나의 스레드. 디스크는 user/session/<agent-uuid>/.
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { readJsonFile, writeJsonAtomic } from "../atomic-file.js";
 import { firstAgentId, getAgentByUuid, listAgents } from "../agents-store.js";
 import { isGroupId, listGroups, parseMemberKey } from "../groups-store.js";
 import { isAgentSessionAutomated, isAgentSessionRunning, pendingAgentMessages, findPendingAgentMessage } from "../agent/session.js";
+import { loadManifest } from "../agent/history/files.js";
 import {
     conversationDir,
     lastActivityAtFromTurns,
@@ -160,6 +162,230 @@ export function getConversationDetail(id) {
         turns = [];
     }
     return { ...meta, turns: toDisplayTurns(turns), pendingMessages: pendingMessagesOf(id) };
+}
+
+/* ── 구간 읽기: 최근 대화만 화면에 보낸다. ───────────────────
+   긴 대화의 전체 기록은 파일 수십 MB, 전송 수 MB다. 휴대폰·느린 회선에서는
+   최근 몇십 턴만 있으면 첫 화면이 뜨고, 위로 올릴 때 이전 구간을 더 받는다.
+   세션 파일은 최신부터 읽고, 필요한 만큼만 파싱한다(예전 세션 전체를 읽지 않음). */
+
+// 세션 파일 하나를 읽어 둔다. 보관된 세션은 자주 안 바뀌므로 재파싱을 피한다.
+// 너무 큰 파일은 메모리를 잡아두지 않는다(그런 파일은 최근 화면에 쓰이지 않는다).
+const SESSION_TURNS_CACHE_MAX_BYTES = 16 * 1024 * 1024;
+const SESSION_TURNS_CACHE_MAX_FILE = 8 * 1024 * 1024;
+const SESSION_TURNS_CACHE_MAX_FILES = 4;
+// 최신 화면을 만들 때 변환할 꼬리 턴 수. 40턴을 채우고도 남을 여유다.
+const LATEST_TAIL_RAW = 240;
+const sessionTurnsCache = new Map();
+let sessionTurnsCacheBytes = 0;
+
+function readSessionTurns(file) {
+    let stat;
+    try {
+        stat = fs.statSync(file);
+    } catch {
+        return [];
+    }
+    const hit = sessionTurnsCache.get(file);
+    if (hit && hit.mtimeMs === stat.mtimeMs && hit.size === stat.size) return hit.turns;
+    if (hit) {
+        sessionTurnsCache.delete(file);
+        sessionTurnsCacheBytes -= hit.size;
+    }
+    const data = readJsonFile(file, {});
+    const turns = Array.isArray(data?.turns) ? data.turns : [];
+    if (stat.size <= SESSION_TURNS_CACHE_MAX_FILE) {
+        sessionTurnsCache.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, turns });
+        sessionTurnsCacheBytes += stat.size;
+        while (sessionTurnsCache.size > SESSION_TURNS_CACHE_MAX_FILES || sessionTurnsCacheBytes > SESSION_TURNS_CACHE_MAX_BYTES) {
+            const oldest = sessionTurnsCache.keys().next().value;
+            if (oldest == null) break;
+            const entry = sessionTurnsCache.get(oldest);
+            sessionTurnsCache.delete(oldest);
+            sessionTurnsCacheBytes -= entry?.size || 0;
+        }
+    }
+    return turns;
+}
+
+// 세션 파일을 최신순으로. 활성 세션이 가장 최근이고, 그다음은 시작 시각 역순이다.
+function sessionFilesNewestFirst(id) {
+    const root = conversationDir(id);
+    const manifest = loadManifest(id);
+    if (!root || !Array.isArray(manifest?.sessions) || !manifest.sessions.length) return [];
+    const activeId = manifest.activeSessionId;
+    return manifest.sessions
+        .filter((s) => s?.file)
+        .slice()
+        .sort((a, b) => {
+            if (a.id === activeId) return -1;
+            if (b.id === activeId) return 1;
+            return String(b.startedAt || "").localeCompare(String(a.startedAt || ""));
+        })
+        .map((s) => ({ ...s, absolutePath: path.join(root, s.file) }));
+}
+
+// 압축으로 세션 꼬리가 다음 세션 앞에 복사된다. 같은 턴을 두 번 세지 않게
+// 본문 전체를 JSON으로 비교하지 않고, 턴을 식별할 수 있는 짧은 키만 쓴다.
+function turnKey(turn) {
+    const first = turn?.messages?.[0];
+    const content = typeof first?.content === "string" ? first.content.length : 0;
+    return `${turn?.at || ""}|${turn?.status || ""}|${(turn?.messages || []).length}|${first?.id || ""}|${content}`;
+}
+
+function prependUnique(older, newer) {
+    if (!older?.length) return newer;
+    const seen = new Set((newer || []).map(turnKey));
+    const out = [];
+    for (const turn of older) {
+        const key = turnKey(turn);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(turn);
+    }
+    return out.length ? [...out, ...newer] : newer;
+}
+
+// before: 더 최신 쪽에서 건너뛸 화면용 턴 수. 0이면 가장 최근 구간이다.
+// newer: 돌려준 구간보다 최신인 턴 수(클라이언트가 위아래 방향을 판단한다).
+// hasOlder: 이 구간보다 오래된 턴이 더 있는가.
+export function getConversationWindow(id, { limit = 40, before = 0, around = null } = {}) {
+    if (!isValidId(id)) return null;
+    const meta = getConversationMeta(id);
+    if (!meta) return null;
+    const size = Math.min(100, Math.max(1, Math.floor(Number(limit) || 40)));
+    const skip = Math.max(0, Math.floor(Number(before) || 0));
+    const need = skip + size;
+
+    const sessions = sessionFilesNewestFirst(id);
+    let raw = [];
+    let display = [];
+    let tailLength = 0;
+    let used = 0;
+
+    // 검색 점프: 절대 인덱스 주변만 돌려준다. 전체를 한 번 변환해야 위치를 알 수 있지만
+    // 전송은 40턴뿐이라 느린 회선에서 전체 기록(수 MB)을 받지 않는다.
+    const aroundIndex = around == null || around === "" ? null : Math.max(0, Math.floor(Number(around) || 0));
+    if (aroundIndex != null) {
+        if (sessions.length) {
+            for (const session of sessions) {
+                raw = prependUnique(readSessionTurns(session.absolutePath), raw);
+                used += 1;
+            }
+        } else {
+            try {
+                raw = loadChatHistory(id);
+            } catch {
+                raw = [];
+            }
+        }
+        display = toDisplayTurns(raw);
+        tailLength = raw.length;
+    }
+
+    // 최신 화면은 기록의 꼬리만 변환한다. 4680턴 전체를 매번 toDisplayTurns로 훑으면
+    // 서버 CPU가 낭비되고, 화면에는 어차피 최근 40턴만 쓴다.
+    const latestDisplay = (list) => {
+        let amount = Math.min(list.length, LATEST_TAIL_RAW);
+        for (;;) {
+            const slice = list.slice(list.length - amount);
+            const out = toDisplayTurns(slice);
+            if (out.length >= size || amount >= list.length) return { display: out, tailLength: amount };
+            amount = Math.min(list.length, amount * 4);
+        }
+    };
+
+    if (aroundIndex == null) {
+        if (sessions.length) {
+            for (const session of sessions) {
+                raw = prependUnique(readSessionTurns(session.absolutePath), raw);
+                used += 1;
+                if (skip === 0) {
+                    const tail = latestDisplay(raw);
+                    display = tail.display;
+                    tailLength = tail.tailLength;
+                } else {
+                    // 예전 구간은 화면용 턴 수를 세야 하므로 읽은 범위를 모두 변환한다.
+                    display = toDisplayTurns(raw);
+                    tailLength = raw.length;
+                }
+                if (display.length >= need) break;
+            }
+        } else {
+            // 매니페스트가 없거나 깨진 예전 기록: 활성 세션만 읽는다.
+            try {
+                raw = loadChatHistory(id);
+            } catch {
+                raw = [];
+            }
+            if (skip === 0) {
+                const tail = latestDisplay(raw);
+                display = tail.display;
+                tailLength = tail.tailLength;
+            } else {
+                display = toDisplayTurns(raw);
+                tailLength = raw.length;
+            }
+        }
+    }
+
+    const available = display.length;
+    let start;
+    let end;
+    if (aroundIndex != null) {
+        // 대상이 창의 뒤쪽에 오도록 앞쪽에 문맥을 둔다.
+        start = Math.max(0, Math.min(aroundIndex - Math.floor(size * 0.75), available - size));
+        end = Math.min(available, start + size);
+    } else {
+        end = Math.max(0, available - skip);
+        start = Math.max(0, end - size);
+    }
+    const turns = display.slice(start, end);
+    const hasOlder = aroundIndex != null ? start > 0 : start > 0 || used < sessions.length || (skip === 0 && tailLength < raw.length);
+    const pending = pendingMessagesOf(id);
+
+    // 세션 파일의 mtime/size와 응답 구간, 실행 상태, 대기 메시지를 묶어 ETag를 만든다.
+    // 바뀐 게 없으면 본문 없이 304만 보내 느린 회선에서 왕복 비용을 줄인다.
+    const manifestFile = path.join(conversationDir(id), "manifest.json");
+    let manifestStat = null;
+    try {
+        const st = fs.statSync(manifestFile);
+        manifestStat = [st.mtimeMs, st.size];
+    } catch {
+        manifestStat = null;
+    }
+    const fingerprint = JSON.stringify({
+        id,
+        limit: size,
+        before: skip,
+        around: aroundIndex,
+        used,
+        sessions: sessions.slice(0, used).map((s) => {
+            try {
+                const st = fs.statSync(s.absolutePath);
+                return [s.id, st.mtimeMs, st.size];
+            } catch {
+                return [s.id, 0, 0];
+            }
+        }),
+        manifest: manifestStat,
+        running: meta.running,
+        runningAutomated: meta.runningAutomated,
+        unread: meta.unread,
+        updatedAt: meta.updatedAt,
+        pending: pending.map((p) => [p.id, p.delivered, p.text, p.at]),
+    });
+    const etag = crypto.createHash("sha1").update(fingerprint).digest("base64url").slice(0, 20);
+
+    return {
+        ...meta,
+        turns,
+        pendingMessages: pending,
+        newer: aroundIndex != null ? available - end : skip,
+        hasOlder,
+        ...(aroundIndex != null ? { turnStart: start } : {}),
+        etag,
+    };
 }
 
 // 아직 모델에 전달되지 않은 사용자 메시지. 저장된 대기 턴과 실행 중 세션의 대기열을 합친다.

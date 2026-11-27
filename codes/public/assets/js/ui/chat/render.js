@@ -12,11 +12,13 @@
     // 긴 대화는 최근 메시지부터 나눠 그림. 처음에는 화면을 채울 만큼만 그려 바로 뜨게 하고,
     // 위로 올리면 PAGE개씩 앞에 덧붙임.
     const FIRST_PAGE = 30;
-    const PAGE = 100;
+    // 구간 API가 40턴씩 준다. 한 번에 더 그리면 아이폰에서 스크롤이 무거워진다.
+    const PAGE = 40;
     const LOAD_MORE_PX = 1200;
     const renderFrom = new Map(); // convId → 그리기 시작하는 보이는 메시지 인덱스
     let visibleRefs = []; // 마지막으로 그린 대화의 보이는 메시지 [{ t, mi }] (인덱스 = data-midx)
     let drawn = null; // 마지막으로 그린 대화의 { c, visible, lastOfTurn }: 앞에 덧붙일 때 씀
+    let drawnBase = 0; // visible의 0번이 서버 전체에서 몇 번째 턴인지(검색 점프 구간)
 
     /* ── 렌더 ───────────────────────────────────────────────── */
     // __SILENT__ 마커가 앞/뒤에 붙은 발화도 침묵 판정으로 본다(서버 toDisplayTurns와 동일 규칙).
@@ -25,26 +27,9 @@
         return s.startsWith("__SILENT__") || s.endsWith("__SILENT__");
     }
 
-    // mem === undefined: 같은 대화 재렌더. 지금 위치 유지. null: 하단으로. 객체: 그 위치로 복원.
-    function renderConversation(mem) {
-        const keep = mem === undefined ? C.captureScroll() : mem;
-        const same = C.renderedId === state.state.currentId;
-        C.liveEls = null;
-        C.renderedId = state.state.currentId;
-        if (C.bubbleRo) C.bubbleRo.disconnect();
-        thread.textContent = "";
-        const c = state.currentConv();
-
-        if (!c) {
-            visibleRefs = [];
-            drawn = null;
-            C.askedIds = new Set();
-            thread.append(C.buildEmptyState());
-            C.refreshHeader();
-            C.restoreScroll(keep);
-            return;
-        }
-
+    // 대화의 화면용 메시지 목록을 만든다. 렌더와 이전 구간 삽입 때의
+    // 행 수 계산이 같은 규칙을 쓰도록 한 곳에 둔다.
+    function collectVisible(c) {
         const flat = [];
         c.turns.forEach((turn, ti) => {
             const messages = turn.messages || [];
@@ -80,7 +65,33 @@
         visible.forEach((f, i) => {
             if (f.m.role === "assistant") lastOfTurn.set(f.turn, i);
         });
-        visibleRefs = visible.map((f) => ({ t: f.t, mi: f.mi }));
+        return { visible, lastOfTurn };
+    }
+
+    // mem === undefined: 같은 대화 재렌더. 지금 위치 유지. null: 하단으로. 객체: 그 위치로 복원.
+    function renderConversation(mem) {
+        const keep = mem === undefined ? C.captureScroll() : mem;
+        const same = C.renderedId === state.state.currentId;
+        C.liveEls = null;
+        C.renderedId = state.state.currentId;
+        if (C.bubbleRo) C.bubbleRo.disconnect();
+        thread.textContent = "";
+        const c = state.currentConv();
+        const prevVisible = drawn?.visible?.length ?? 0;
+
+        if (!c) {
+            visibleRefs = [];
+            drawn = null;
+            C.askedIds = new Set();
+            thread.append(C.buildEmptyState());
+            C.refreshHeader();
+            C.restoreScroll(keep);
+            return;
+        }
+
+        const { visible, lastOfTurn } = collectVisible(c);
+        drawnBase = Number(c.turnStart) || 0;
+        visibleRefs = visible.map((f) => ({ t: f.t + drawnBase, mi: f.mi }));
         // 이력에 이미 자리 잡은 질문은 라이브 블록에 중복으로 띄우지 않는다.
         C.askedIds = new Set(visible.filter((f) => f.m.role === "ask" && f.m.askId).map((f) => f.m.askId));
         drawn = { c, visible, lastOfTurn };
@@ -88,9 +99,18 @@
         // 다른 대화로 오면 최근 FIRST_PAGE개부터. 같은 대화를 다시 그리면 그리던 범위를 유지함.
         // 복원할 위치의 메시지가 범위 밖이면 그 앞까지 넓힘.
         const id = String(state.state.currentId);
-        let from = same && renderFrom.has(id) ? renderFrom.get(id) : Math.max(0, visible.length - FIRST_PAGE);
-        if (keep?.midx != null) from = Math.min(from, Math.max(0, Number(keep.midx) - 20));
-        from = Math.min(from, Math.max(0, visible.length - FIRST_PAGE));
+        // 창이 통째로 바뀌었거나(스냅샷 → 서버, 구간 → 전체 검색 점프), 빈 화면에
+        // 첫 데이터가 들어온 경우에는 최근 30개부터 그린다. 빈 화면이 renderFrom을
+        // 0으로 잡아 두면 첫 로드에서 전체 행을 그리게 된다.
+        const firstPaint = prevVisible === 0 && visible.length > FIRST_PAGE;
+        const replaced = c.windowReplaced === true || firstPaint;
+        if (c.windowReplaced === true) c.windowReplaced = false;
+        const keepToRestore = replaced ? null : keep;
+        let from = same && !replaced && renderFrom.has(id) ? renderFrom.get(id) : Math.max(0, visible.length - FIRST_PAGE);
+        // 같은 대화를 다시 그릴 때는 위로 올려 그려 둔 구간을 유지한다.
+        // 새 대화/창이 크게 바뀐 경우에만 최근 30개로 제한한다.
+        if (!same || replaced) from = Math.min(from, Math.max(0, visible.length - FIRST_PAGE));
+        from = Math.max(0, Math.min(from, visible.length));
         renderFrom.set(id, from);
 
         // 봇 스레드 상단 안내는 대화 맨 앞까지 그렸을 때만 표시(새로고침/전환과 무관하게 일관).
@@ -105,12 +125,12 @@
         if (c.live) mountLive(c.live);
 
         C.refreshHeader();
-        C.restoreScroll(keep);
+        C.restoreScroll(keepToRestore);
         requestAnimationFrame(() => {
             C.fitBubblesIn(thread);
             // 버블 재측정·이미지 로드 등으로 높이가 늘어나면 하단 고정 의도가
             // 실제 위치보다 짧게 끝난다. 레이아웃 확정 뒤 한 번 더 맞춘다.
-            if (keep?.pinned && C.pinnedBottom) C.scrollToBottom(false);
+            if (keepToRestore?.pinned && C.pinnedBottom) C.scrollToBottom(false);
         });
     }
 
@@ -158,12 +178,24 @@
             }
             if (f.m.role !== "user" && f.m.role !== "notice" && f.turn.speaker) el.dataset.speaker = f.turn.speaker;
             el.dataset.midx = String(i); // 딥링크 ?m=<인덱스> 대상
-            el.dataset.t = String(f.t); // 검색 결과 네비게이션: 턴/메시지 인덱스
+            el.dataset.t = String(f.t + drawnBase); // 검색 결과 네비게이션: 절대 턴/메시지 인덱스
             el.dataset.m = String(f.mi);
             frag.append(el);
             C.watchBubble(el.querySelector(".bubble"));
         }
         return frag;
+    }
+
+    // 서버에서 이전 구간을 받은 뒤: 보던 메시지를 앵커로 잡아 두고, 새 구간이 위에 붙은 만큼
+    // 앵커 인덱스를 밀어 화면 위치를 유지한다. DOM을 처음부터 다시 그리므로 날짜 구분선도 맞는다.
+    function renderOlderTurns() {
+        const c = state.currentConv();
+        if (!c || !drawn) return;
+        const keep = C.captureScroll();
+        const nextVisible = collectVisible(c).visible.length;
+        const added = Math.max(0, nextVisible - (drawn.visible?.length || 0));
+        if (!keep?.pinned && keep?.midx != null && added) keep.midx = String(Number(keep.midx) + added);
+        renderConversation(keep);
     }
 
     // 이전 메시지를 맨 앞에 덧붙임. 이미 그린 행은 다시 만들지 않고, 보던 행은 화면에서 같은 자리에 둠.
@@ -196,17 +228,54 @@
         revealIndex(visibleRefs.findIndex((r) => r.t === t && r.mi === m));
     }
 
-    // 맨 위 가까이 오면 이전 메시지를 PAGE개 더 그림.
+    // 맨 위 가까이 오면 이전 메시지를 더 그린다. 화면 창에 있는 이전 행을 먼저 붙이고,
+    // 창의 맨 앞에 닿으면 서버에서 그 이전 구간을 받아 온다.
     let loadingMore = false;
+    let loadingOlder = false;
     scroller.addEventListener("scroll", () => {
         if (loadingMore || scroller.scrollTop > LOAD_MORE_PX || !C.chatVisible() || C.restorePending) return;
-        const from = renderFrom.get(String(state.state.currentId)) ?? 0;
-        if (!from || C.renderedId !== state.state.currentId) return;
+        const id = String(state.state.currentId);
+        const from = renderFrom.get(id) ?? 0;
+        const c = state.currentConv();
+        if (!c || C.renderedId !== state.state.currentId) return;
+        // 다음 구간을 미리 받아 둔다. 사용자가 맨 위에 닿기 전에 도착하면 끊김이 없다.
+        if (c.windowed !== false && c.hasOlder && !loadingOlder) {
+            loadingOlder = true;
+            state
+                .loadOlderTurns(id)
+                .catch(() => {
+                    /* 실패해도 다음 스크롤에서 다시 시도한다 */
+                })
+                .finally(() => {
+                    loadingOlder = false;
+                });
+        }
+        if (!from) return;
         loadingMore = true;
         requestAnimationFrame(() => {
             loadingMore = false;
             if (C.renderedId === state.state.currentId) prependRows(Math.max(0, from - PAGE));
         });
+    });
+
+    // 아래 끝에 닿으면 덜어 둔 최신 구간을 다시 붙인다. 위로 깊이 들어가도
+    // 화면 창은 MAX_WINDOW_TURNS 안에서 유지되므로 수천 행이 쌓이지 않는다.
+    let loadingNewer = false;
+    scroller.addEventListener("scroll", () => {
+        if (!C.chatVisible() || C.restorePending || loadingNewer) return;
+        const c = state.currentConv();
+        if (!c || c.windowed === false || (c.turnsNewer <= 0 && !c.newerGap)) return;
+        const bottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+        if (bottom > LOAD_MORE_PX) return;
+        loadingNewer = true;
+        state
+            .loadNewerTurns(String(state.state.currentId))
+            .catch(() => {
+                /* 실패해도 다음 스크롤에서 다시 시도한다 */
+            })
+            .finally(() => {
+                loadingNewer = false;
+            });
     });
 
     /* ── 라이브 블록 ────────────────────────────────────────── */
@@ -448,6 +517,9 @@
             return false;
         }
         const c = state.conv(convId);
+        // 예전 구간을 보다가 메시지를 보내면 최신 창으로 돌아간다. 안 그러면 라이브 답변이
+        // 옛 창 아래에 붙어 최신 대화를 놓친다.
+        if (c.turnsNewer > 0 && T.state.loadLatestWindow) void T.state.loadLatestWindow(convId);
 
         // 서버 기록에 같은 id의 메시지가 나타날 때까지 이 버블을 유지한다(state/live.js reconcilePending).
         const pend = { id: newClientId(), text, attachments: atts, at: new Date().toISOString(), sent: false };
@@ -486,6 +558,7 @@
     }
 
     C.renderConversation = renderConversation;
+    C.renderOlderTurns = renderOlderTurns;
     C.revealIndex = revealIndex;
     C.revealTurnMessage = revealTurnMessage;
     C.applySync = applySync;

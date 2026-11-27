@@ -49,7 +49,18 @@
         });
     });
 
-    jump.addEventListener("click", () => scrollToBottom(true));
+    jump.addEventListener("click", () => {
+        const c = T.state.currentConv();
+        // 예전 구간(검색 점프 등)에서 아래 화살표를 누르면 최신 40턴을 받아 맨 아래로 간다.
+        if (c?.windowed !== false && (c.turnsNewer > 0 || c.newerGap) && T.state.loadLatestWindow) {
+            T.state
+                .loadLatestWindow(c.meta?.id || T.state.state.currentId)
+                .then(() => scrollToBottom(true))
+                .catch(() => scrollToBottom(true));
+            return;
+        }
+        scrollToBottom(true);
+    });
 
     // 마크다운 이미지(.md img)는 크기가 정해져 있지 않아 로드되며 내용을 밀어낸다.
     // 하단 고정 중이면 따라간다. (load는 버블링하지 않아 캡처 단계에서 잡는다)

@@ -74,6 +74,8 @@
         }
         const tk = getToken();
         if (tk) headers.Authorization = `Bearer ${tk}`;
+        // 대화 구간은 내용이 그대로면 서버가 304만 보낸다(본문 전송 없음).
+        if (o.etag) headers["If-None-Match"] = o.etag;
 
         let res;
         try {
@@ -81,6 +83,23 @@
             res = await fetch(path, { method: o.method || "GET", headers, body, keepalive: Boolean(o.keepalive) });
         } catch (_) {
             throw new ApiError(0, null, true);
+        }
+        if (res.status === 401) T.app?.handleUnauthorized?.();
+        // o.meta: 응답 본문과 ETag를 함께 돌려준다(대화 구간 캐시 재검증용).
+        if (o.meta) {
+            const etag = res.headers.get("etag") || "";
+            if (res.status === 304) return { notModified: true, etag };
+            let data = null;
+            const txt = await res.text();
+            if (txt) {
+                try {
+                    data = JSON.parse(txt);
+                } catch (_) {
+                    data = txt;
+                }
+            }
+            if (!res.ok) throw new ApiError(res.status, data);
+            return { data, etag };
         }
         let data = null;
         const txt = await res.text();
@@ -92,7 +111,6 @@
             }
         }
         // 세션 중 401(토큰 변경/만료)은 토스트만으론 복구 불가: 토큰 입력 화면을 띄운다.
-        if (res.status === 401) T.app?.handleUnauthorized?.();
         if (!res.ok) throw new ApiError(res.status, data);
         return data;
     }
@@ -114,7 +132,18 @@
         accountUpdate: (b) => request("/api/account", { method: "PUT", json: b }),
 
         conversations: () => request("/api/conversations"),
-        conversation: (id) => request(`/api/conversations/${enc(id)}`),
+        // 대화 구간(기본 최근 40턴). full이면 전체 기록(검색 점프 등 드문 경우만).
+        conversation: (id, opt = {}) => {
+            const qs = new URLSearchParams();
+            if (opt.full) qs.set("full", "1");
+            else {
+                qs.set("limit", String(opt.limit || 40));
+                if (opt.around != null) qs.set("around", String(opt.around));
+                else qs.set("before", String(opt.before || 0));
+            }
+            const query = qs.toString();
+            return request(`/api/conversations/${enc(id)}${query ? `?${query}` : ""}`, { meta: true, etag: opt.etag });
+        },
         // 활동 창의 턴 상세: 화면용 턴 목록의 index로 그 턴의 전체 내용을 받는다.
         turnDetail: (id, index) => request(`/api/conversations/${enc(id)}/turn/${Number(index)}`),
 

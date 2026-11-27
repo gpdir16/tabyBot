@@ -64,6 +64,17 @@
         return out;
     }
 
+    // 서비스워커가 새 버전으로 제어를 바꾸면 새 셸과 에셋을 바로 적용한다.
+    // 첫 설치(컨트롤러 없음)에서는 새로고침하지 않는다.
+    let hadController = Boolean(navigator.serviceWorker?.controller);
+    navigator.serviceWorker?.addEventListener?.("controllerchange", () => {
+        if (!hadController) {
+            hadController = true;
+            return;
+        }
+        location.reload();
+    });
+
     async function registerSw() {
         if (!("serviceWorker" in navigator) || location.protocol === "file:") return null;
         try {

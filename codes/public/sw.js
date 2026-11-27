@@ -1,5 +1,6 @@
 // tabyBot 서비스 워커: 정적 셸 캐시 + 푸시 알림 표시 + 클릭 시 앱 포커스.
-const CACHE = "tabybot-shell-v4";
+const FALLBACK_CACHE = "tabybot-shell-v5";
+let CACHE = FALLBACK_CACHE;
 // 모든 라우트(/a/<uuid>, /s/<탭> …)가 같은 index.html을 쓰므로 셸은 한 항목으로 캐시한다.
 const SHELL = "/";
 const PRECACHE = [
@@ -11,16 +12,29 @@ const PRECACHE = [
     "/assets/icons/icon-512-maskable.png",
 ];
 
+// 셸의 ETag로 캐시 이름을 만든다. 이미지가 바뀌면 ETag도 바뀌므로
+// 예전 셸과 예전 에셋이 남지 않고, 새 서비스워커가 옛 캐시를 지운다.
+async function cacheNameForShell() {
+    try {
+        const res = await fetch(SHELL, { cache: "no-store" });
+        const etag = String(res.headers.get("etag") || "").replace(/[^a-zA-Z0-9]/g, "");
+        if (etag) return `${FALLBACK_CACHE}-${etag}`;
+    } catch {
+        // 오프라인 설치면 고정 이름을 쓴다
+    }
+    return FALLBACK_CACHE;
+}
+
 self.addEventListener("install", (event) => {
     event.waitUntil(
-        caches
-            .open(CACHE)
-            .then((cache) =>
-                cache.addAll(PRECACHE).catch(() => {
-                    /* 캐시·메시지 전달은 최선 시도라 실패해도 동작에는 영향이 없다 */
-                }),
-            )
-            .then(() => self.skipWaiting()),
+        (async () => {
+            CACHE = await cacheNameForShell();
+            const cache = await caches.open(CACHE);
+            await cache.addAll(PRECACHE).catch(() => {
+                /* 캐시·메시지 전달은 최선 시도라 실패해도 동작에는 영향이 없다 */
+            });
+            await self.skipWaiting();
+        })(),
     );
 });
 
@@ -33,31 +47,20 @@ self.addEventListener("activate", (event) => {
     );
 });
 
-// 셸을 네트워크에서 다시 받아 캐시를 갱신한다. 내용이 바뀌었으면 열린 창에 알린다.
-async function refreshShell(cache, cached) {
-    const res = await fetch(SHELL, { cache: "no-cache" });
-    if (!res.ok) return res;
-    const before = cached?.headers.get("etag") || "";
-    const after = res.headers.get("etag") || "";
-    await cache.put(SHELL, res.clone());
-    if (cached && before !== after) {
-        const list = await self.clients.matchAll({ type: "window" }).catch(() => []);
-        for (const client of list) client.postMessage({ type: "shell-updated" });
-    }
-    return res;
-}
-
-// 셸(HTML): 캐시를 즉시 돌려주고 뒤에서 갱신한다(stale-while-revalidate).
-// 네트워크 왕복을 기다리지 않아 앱이 바로 뜨고, 새 배포는 다음 실행부터 적용된다.
+// 셸(HTML)은 네트워크 우선이다. 예전에는 캐시를 먼저 돌려줘서, 새 이미지를 올려도
+// 첫 화면이 옛 index.html(옛 에셋 버전)을 쓰고 성능 수정이 적용되지 않았다.
 async function serveShell(event) {
     const cache = await caches.open(CACHE);
-    const cached = await cache.match(SHELL);
-    const refresh = refreshShell(cache, cached).catch(() => null);
-    if (cached) {
-        event.waitUntil(refresh);
-        return cached;
+    try {
+        const res = await fetch(event.request, { cache: "no-cache" });
+        if (res.ok) {
+            await cache.put(SHELL, res.clone());
+            return res;
+        }
+    } catch {
+        // 오프라인이면 캐시로 떨어진다
     }
-    return (await refresh) || fetch(event.request);
+    return (await cache.match(SHELL)) || fetch(event.request);
 }
 
 // 버전이 붙은 에셋(/assets/...?v=)은 내용이 바뀌면 URL이 바뀌므로 캐시 우선이 안전하다.

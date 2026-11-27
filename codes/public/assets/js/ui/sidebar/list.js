@@ -67,23 +67,23 @@
     // 기록이 정말 비어 있는 봇을 이벤트마다 다시 조회하지 않게 한 번만 시도한다.
     const hydrated = new Set();
 
-    function hydratePreviews() {
-        if (state.state.offline) return Promise.resolve();
-        const jobs = [];
+    async function hydratePreviews() {
+        if (state.state.offline) return;
+        // 미리보기는 화면을 막지 않는 작업이다. 느린 회선에서 여러 대화를 동시에 받으면
+        // 지금 보는 대화의 요청과 경쟁하므로, 한 번에 하나씩만 받는다.
         for (const bot of state.chats()) {
             const id = bot.uuid;
             if (!id || hydrated.has(id) || previewOf(bot)) continue;
             // 이미 받았거나 지금 열려 있는(chat.open이 받는 중인) 대화는 다시 받지 않는다.
             if (id === state.state.currentId || state.conv(id).fetchedAt) continue;
             hydrated.add(id);
-            jobs.push(
-                state
-                    .refreshTurns(id)
-                    .then(() => render())
-                    .catch(() => hydrated.delete(id)),
-            );
+            try {
+                await state.refreshTurns(id);
+                render();
+            } catch {
+                hydrated.delete(id);
+            }
         }
-        return Promise.all(jobs);
     }
 
     // 안 읽은 에이전트 발화 수. 지금 보고 있는 대화는 읽은 것으로 친다(읽음 처리가 곧 따라온다).
@@ -249,6 +249,18 @@
         );
         // 우클릭/길게 누르기 메뉴: 메신저처럼 행에 따로 ⋯ 버튼을 두지 않는다.
         T.ctxmenu.attach(row, () => (bot.isGroup ? groupMenuItems(bot) : botMenuItems(bot)));
+        // 누르는 순간 최근 구간을 미리 받아, 클릭 후 대화가 열리는 체감 지연을 줄인다.
+        // 이미 받은 대화는 다시 요청하지 않는다.
+        row.addEventListener(
+            "pointerdown",
+            () => {
+                if (state.state.offline || state.conv(bot.uuid).fetchedAt) return;
+                state.refreshTurns(bot.uuid).catch(() => {
+                    /* 미리 받기 실패는 열 때 다시 시도한다 */
+                });
+            },
+            { passive: true },
+        );
         row.addEventListener("click", () => C.openBot(bot));
         row.addEventListener("keydown", (e) => {
             if ((e.key === "Enter" || e.key === " ") && !e.isComposing) {
