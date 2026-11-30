@@ -40,6 +40,7 @@ function providerKey(provider) {
         provider.autoMode,
         provider.thinkingLevel || "",
         provider.openRouterPins?.[provider.model] || "",
+        provider.retryCount ?? "",
         ...(provider.autoModelCandidates || []),
     ].join("\u0000");
 }

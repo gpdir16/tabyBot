@@ -1,4 +1,4 @@
-import { streamWithFallback, throwIfAborted } from "./transport.js";
+import { streamWithFallback, requestWithRetry, throwIfAborted } from "./transport.js";
 import { buildPayload, buildStreamResult } from "./responses-request.js";
 import { loadGrokTokens, ensureFreshToken, getClientVersion } from "./grok-tokens.js";
 import { consumeResponsesStream, readUntilOutput } from "./responses-stream.js";
@@ -48,6 +48,7 @@ export async function grokComplete({
     thinkingLevel,
     thinkingParam = "reasoning",
     cacheKey,
+    attempts = 2,
 }) {
     throwIfAborted(signal);
 
@@ -69,9 +70,10 @@ export async function grokComplete({
                 return buildStreamResult(result.content, result.toolCalls, result.usage);
             },
             runFallback: () => grokCompleteCollected({ headers, payload, signal }),
+            attempts,
         });
     }
-    return grokCompleteCollected({ headers, payload, signal });
+    return requestWithRetry(signal, () => grokCompleteCollected({ headers, payload, signal }), { attempts });
 }
 
 async function fetchGrokResponses(headers, body, requestOptions, { allowRefresh = true } = {}) {

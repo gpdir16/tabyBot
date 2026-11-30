@@ -1,4 +1,4 @@
-import { streamWithFallback, throwIfAborted } from "./transport.js";
+import { streamWithFallback, requestWithRetry, throwIfAborted } from "./transport.js";
 import { buildPayload, buildStreamResult } from "./responses-request.js";
 import { loadCodexTokens, ensureFreshToken } from "./codex-tokens.js";
 import { consumeResponsesStream, readUntilOutput } from "./responses-stream.js";
@@ -35,6 +35,7 @@ export async function codexComplete({
     thinkingLevel,
     thinkingParam = "reasoning_effort",
     cacheKey,
+    attempts = 2,
 }) {
     throwIfAborted(signal);
 
@@ -67,9 +68,10 @@ export async function codexComplete({
                 return buildStreamResult(result.content, result.toolCalls, result.usage);
             },
             runFallback: () => codexCompleteCollected({ baseURL, headers, payload, signal }),
+            attempts,
         });
     }
-    return codexCompleteCollected({ baseURL, headers, payload, signal });
+    return requestWithRetry(signal, () => codexCompleteCollected({ baseURL, headers, payload, signal }), { attempts });
 }
 
 // 캐시 유지 핑. Codex 백엔드는 출력 길이 제한(max_output_tokens)을 받지 않으므로 같은 요청을 스트리밍으로

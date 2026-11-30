@@ -690,6 +690,11 @@
         presetIsDefault: "既定のプリセットです。プリセットを選んでいないエージェントはこれを使います。",
         presetCtxDefault: "既定 ({pct}%)",
         presetCtxDesc: "このプリセットを使う会話がモデルのコンテキストウィンドウのこの割合に達すると、古いやり取りを要約に圧縮します。",
+        retryOnError: "エラー時の再試行",
+        retryCountTimes: "{n}回",
+        retryCountOff: "使用しない",
+        presetRetryDesc:
+            "一時的なエラー(ネットワーク、レート制限、サーバーエラー)のとき、この回数だけ再試行し、すべて失敗したときだけエラーとして報告します。",
         presetMakeDefault: "既定のプリセットにする",
         presetProviderNotReady: "このプロバイダーにはまだ API キーがありません。プロバイダーで入力してください。",
         modelNotChosen: "モデルを選んでください",

@@ -691,6 +691,11 @@
         presetCtxDefault: "Default ({pct}%)",
         presetCtxDesc:
             "When a conversation using this preset fills the model's context window to this level, older turns are compressed into a summary.",
+        retryOnError: "Retry on error",
+        retryCountTimes: "{n}×",
+        retryCountOff: "Off",
+        presetRetryDesc:
+            "On a temporary error (network, rate limit, server error) it tries again this many times, and reports an error only when every attempt fails.",
         presetMakeDefault: "Make default preset",
         presetProviderNotReady: "This provider has no API key yet. Add one in Providers.",
         modelNotChosen: "Choose a model",

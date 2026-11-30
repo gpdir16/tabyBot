@@ -16,6 +16,8 @@ import {
     presetsOf,
     presetsUsingProfile,
     removePreset,
+    RETRY_COUNT_OPTIONS,
+    retryCountOf,
 } from "../../model-presets.js";
 import { isOpenRouterAlias, resolvedOpenRouterModel } from "../../llm/openrouter-aliases.js";
 import { ensureModelMeta, loadModelMeta } from "../../llm/model-meta.js";
@@ -238,6 +240,8 @@ function publicPresets(config) {
             autoModelCandidates: Array.isArray(p.autoModelCandidates) ? p.autoModelCandidates : [],
             // 0이면 기본 압축 시점을 쓴다.
             contextTriggerPercent: Number(p.contextTriggerPercent) || 0,
+            // 0이면 재시도하지 않는다. 없으면 기본값(1회).
+            retryCount: retryCountOf(p),
             isDefault: p.uid === def.uid,
             // 효율적인 운영 탭: 이 프리셋의 캐시 유지 설정과 예상. 핑이 이득이 없는 프로바이더(요청 수 과금, 로컬)는 null.
             cacheKeepAlive: merged ? cacheKeepAliveSummary(merged, config) : null,
@@ -358,6 +362,7 @@ function buildSettingsPayload() {
         approvalLevels: APPROVAL_LEVELS,
         contextTriggerPercent: getContextTriggerPercent(config),
         contextTriggerOptions: CONTEXT_TRIGGER_PRESETS,
+        retryCountOptions: RETRY_COUNT_OPTIONS,
         compressOnModelChange: getCompressOnModelChange(config),
         sessionsCompressing: sessionCompressInFlight,
         // 채움 한도 드롭다운이 %를 실제 토큰 수로 환산해 보여주는 데 쓴다.

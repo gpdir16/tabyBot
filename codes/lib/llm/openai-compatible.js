@@ -1,5 +1,5 @@
 import { sanitizeMessagesForApi } from "./sanitize-messages.js";
-import { requestOnce, stoppedError, streamWithFallback, throwIfAborted } from "./transport.js";
+import { requestWithRetry, stoppedError, streamWithFallback, throwIfAborted } from "./transport.js";
 
 // openai SDK는 불러오기만 해도 메모리를 15MB쯤 쓴다. OpenAI 호환 업체를 처음 부를 때 불러온다.
 let OpenAI;
@@ -148,12 +148,15 @@ export function chatCompletions({
     thinkingParam = "reasoning_effort",
     providerRouting,
     headers,
+    attempts = 2,
 }) {
     const params = buildParams({ model, messages, tools, tool_choice, thinkingLevel, thinkingParam, providerRouting });
     throwIfAborted(signal);
 
     // headers: 요청마다 붙일 헤더(대화별 세션 id 등)
-    const requestOptions = signal || headers ? { signal, headers } : undefined;
+    // maxRetries: 0 — 재시도는 tabyBot이 직접 한다(프리셋별 횟수). SDK 기본 재시도(2회)와 겹치면
+    // 실제 시도 횟수가 곱해지고, "재시도 안 함" 설정도 지킬 수 없다.
+    const requestOptions = { signal, headers, maxRetries: 0 };
 
     const requestNonStream = async () => completionPayload(await client.chat.completions.create({ ...params, stream: false }, requestOptions));
 
@@ -169,9 +172,9 @@ export function chatCompletions({
     };
 
     if (stream && onTextDelta) {
-        return streamWithFallback({ signal, runStream, runFallback: requestNonStream });
+        return streamWithFallback({ signal, runStream, runFallback: requestNonStream, attempts });
     }
-    return requestOnce(signal, requestNonStream);
+    return requestWithRetry(signal, requestNonStream, { attempts });
 }
 
 // 모델별로 받아 준 출력 길이 제한 이름. OpenAI 추론 모델은 max_tokens를 거절하고 max_completion_tokens만 받는다.

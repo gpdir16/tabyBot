@@ -1,7 +1,7 @@
 import path from "node:path";
 import { CONFIG_DIR, USER_DIR } from "./paths.js";
 import { readJsonFile, writeJsonAtomic } from "./atomic-file.js";
-import { findPreset } from "./model-presets.js";
+import { findPreset, retryCountOf } from "./model-presets.js";
 
 // 깨진 파일은 경로와 함께 오류로 남기고 fallback을 쓴다.
 const readJson = (filePath, fallback = null) => readJsonFile(filePath, fallback, { label: `JSON in ${filePath}` });
@@ -131,5 +131,7 @@ export function getMergedProvider(userConfig, presetUid = "") {
         openRouterPins: pin ? { [model]: pin } : {},
         // 이 프리셋의 압축 시점(%). 0이면 기본값을 쓴다.
         contextTriggerPercent: Number(preset.contextTriggerPercent) || 0,
+        // 이 프리셋에서 요청이 일시적 오류로 실패했을 때 추가로 시도할 횟수.
+        retryCount: retryCountOf(preset),
     };
 }

@@ -43,6 +43,8 @@ async function buildLlmClient(overrides) {
     const provider = agentProvider(userConfig, overrides);
     // 추론 깊이는 실제로 쓰는 프로바이더의 단계로 맞춘다.
     const thinkingLevel = normalizeThinkingLevel(provider.thinkingLevel, provider.id);
+    // 이 프리셋의 재시도 횟수 + 첫 시도. 이 횟수를 다 쓰고 실패해야 오류로 끝난다.
+    const attempts = Math.max(1, Number(provider.retryCount ?? 1) + 1);
 
     if (!OAUTH_PROVIDER_TYPES.has(provider.type)) {
         if (!provider.apiKey && !provider.apiKeyOptional) throw new Error("provider.apiKey is not set in config.json");
@@ -79,6 +81,7 @@ async function buildLlmClient(overrides) {
                     signal,
                     thinkingLevel,
                     thinkingParam: thinkingParam(),
+                    attempts,
                 });
             },
         });
@@ -114,6 +117,7 @@ async function buildLlmClient(overrides) {
                     signal,
                     thinkingLevel,
                     thinkingParam: thinkingParam(),
+                    attempts,
                 });
             },
         });
@@ -136,6 +140,7 @@ async function buildLlmClient(overrides) {
                     thinkingLevel,
                     thinkingParam: getCachedProviderThinkingMeta(provider.id, provider.model).param || "reasoning_effort",
                     autoModelCandidates: provider.autoModelCandidates,
+                    attempts,
                 });
             },
         };
@@ -160,6 +165,7 @@ async function buildLlmClient(overrides) {
                     onTextDelta,
                     signal,
                     thinkingLevel,
+                    attempts,
                     onContextWindow: (contextWindow) => rememberContextWindow(modelMeta, contextWindow),
                 });
             },
@@ -214,6 +220,7 @@ async function buildLlmClient(overrides) {
                 thinkingParam: thinkingParam(),
                 providerRouting,
                 headers: sessionHeaders(cacheKey),
+                attempts,
             });
             // OpenRouter 별칭 모델(~)이면 이번에 실제로 답한 모델을 기억한다(프로바이더 고정 선택지에 쓴다).
             if (provider.id !== "openrouter" || !isOpenRouterAlias(provider.model)) return done;

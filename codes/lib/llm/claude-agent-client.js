@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { sanitizeMessagesForApi, sanitizeTextForLlm } from "./sanitize-messages.js";
+import { requestWithRetry } from "./transport.js";
 import { buildStreamResult } from "./responses-request.js";
 import { stoppedError, throwIfAborted } from "./transport.js";
 
@@ -981,7 +982,12 @@ async function startLive(conv, { model, system, messages, list, level, resume, e
 // 대화를 처리하는 CLI는 만료된 토큰을 갱신하지 않고 그대로 보내 인증 오류로 끝날 때가 있음.
 // 계정 정보를 읽는 CLI는 시작할 때 토큰을 갱신하므로, 그걸 한 번 띄운 뒤 새 프로세스로 한 번만 다시 시도함.
 // (오류가 나면 쓰던 프로세스는 닫히고 계정 정보 캐시도 비워진 상태임.)
-export async function claudeAgentComplete(args) {
+export function claudeAgentComplete(args) {
+    // 일시적 오류면 프리셋의 재시도 횟수만큼 다시 시도한다(중단된 스트림은 화면이 처음부터 다시 받는다).
+    return requestWithRetry(args?.signal, () => completeWithAuthRetry(args), { attempts: args?.attempts });
+}
+
+async function completeWithAuthRetry(args) {
     try {
         return await completeOnce(args);
     } catch (err) {

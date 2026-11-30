@@ -175,6 +175,16 @@
         return pct ? `${pct}%` : t("presetCtxDefault", { pct: globalCtxPercent() });
     }
 
+    /* ── 오류 시 재시도: 이 프리셋의 요청이 일시적 오류로 실패했을 때 더 시도할 횟수 ── */
+    function retryOptions() {
+        const list = settings().retryCountOptions;
+        return Array.isArray(list) && list.length ? list : [0, 1, 2, 3, 4, 5];
+    }
+
+    function retryLabel(n) {
+        return Number(n) > 0 ? t("retryCountTimes", { n }) : t("retryCountOff");
+    }
+
     // 모델의 컨텍스트 크기를 알면 실제로 압축을 시작하는 토큰 수를 함께 보여 준다.
     function ctxTokens(profile, modelId, pct) {
         const size = Number(modelsOf(profile).models.find((m) => m.id === modelId)?.contextWindow) || 0;
@@ -330,6 +340,8 @@
             autoModelCandidates: preset?.autoModelCandidates ? [...preset.autoModelCandidates] : [],
             // 0이면 기본 압축 시점을 쓴다.
             contextTriggerPercent: Number(preset?.contextTriggerPercent) || 0,
+            // 오류 시 추가로 시도할 횟수. 없으면 기본값(1회).
+            retryCount: Number.isFinite(Number(preset?.retryCount)) ? Number(preset.retryCount) : 1,
         };
     }
 
@@ -399,6 +411,7 @@
             sec.append(C.navRow(t("thinkingLevel"), thinkingLabel(profile?.id, draft.thinkingLevel), pick("thinking")));
         }
         sec.append(C.navRow(t("ctxFillLimit"), ctxLabel(draft.contextTriggerPercent), pick("ctx")));
+        sec.append(C.navRow(t("retryOnError"), retryLabel(draft.retryCount), pick("retry")));
 
         if (profile?.id === "github-copilot" && draft.model === "auto") autoCandidateRows(sec, profile, draft);
 
@@ -467,7 +480,14 @@
     /* ── 고르기 창 "s.pick:<what>:<프리셋 창 id>" ─────────────
        프리셋 편집 창의 초안(win.draft)에서 하나를 고른다. 고르면 그 초안에 담고, 편집 창을 다시 그린 뒤 이 창을 닫는다.
        편집 창이 닫히면 같이 닫힌다. */
-    const PICK_TITLES = { model: "model", pin: "openRouterPin", profile: "provider", thinking: "thinkingLevel", ctx: "ctxFillLimit" };
+    const PICK_TITLES = {
+        model: "model",
+        pin: "openRouterPin",
+        profile: "provider",
+        thinking: "thinkingLevel",
+        ctx: "ctxFillLimit",
+        retry: "retryOnError",
+    };
 
     T.windows.define("s.pick", (arg) => {
         const i = (arg || "").indexOf(":");
@@ -548,6 +568,23 @@
                     },
                 }),
                 T.h("div", { class: "set-desc", text: t("presetCtxDesc") }),
+            );
+            return;
+        }
+        if (p.what === "retry") {
+            sec.append(
+                searchList({
+                    items: retryOptions().map((n) => ({ value: String(n), label: retryLabel(n) })),
+                    current: String(Number(draft.retryCount) || 0),
+                    placeholder: t("retryOnError"),
+                    search: false,
+                    emptyText: "-",
+                    onPick(v) {
+                        draft.retryCount = Number(v) || 0;
+                        done();
+                    },
+                }),
+                T.h("div", { class: "set-desc", text: t("presetRetryDesc") }),
             );
             return;
         }

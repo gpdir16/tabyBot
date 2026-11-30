@@ -1,6 +1,7 @@
 // 모델 프리셋: 프로바이더(로그인이나 키를 담은 프로필), 모델, 추론 깊이, OpenRouter 고정을 한 묶음으로 저장해 두고 이름으로 고른다.
-// config.modelPresets = [{ uid, name, named?, profile, model, thinkingLevel, openRouterPin?, autoModelCandidates?, contextTriggerPercent? }]
+// config.modelPresets = [{ uid, name, named?, profile, model, thinkingLevel, openRouterPin?, autoModelCandidates?, contextTriggerPercent?, retryCount? }]
 // contextTriggerPercent: 이 프리셋에서 컨텍스트가 몇 % 차면 압축할지. 없으면 기본값(context.js의 getCompressTriggerTokens)을 쓴다.
+// retryCount: 요청이 일시적 오류로 실패했을 때 추가로 시도할 횟수. 없으면 기본값(1회).
 // config.defaultModelPreset = uid. 에이전트는 프리셋 uid를 고르고, 고르지 않으면 기본 프리셋을 쓴다.
 // 프리셋이 없던 설정은 지금 프로바이더와 모델로 만든 첫 프리셋이 있는 것으로 읽는다(저장은 다음 변경 때 한다).
 import crypto from "node:crypto";
@@ -12,6 +13,17 @@ const MAX_AUTO_MODEL_CANDIDATES = 30;
 // 압축 시점의 범위. user-settings.js의 normalizeContextTriggerPercent와 같다.
 const MIN_CONTEXT_TRIGGER = 10;
 const MAX_CONTEXT_TRIGGER = 95;
+
+// 오류 시 재시도 횟수(추가 시도). 0이면 재시도하지 않는다. 이 값을 다 써도 실패해야 오류로 끝난다.
+export const RETRY_COUNT_OPTIONS = [0, 1, 2, 3, 4, 5];
+const DEFAULT_RETRY_COUNT = 1;
+
+// 프리셋의 재시도 횟수. 없거나 잘못된 값이면 기본값(1회).
+export function retryCountOf(preset) {
+    const n = Math.round(Number(preset?.retryCount));
+    if (!Number.isFinite(n) || n < 0) return DEFAULT_RETRY_COUNT;
+    return Math.min(RETRY_COUNT_OPTIONS[RETRY_COUNT_OPTIONS.length - 1], n);
+}
 
 const INITIAL_PRESET_UID = "initial";
 
@@ -80,6 +92,12 @@ function normalizePresetName(name) {
         .slice(0, MAX_NAME);
 }
 
+// 재시도 횟수 고침. 비우면 기본값을 쓰도록 지운다.
+function applyRetryCountPatch(preset, value) {
+    if (value === null || value === "") delete preset.retryCount;
+    else preset.retryCount = retryCountOf({ retryCount: value });
+}
+
 // 프리셋 고침을 적용한다. profiles: 있는 프로바이더 프로필 uid 목록. 잘못되면 { error }.
 export function applyPresetPatch(preset, patch, profiles) {
     if (patch.name !== undefined) {
@@ -119,6 +137,7 @@ export function applyPresetPatch(preset, patch, profiles) {
         if (Number.isFinite(n) && n > 0) preset.contextTriggerPercent = Math.min(MAX_CONTEXT_TRIGGER, Math.max(MIN_CONTEXT_TRIGGER, n));
         else delete preset.contextTriggerPercent;
     }
+    if (patch.retryCount !== undefined) applyRetryCountPatch(preset, patch.retryCount);
     if (patch.autoModelCandidates !== undefined) {
         if (!Array.isArray(patch.autoModelCandidates)) return { error: "invalid_auto_model_candidates" };
         const list = [...new Set(patch.autoModelCandidates.map((id) => String(id).trim()).filter(Boolean))].slice(0, MAX_AUTO_MODEL_CANDIDATES);

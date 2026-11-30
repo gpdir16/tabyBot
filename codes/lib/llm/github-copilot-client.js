@@ -85,7 +85,17 @@ async function routeAutoModel(auth, session, messages, signal, allowedModels) {
     return candidates.find((id) => session.availableModels.includes(id) && allowed.has(id)) || null;
 }
 
-export async function githubCopilotComplete({ model, messages, tools, tool_choice, stream = false, onTextDelta, signal, autoModelCandidates = [] }) {
+export async function githubCopilotComplete({
+    model,
+    messages,
+    tools,
+    tool_choice,
+    stream = false,
+    onTextDelta,
+    signal,
+    autoModelCandidates = [],
+    attempts = 2,
+}) {
     const auth = await ensureFreshGithubCopilotToken();
     let requestModel = model;
     let sessionToken = null;
@@ -120,6 +130,7 @@ export async function githubCopilotComplete({ model, messages, tools, tool_choic
         signal,
         // Copilot OpenAI 호환 엔드포인트는 reasoning_effort를 받지 않는다. Auto 라우터가 판단한다.
         thinkingLevel: "off",
+        attempts,
     });
 }
 
