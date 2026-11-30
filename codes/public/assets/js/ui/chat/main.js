@@ -184,7 +184,7 @@
         setHeaderInfo(Boolean(bot));
     }
 
-    // 대화방이 열려 있으면 헤더의 아바타와 이름을 눌러 대화 정보 창을 연다(메신저처럼).
+    // 대화방이 열려 있으면 헤더의 아바타와 이름을 눌러 활동/설정 메뉴를 연다(메신저처럼).
     function setHeaderInfo(on) {
         for (const el of [hdrAvatar, hdrNameWrap]) {
             if (!el) continue;
@@ -192,25 +192,33 @@
             if (on) {
                 el.setAttribute("role", "button");
                 el.setAttribute("tabindex", "0");
-                el.setAttribute("aria-label", T.state.currentChat()?.isGroup ? t("groupInfo") : t("agentInfo"));
+                el.setAttribute("aria-label", t("menu"));
             } else {
                 for (const a of ["role", "tabindex", "aria-label"]) el.removeAttribute(a);
             }
         }
     }
 
-    function openHeaderInfo() {
+    // 활동: 이 대화의 턴별 기록(모델·도구 호출, 토큰, 컨텍스트 사용량) 창.
+    function openHeaderActivity() {
         if (T.computerUI?.isOpen?.() || T.todosUI?.isOpen?.()) return;
-        T.chatInfo?.open(T.state.currentChat());
+        T.chatInfo?.openActivity?.(T.state.currentChat());
     }
 
-    // 헤더 아이콘: 정보와 설정 중에 고르게 한다(사이드바 + 버튼과 같은 메뉴).
+    // 에이전트 편집: 이 대화 상대의 편집 화면.
+    // 에이전트는 설정 스페이스의 그 에이전트 편집 창을, 그룹은 그룹 정보 창(편집)을 연다.
+    function openHeaderSettings(chat) {
+        if (chat.isGroup) T.chatInfo?.open(chat);
+        else if (chat.id) T.settingsUI?.open({ agentId: chat.id });
+    }
+
+    // 헤더 아이콘: 턴 활동과 에이전트 편집 중에 고르게 한다(사이드바 + 버튼과 같은 메뉴).
     function headerMenuItems() {
         const chat = T.state.currentChat();
         if (!chat?.uuid) return [];
         return [
-            { label: chat.isGroup ? t("groupInfo") : t("agentInfo"), icon: "info", onSelect: () => openHeaderInfo() },
-            { label: t("settings"), icon: "settings", onSelect: () => T.spaces?.go("settings") },
+            { label: t("activityTitle"), icon: "list", onSelect: () => openHeaderActivity() },
+            { label: chat.isGroup ? t("groupInfo") : t("agentEdit"), icon: "settings", onSelect: () => openHeaderSettings(chat) },
         ];
     }
 
