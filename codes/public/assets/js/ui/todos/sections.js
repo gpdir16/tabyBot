@@ -300,6 +300,8 @@
 
     function build() {
         if (!page) return;
+        C.built = true;
+        C.stale = false;
         if (C.handPopFor && !C.item(C.handPopFor)) C.handPopFor = null;
 
         const focusSnapshot = captureFocus();

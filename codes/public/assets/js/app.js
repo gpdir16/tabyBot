@@ -243,6 +243,7 @@
             revealTimer = setTimeout(revealFocusedInput, REVEAL_DELAY_MS + (keyboardMove ? KB_OPEN_DELAY_MS + KB_OPEN_MS : 0));
         }
         document.body.style.transform = vv?.offsetTop ? `translateY(${Math.round(vv.offsetTop)}px)` : "";
+        syncComposerHeight();
     }
 
     // 입력창에서 포커스가 빠지면 키보드가 내려가기 시작한다. iOS의 높이 알림은 키보드가 다 내려가고
@@ -258,6 +259,9 @@
     }
 
     function isTextEntry(el) {
+        // 오버레이(검색 등) 안의 입력은 앱 레이아웃을 키보드에 맞추지 않는다.
+        // 맞추면 입력 바와 스페이스 막대가 따라 올라오고 키보드 위에 회색 띠가 남는다.
+        if (el.closest?.("#overlayRoot")) return false;
         if (el.isContentEditable || el.tagName === "TEXTAREA" || el.tagName === "SELECT") return true;
         return el.tagName === "INPUT" && !NON_TEXT_INPUT.test(el.type);
     }
@@ -313,13 +317,23 @@
     // 컴포저(하단 유리 바) 높이를 CSS 변수로 동기화한다.
     // #scroller가 헤더/컴포저 아래까지 전체 높이를 차지하므로, 마지막 메시지가
     // 컴포저에 가려지지 않으려면 하단 패딩(--composer-h)이 실제 높이를 따라야 한다.
+    function syncComposerHeight() {
+        const el = document.getElementById("composerWrap");
+        // 키보드가 움직이는 동안에는 다시 재지 않는다. 높이와 스크롤이 함께 흔들려 입력창이 튄다.
+        if (!el || keyboardMove) return;
+        const sc = document.getElementById("scroller");
+        const pinned = sc ? sc.scrollHeight - sc.scrollTop - sc.clientHeight < 64 : false;
+        document.documentElement.style.setProperty("--composer-h", `${el.offsetHeight}px`);
+        // 여백이 늘면 스크롤 한계도 늘어난다. 하단을 보고 있었으면 그대로 붙여 둔다.
+        if (sc && pinned) requestAnimationFrame(() => (sc.scrollTop = sc.scrollHeight));
+    }
+
     function initComposerHeight() {
         const el = document.getElementById("composerWrap");
         if (!el || !window.ResizeObserver) return;
-        const ro = new ResizeObserver(() => {
-            document.documentElement.style.setProperty("--composer-h", `${el.offsetHeight}px`);
-        });
-        ro.observe(el);
+        const ro = new ResizeObserver(syncComposerHeight);
+        // 패딩만 바뀌어도(스페이스 바 높이) 다시 재야 한다. 기본 관찰 상자는 패딩 변화를 놓친다.
+        ro.observe(el, { box: "border-box" });
     }
 
     // 스크롤 가능 영역 밖(헤더, 여백 등)에서 시작된 터치 이동을 차단한다.
@@ -413,22 +427,16 @@
         T.util.replaceUrl(location.pathname + (query ? `?${query}` : "") + location.hash);
     }
 
-    // 예전 설정 주소(/s, /s/<탭>, /s/agents/<id>): 설정은 이제 창이다. 본문은 첫 화면(가장 최근 대화)으로 두고 그 창들을 연다.
-    // 창들을 복원하기 전(부팅)이면 주소의 창 목록에 더해 두고, 복원한 뒤(뒤로 가기로 예전 기록에 닿음)면 바로 연다.
+    // 예전 설정 주소(/s, /s/<탭>, /s/agents/<id>)는 이제 설정 스페이스의 주소다.
+    // 주소를 /s로 바꾸면 설정 스페이스가 그 창들을 연다(ui/spaces의 settings, ui/settings/router.js의 openList).
     function adoptLegacySettingsPath() {
         const ids = T.settingsUI.legacyIds(location.pathname);
         if (!ids) return;
-        const cur = state.state.currentId;
-        const path = cur && state.chatByUuid(cur) ? `/a/${encodeURIComponent(cur)}` : "/";
-        if (booted) {
-            T.util.replaceUrl(path);
-            let from = null;
-            for (const id of ids) from = T.windows.open(id, { from }) || from;
-            return;
-        }
-        // 창 목록을 직접 정하므로 util.replaceUrl(지금 창들로 덮어쓴다)을 거치지 않는다.
+        // 주소에 이미 창 목록(?w=)이 있으면 그게 지금 열어 둔 창이다. 예전 주소 정리로 덮어쓰면
+        // 새로고침했을 때 상세 창들이 통째로 사라진다(패널이 하나만 남는다).
+        if (T.windows.idsFrom(location.search).length) return;
         try {
-            history.replaceState(null, "", T.windows.urlWith(path, [...T.windows.idsFrom(location.search), ...ids]));
+            history.replaceState(null, "", T.windows.urlWith("/s", ids));
         } catch {
             // 주소 갱신이 막힌 환경에서는 그대로 둔다
         }
@@ -575,36 +583,43 @@
         }
     }
 
-    // 현재 경로에 맞는 화면을 띄운다. 스냅샷 표시와 서버 응답 반영 양쪽에서 호출된다.
-    // 이미 맞는 화면이 떠 있으면 다시 열지 않는다.
+    // 주소가 가리키는 스페이스를 띄운다. 스냅샷 표시와 서버 응답 반영 양쪽에서 호출된다.
     async function showRoute(pathBot, token) {
-        const tr = T.todosUI?.routeFromPath?.();
-        const cr = T.computerUI?.routeFromPath?.();
-        // 경로가 가리키는 대화: 에이전트 스레드나 그룹 대화방. 컴퓨터 페이지는 에이전트만 가진다.
-        const bot = (pathBot && state.chatByUuid(pathBot)) || (cr && state.botByUuid(cr.uuid)) || (!tr && !cr && state.mostRecentBot()) || null;
-        if (bot) {
-            if (bot.uuid !== state.state.currentId) {
-                const opened = T.chat.open(bot.uuid, { params: urlParams() });
-                // 스냅샷으로 그릴 때는 서버 재검증을 기다리지 않는다.
-                if (booted) await opened;
-                else void opened;
-            } else if (booted) {
-                // 스냅샷으로 이미 열어 둔 대화: 서버 정본으로 재검증만 한다.
-                void T.chat.refreshCurrent?.();
-            }
-            if (token !== bootToken) return;
-            if (pathBot || cr) T.sidebar.showChat?.();
-            else if (!tr) T.sidebar.showList?.();
-        } else if (!tr && !cr) {
-            T.util.replaceUrl("/");
+        const def = T.spaces.syncFromPath();
+        if (def?.id === "chat") {
+            const opened = enterChat(pathBot);
+            // 스냅샷으로 그릴 때는 서버 재검증을 기다리지 않는다.
+            if (booted) await opened;
+            else void opened;
         }
+        if (token !== bootToken) return;
+        T.sidebar?.syncRoute?.();
+    }
 
-        if (tr) {
-            T.sidebar.showChat?.();
-            // /t/<id>는 목록이 이미 떠 있어도 그 할 일 창을 연다(서버 응답 뒤에 다시 불려 최신 목록으로 찾는다).
-            if (tr.id || !T.todosUI.isOpen?.()) T.todosUI.open({ id: tr.id || null, fromUrl: true });
+    // 채팅 스페이스의 내용: 주소가 가리키는 대화를 연다. 주소에 대화가 없으면 가장 최근 대화를 연다.
+    // 이미 그 대화가 떠 있으면 아무것도 하지 않는다(스페이스를 오갈 때 대화를 다시 열지 않는다).
+    function enterChat(pathBot, options) {
+        const uuid = pathBot === undefined ? botUuidFromPath() : pathBot;
+        const instant = options?.instant === true;
+        // 휴대폰은 스페이스로 돌아왔을 때 떠날 때 보던 화면을 그대로 보여 준다.
+        if (!uuid && matchMedia("(max-width: 860px)").matches) {
+            if (booted && instant && options?.view === "chat" && state.state.currentId) {
+                T.sidebar?.showChat?.({ animate: false });
+                return Promise.resolve();
+            }
+            if (booted) T.sidebar?.showList?.({ animate: !instant });
+            return Promise.resolve();
         }
-        if (cr && !T.computerUI.isOpen?.()) T.computerUI.open({ uuid: cr.uuid, fromUrl: true });
+        const target = (uuid && state.chatByUuid(uuid)) || (!uuid && state.mostRecentBot()) || null;
+        if (!target) {
+            if (uuid) T.util.replaceUrl("/");
+            if (booted) T.sidebar?.showList?.({ animate: !instant });
+            return Promise.resolve();
+        }
+        if (uuid) T.sidebar?.showChat?.();
+        else if (booted) T.sidebar?.showList?.({ animate: !instant });
+        if (target.uuid === state.state.currentId) return Promise.resolve();
+        return T.chat.open(target.uuid, { params: urlParams(), replaceState: !uuid });
     }
 
     // 한가할 때 나머지 대화 기록을 미리 받아 둔다. 목록에서 누르면 바로 뜬다.
@@ -639,35 +654,12 @@
         setTimeout(start, 2500);
     }
 
-    /* ── 공용 라우터: 현재 경로를 해석해 본문을 그린다 ──
-       경로는 본문(대화, 할 일 목록, 컴퓨터)만 정한다. 옆 창들은 주소의 w로 T.windows가 맞추고, 본문을 바꿔도 그대로 둔다. */
-    function renderRoute() {
+    /* ── 공용 라우터: 현재 경로가 가리키는 스페이스를 띄운다 ──
+       경로는 스페이스(채팅, 할 일, 컴퓨터, 설정)를 정하고, 그 스페이스의 내용과 창은 ui/spaces와 ui/windows가 맞춘다. */
+    async function renderRoute() {
         adoptLegacySettingsPath();
-        const tr = T.todosUI?.routeFromPath?.();
-        if (tr) {
-            T.computerUI?.hide?.();
-            T.sidebar?.showChat?.();
-            T.todosUI.open({ id: tr.id || null, fromUrl: true });
-            T.sidebar?.syncRoute?.();
-            return;
-        }
-        const cr = T.computerUI?.routeFromPath?.();
-        if (cr) {
-            // 봇 컴퓨터 라우트: 화면 스트림 + PTY 터미널 페이지.
-            T.todosUI?.hide?.();
-            T.sidebar?.showChat?.();
-            T.computerUI.open({ uuid: cr.uuid, fromUrl: true });
-            T.sidebar?.syncRoute?.();
-            return;
-        }
-        T.todosUI?.hide?.();
-        T.computerUI?.hide?.();
-        const uuid = botUuidFromPath();
-        const bot = uuid && state.chatByUuid(uuid);
-        if (bot && bot.uuid !== state.state.currentId) T.chat.open(bot.uuid, { replaceState: true });
-        // 이미 열린 대화로 다시 들어온 경우(알림을 누르거나 목록에서 다시 고름): 그사이 놓친 내용이 있을 수 있어 정본을 다시 받는다.
-        else if (bot) T.chat.refreshCurrent?.();
-        // 사이드바 선택 표시(설정 행/봇 행)를 라우트에 맞춘다.
+        const def = T.spaces.syncFromPath();
+        if (def?.id === "chat") await enterChat();
         T.sidebar?.syncRoute?.();
     }
 
@@ -677,12 +669,12 @@
         renderRoute();
     });
 
-    // "/" 키는 컴포저에 포커스를 준다. 입력 요소 내부와 채팅이 아닌 라우트(설정/할일/컴퓨터)에서는 무시.
+    // "/" 키는 컴포저에 포커스를 준다. 입력 요소 내부와 채팅 스페이스가 아닐 때는 무시.
     document.addEventListener("keydown", (e) => {
         const tag = document.activeElement?.tagName;
         const typing = tag === "INPUT" || tag === "TEXTAREA" || document.activeElement?.isContentEditable;
         if (e.key === "/" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
-            if (T.todosUI?.routeFromPath?.() || T.computerUI?.routeFromPath?.()) return;
+            if (T.spaces?.space?.() !== "chat") return;
             const composer = document.getElementById("composerInput");
             if (!composer || composer.offsetParent === null) return;
             e.preventDefault();
@@ -699,6 +691,8 @@
     T.i18n.init(null);
     T.i18n.applyStatic();
 
+    // 스페이스 막대는 다른 UI보다 먼저 만든다(사이드바의 연결 끊김 점이 이 버튼 안에 산다).
+    T.spaces?.init?.();
     T.sidebar.init();
     T.ctxmenu?.init?.();
     T.gestures?.init?.();
@@ -709,9 +703,10 @@
     T.todosUI?.init?.();
     T.notices?.init?.();
     T.computerUI?.init?.();
+    T.search?.init?.();
     if (T.notifications) T.notifications.init();
 
     boot();
 
-    T.app = { applyTheme, retryBoot: boot, renderRoute, openSettings, handleUnauthorized };
+    T.app = { applyTheme, retryBoot: boot, renderRoute, enterChat, openSettings, handleUnauthorized, syncComposerHeight };
 })(window.Taby);

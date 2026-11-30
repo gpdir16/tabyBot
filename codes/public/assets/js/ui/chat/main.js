@@ -10,7 +10,8 @@
     const hdrAvatar = document.getElementById("hdrAvatar");
     const hdrName = document.getElementById("hdrName");
     const hdrNameWrap = hdrName?.parentElement;
-    const hdrInfoBtn = document.getElementById("btnHdrInfo");
+    // 헤더 아이콘을 손가락으로 눌렀는지. 손가락은 시트, 마우스는 버튼 아래 메뉴로 연다.
+    let hdrTouchedWithTouch = false;
 
     /* ── 대화 열기 ──────────────────────────────────────────── */
     const REVALIDATE_AFTER_MS = 3000;
@@ -88,17 +89,12 @@
     }
 
     // 검색 결과를 클릭하면 그 대화를 열고 서버 인덱스(턴/메시지)의 행으로 이동한다.
-    // 본문이 할 일/컴퓨터 페이지여도 닫고 라우트를 채팅으로 바꾼다. 옆 창들은 그대로 둔다.
+    // 다른 스페이스를 보고 있었어도 채팅 스페이스로 돌아간다. 열린 창들은 그대로 둔다.
     async function openMessageTarget(convId, t, m) {
         const target = `/a/${encodeURIComponent(convId)}`;
-        try {
-            if (T.todosUI?.isOpen?.()) T.todosUI.hide();
-            if (T.computerUI?.isOpen?.()) T.computerUI.hide();
-        } catch (err) {
-            console.error("tabyBot: closing pages for search jump failed:", err);
-        }
         if (location.pathname !== target) T.util.pushUrl(target);
-        T.app?.renderRoute();
+        // renderRoute가 채팅 스페이스로 옮기고 그 대화를 연다.
+        await T.app?.renderRoute?.();
         // 구간 화면은 최근 턴만 갖고 있어 옛 검색 결과의 인덱스가 없다. 점프할 때만 전체를 받는다.
         const targetConv = state.conv(convId);
         if (targetConv && targetConv.windowed !== false) {
@@ -161,28 +157,16 @@
 
     /* ── 헤더(봇 아바타/이름) ────────────────────────────────── */
     function refreshHeader() {
-        // 컴퓨터 뷰가 열려 있으면 헤더/타이틀은 그 페이지가 소유한다.
-        if (T.computerUI?.isOpen?.()) return;
+        // 이 헤더는 채팅 판의 것이다. 할 일, 컴퓨터, 설정은 각자 판에 자기 헤더를 가진다.
         hdrAvatar.replaceChildren();
         hdrAvatar.classList.remove("group-wrap", "has-img");
         setHeaderInfo(false);
-        if (T.todosUI?.isOpen?.()) {
-            const name = t("todos");
-            document.title = `${name} · tabyBot`;
-            hdrAvatar.append(T.icon("list", "icon-sm"));
-            hdrAvatar.style.backgroundColor = "var(--accent)";
-            hdrAvatar.style.color = "#fff";
-            hdrName.textContent = name;
-            hdrInfoBtn?.classList.add("hidden");
-            return;
-        }
         const bot = T.state.currentChat();
         const name = bot ? bot.name : "";
         // 그룹 대화방에는 봇 컴퓨터가 없다. 헤더의 컴퓨터 버튼을 자리는 둔 채 감춘다.
         document.body.classList.toggle("group-chat", Boolean(bot?.isGroup));
-        // i 버튼: 대화방이 열려 있을 때만 보인다. 누르면 그 대화의 활동 창이 열린다.
-        hdrInfoBtn?.classList.toggle("hidden", !bot);
-        document.title = name ? `${name} · tabyBot` : "tabyBot";
+        // 창 제목: 채팅 판이 보일 때만 쓴다(다른 판은 그 판의 이름을 제목으로 쓴다).
+        if (T.spaces?.space?.() === "chat") document.title = name ? `${name} · tabyBot` : "tabyBot";
         const groupWrap = Boolean(bot?.isGroup && !bot.avatar);
         hdrAvatar.classList.toggle("group-wrap", groupWrap);
         if (groupWrap) {
@@ -220,22 +204,43 @@
         T.chatInfo?.open(T.state.currentChat());
     }
 
+    // 헤더 아이콘: 정보와 설정 중에 고르게 한다(사이드바 + 버튼과 같은 메뉴).
+    function headerMenuItems() {
+        const chat = T.state.currentChat();
+        if (!chat?.uuid) return [];
+        return [
+            { label: chat.isGroup ? t("groupInfo") : t("agentInfo"), icon: "info", onSelect: () => openHeaderInfo() },
+            { label: t("settings"), icon: "settings", onSelect: () => T.spaces?.go("settings") },
+        ];
+    }
+
+    function openHeaderMenu(el) {
+        const items = headerMenuItems();
+        if (!items.length) return;
+        if (hdrTouchedWithTouch) T.ctxmenu.open({ source: el, touch: true, items });
+        else T.ctxmenu.open({ anchor: el, items });
+    }
+
     /* ── 구독 ───────────────────────────────────────────────── */
     function init() {
         for (const el of [hdrAvatar, hdrNameWrap]) {
+            el?.addEventListener(
+                "pointerdown",
+                (e) => {
+                    hdrTouchedWithTouch = e.pointerType === "touch";
+                },
+                { passive: true },
+            );
             el?.addEventListener("click", () => {
-                if (el.classList.contains("hdr-info")) openHeaderInfo();
+                if (el.classList.contains("hdr-info")) openHeaderMenu(el);
             });
             el?.addEventListener("keydown", (e) => {
                 if ((e.key === "Enter" || e.key === " ") && !e.isComposing && el.classList.contains("hdr-info")) {
                     e.preventDefault();
-                    openHeaderInfo();
+                    openHeaderMenu(el);
                 }
             });
         }
-        hdrInfoBtn?.addEventListener("click", () => {
-            T.chatInfo?.openActivity(T.state.currentChat());
-        });
         const routeIfCurrent = (p) => {
             if (p.id === state.state.currentId) C.requestSync();
         };
@@ -252,9 +257,6 @@
         });
         // 에이전트나 그룹 대화방이 바뀌면(이름, 색, 멤버) 헤더의 이름과 아바타도 다시 그린다.
         state.on("bots", refreshHeader);
-        state.on("todos", () => {
-            if (T.todosUI?.isOpen?.()) refreshHeader();
-        });
 
         // 서버 정본 갱신: 턴 순서/병합은 항상 서버 응답 기준으로 다시 그린다.
         state.on("turns", (p) => {
@@ -302,29 +304,10 @@
         // 설정에서 시간대를 바꾸면 메시지 시각과 날짜 구분선을 다시 그린다.
         T.time.onChange(() => C.renderConversation());
         window.addEventListener("resize", () => C.fitBubblesIn(thread));
-        // 다른 라우트가 채팅을 가렸다가 놓는 순간을 감지한다. display:none으로
-        // 숨겨진 스크롤러는 위치가 리셋되고 할일 페이지는 같은 스크롤러를 쓰므로,
-        // 다시 보이는 시점에 마지막으로 기억한 위치를 복원한다.
-        let chatShown = C.chatVisible();
+        // 화면 전환(스페이스 이동, 설정 닫힘 등)으로 대화가 보이게 되면 읽음 처리한다.
+        // 스페이스는 화면을 지우지 않고 감추기만 하므로(visibility) 스크롤 위치는 되돌릴 것이 없다.
         new MutationObserver(() => {
-            // 화면 전환(목록↔채팅, 설정 닫힘 등)으로 대화가 보이게 됐으면 읽음 처리한다.
-            syncRead();
-            const shown = C.chatVisible();
-            if (shown === chatShown) return;
-            chatShown = shown;
-            // WebKit은 display가 none에서 block으로 바뀌어 다시 보이는 스크롤러의 scrollTop을
-            // 레이아웃 단계에서 0으로 리셋한다. 마이크로태스크/첫 rAF에서 복원하면
-            // 리셋이 복원을 덮어 채팅이 맨 위로 튄다. 레이아웃이 확정된 뒤에 복원하며,
-            // 그 사이 리셋이 쏘는 스크롤 이벤트는 restorePending으로 걸러낸다.
-            if (shown) {
-                C.restorePending = true;
-                requestAnimationFrame(() =>
-                    requestAnimationFrame(() => {
-                        C.restorePending = false;
-                        C.restoreScroll(C.renderedId ? C.scrollMem.get(C.renderedId) : null);
-                    }),
-                );
-            }
+            if (C.chatVisible()) syncRead();
         }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
         // 숨김 복귀 시 버퍼된 스트림을 즉시 반영
         document.addEventListener("visibilitychange", () => {

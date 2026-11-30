@@ -65,7 +65,7 @@
 
     // 목록과 할 일 창들을 다시 그린다(저장하지 못하고 머물 때 등).
     function redraw() {
-        if (C.isOpen()) C.build();
+        C.rebuild();
         T.windows.refresh(isTodoWin, { force: true });
     }
 

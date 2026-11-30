@@ -92,10 +92,6 @@
             lsSet(W_KEY, String(currentWidth));
         });
         collapseBtn.addEventListener("click", () => {
-            if (C.isMobile()) {
-                T.settingsUI.open();
-                return;
-            }
             const next = !C.collapsedState;
             lsSet(C_KEY, next ? "1" : "0");
             C.collapsedState = next;

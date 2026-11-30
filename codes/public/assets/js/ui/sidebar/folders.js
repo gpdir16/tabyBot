@@ -174,7 +174,7 @@
     // dir: +1 = 다음(오른쪽) 탭, -1 = 이전 탭. 끝이면 null.
     function neighborFolder(dir) {
         const folders = state.state.folders || [];
-        if (C.query || !folders.length || foldersInList()) return null;
+        if (!folders.length || foldersInList()) return null;
         const order = ["", ...folders.map((f) => f.id)];
         const to = order.indexOf(activeFolderId()) + dir;
         return to >= 0 && to < order.length ? order[to] : null;
@@ -302,7 +302,7 @@
             "wheel",
             (e) => {
                 if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
-                if (C.query || !(state.state.folders || []).length || foldersInList()) return;
+                if (!(state.state.folders || []).length || foldersInList()) return;
                 // 브라우저의 "뒤로 가기" 스와이프가 대신 먹지 않게 한다.
                 e.preventDefault();
                 clearTimeout(wheelIdle);
@@ -349,7 +349,9 @@
     function renderTabs() {
         if (!tabsEl) return;
         const folders = state.state.folders || [];
-        tabsEl.hidden = !folders.length || foldersInList();
+        // 폴더를 목록 안의 묶음으로 보여 주는 설정에서만 탭을 감춘다. 폴더가 없어도 "전체" 탭은 남긴다
+        // (그 줄에 폴더 탭과 새로 만들기 버튼이 같이 산다).
+        tabsEl.hidden = foldersInList();
         if (tabsEl.hidden) {
             tabsEl.replaceChildren();
             tabsSig = null;

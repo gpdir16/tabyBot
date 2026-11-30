@@ -1,4 +1,4 @@
-/* tabyBot 웹 클라이언트: 모바일 사이드바 전환과 모바일 검색 바. */
+/* tabyBot 웹 클라이언트: 모바일 사이드바 전환. */
 ((T) => {
     "use strict";
 
@@ -6,7 +6,6 @@
     const C = T.sidebarCtx;
     const t = (k, v) => T.i18n.t(k, v);
     const listEl = document.getElementById("botList");
-    const searchEl = document.getElementById("searchInput");
     const collapseBtn = document.getElementById("btnCollapse");
     const sidebarEl = document.getElementById("sidebar");
     const mainEl = document.getElementById("main");
@@ -24,11 +23,12 @@
 
     function syncMobileNavigation() {
         const chatOpen = isMobile() && document.body.classList.contains("mobile-chat");
-        // 데스크톱의 접기 버튼은 접힌 뒤 대화와 설정 머리에 나오는 펼치기 버튼과 같은 아이콘을 쓴다.
-        setIcon(collapseBtn, isMobile() ? "settings" : "menu");
-        collapseBtn.setAttribute("data-tip", isMobile() ? t("settings") : t(C.collapsedState ? "expand" : "collapse"));
-        collapseBtn.setAttribute("aria-label", isMobile() ? t("settings") : t(C.collapsedState ? "expand" : "collapse"));
-        if (isMobile()) collapseBtn.setAttribute("aria-expanded", "false");
+        // 접기 버튼은 데스크톱만 쓴다(휴대폰은 목록이 화면 전체라 접을 것이 없고, 설정도 아래 스페이스 막대에 있다).
+        if (!isMobile()) {
+            setIcon(collapseBtn, "chevron-left");
+            collapseBtn.setAttribute("data-tip", t(C.collapsedState ? "expand" : "collapse"));
+            collapseBtn.setAttribute("aria-label", t(C.collapsedState ? "expand" : "collapse"));
+        }
         if (!menuBtn) return;
         if (!isMobile()) {
             setIcon(menuBtn, "menu");
@@ -58,11 +58,20 @@
         if (instant) requestAnimationFrame(() => document.body.classList.remove("mobile-route-sync"));
     }
 
-    function showMobileList() {
-        if (!isMobile()) return;
-        setMobileChat(false);
-        if (/^(\/a\/|\/t(?:\/|$))/.test(location.pathname)) T.util.replaceUrl(`/${location.search}${location.hash}`);
-        T.app?.renderRoute();
+    let listBusy = false; // 목록 화면을 여는 중. 이 안에서 renderRoute가 다시 목록을 부르는 고리를 끊는다
+
+    function showMobileList(options) {
+        if (!isMobile() || listBusy) return;
+        // 목록을 여는 일은 renderRoute → enterChat → showList로 되돌아온다. 그때 다시 들어오면
+        // 같은 일을 두 번 하는 것이므로 첫 호출만 진행한다(중첩되면 끝없이 반복된다).
+        listBusy = true;
+        try {
+            setMobileChat(false, { animate: options?.animate });
+            if (/^(\/a\/|\/c\/|\/t(?:\/|$))/.test(location.pathname)) T.util.replaceUrl(`/${location.search}${location.hash}`);
+            T.app?.renderRoute();
+        } finally {
+            listBusy = false;
+        }
     }
 
     function setMobileChatFromRoute() {
@@ -79,7 +88,8 @@
     }
 
     function openBot(bot) {
-        if (T.todosUI?.isOpen?.()) T.todosUI.hide();
+        // 대화를 고르면 채팅 스페이스로 간다. 주소를 먼저 바꾸고(push) 라우터에 맡기면
+        // 뒤로그가기는 방금 보던 화면(목록이나 검색)으로 돌아가고, 스페이스 전환과 대화 열기가 한 번에 끝난다.
         T.util.pushUrl(`/a/${encodeURIComponent(bot.uuid)}`);
         if (isMobile()) setMobileChat(true);
         T.app?.renderRoute();
@@ -97,71 +107,6 @@
         document.addEventListener("touchcancel", release, { passive: true, capture: true });
     }
 
-    /* 모바일 검색 바: 평소에는 접혀 있다. 목록 맨 위에서 아래로 당기거나 떠 있는 검색 버튼을 누르면
-       탐색 바 밑에 나타나고, 빈 채로 목록을 올리거나 닫기 버튼을 누르면 다시 접힌다. */
-    function initMobileSearch() {
-        const PULL_PX = 36; // 이만큼 당기거나 올리면 열고 닫는다
-        const closeBtn = document.getElementById("btnSearchClose");
-        const fab = document.getElementById("btnSearchFab");
-        const setSearching = (on) => {
-            sidebarEl.classList.toggle("searching", on);
-            closeBtn.hidden = !on;
-        };
-        const idle = () => !searchEl.value && document.activeElement !== searchEl;
-
-        searchEl.addEventListener("focus", () => {
-            if (isMobile()) setSearching(true);
-        });
-        // 빈 채로 포커스를 잃으면 접는다(다른 화면에 다녀와도 빈 검색 바가 열려 있지 않게).
-        searchEl.addEventListener("blur", () => {
-            if (!searchEl.value) setSearching(false);
-        });
-        fab.addEventListener("click", () => {
-            setSearching(true);
-            // 누른 그 자리에서 포커스를 줘야 iOS가 키보드를 올린다.
-            searchEl.focus();
-        });
-        // 닫기 버튼이 포커스를 가져가지 않게 해서, 누르는 순간 입력란이 먼저 흐려지는 일을 막는다.
-        closeBtn.addEventListener("pointerdown", (e) => e.preventDefault());
-        closeBtn.addEventListener("click", () => {
-            searchEl.value = "";
-            searchEl.dispatchEvent(new Event("input"));
-            searchEl.blur();
-            setSearching(false);
-        });
-
-        let pull = null;
-        listEl.addEventListener(
-            "touchstart",
-            (e) => {
-                pull = e.touches.length === 1 ? { y: e.touches[0].clientY, x: e.touches[0].clientX, top: listEl.scrollTop, axis: null } : null;
-            },
-            { passive: true },
-        );
-        listEl.addEventListener(
-            "touchmove",
-            (e) => {
-                if (!pull || !isMobile()) return;
-                const dy = e.touches[0].clientY - pull.y;
-                const dx = e.touches[0].clientX - pull.x;
-                // 처음 움직인 방향으로 정한다. 좌우 밀기(폴더 전환)로 시작했으면 손가락이 위아래로 흘러도 무시한다.
-                if (pull.axis === null && Math.max(Math.abs(dx), Math.abs(dy)) > 10) pull.axis = Math.abs(dy) > Math.abs(dx) ? "y" : "x";
-                if (pull.axis !== "y") return;
-                const open = sidebarEl.classList.contains("searching");
-                // 목록을 넘기기 시작하면 키보드를 내린다.
-                if (open && document.activeElement === searchEl && Math.abs(dy) > PULL_PX) searchEl.blur();
-                if (!open && pull.top <= 0 && dy > PULL_PX) {
-                    setSearching(true);
-                    pull = null;
-                } else if (open && idle() && dy < -PULL_PX) {
-                    setSearching(false);
-                    pull = null;
-                }
-            },
-            { passive: true },
-        );
-    }
-
     C.isMobile = isMobile;
     C.syncMobileNavigation = syncMobileNavigation;
     C.setMobileChat = setMobileChat;
@@ -170,5 +115,4 @@
     C.setMobileOpen = setMobileOpen;
     C.openBot = openBot;
     C.initTouchDefer = initTouchDefer;
-    C.initMobileSearch = initMobileSearch;
 })(window.Taby);

@@ -224,7 +224,7 @@
         }
         if (C.termWs && C.termWs.readyState <= WebSocket.OPEN) return;
         C.setMsg(C.termMsg, t("computerConnecting"));
-        const ws = new WebSocket(C.wsUrl("/ws/computer/terminal", { agent: C.openBot ? C.openBot.id : C.openUuid }));
+        const ws = new WebSocket(C.wsUrl("/ws/computer/terminal", { agent: C.termAgent }));
         ws.binaryType = "arraybuffer";
         let sawError = false;
         C.termWs = ws;

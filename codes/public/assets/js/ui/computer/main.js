@@ -1,4 +1,7 @@
-/* tabyBot 웹 클라이언트: 컴퓨터 화면 열기/닫기와 초기화. */
+/* tabyBot 웹 클라이언트: 컴퓨터 스페이스 열기/닫기와 초기화.
+   컴퓨터는 봇의 컴퓨터 한 대다(화면, 파일, 터미널). 에이전트와 묶이지 않는다:
+   에이전트는 터미널을 붙일 때만 쓰고(C.termAgent), 채팅에서 다른 에이전트를 골라도 이 판은 그대로다.
+   헤더(#cmpHeader)와 탭 자리도 이 판의 것이다(index.html). */
 ((T) => {
     "use strict";
 
@@ -8,164 +11,79 @@
     const t = (k, p) => T.i18n.t(k, p);
 
     /* ── 페이지 오픈/클로즈 ────────────────────────────────── */
+    // 컴퓨터 판의 내용을 준비한다. 스페이스를 바꾸는 일은 ui/spaces가 한다.
+    // opt: { agent(터미널을 붙일 에이전트), tab, filePath }
     function open(opt) {
         const o = opt || {};
         C.build();
-        const uuid = o.uuid;
-        const bot = (uuid && state.botByUuid(uuid)) || null;
-        C.openUuid = uuid || null;
-        C.openBot = bot;
-        // 다른 라우트의 hide()가 컴포저(syncMode)를 건드리므로 computer-route를
-        // 켜서 컴포저를 가리기 전에 먼저 정리한다.
-        T.todosUI?.hide?.();
-        C.page.hidden = false;
-        document.body.classList.add("computer-route");
-        T.sidebar?.showChat?.();
+        // 터미널을 붙일 에이전트: 처음 한 번만 정하고, 그 뒤로는 채팅 선택을 따라가지 않는다.
+        if (o.agent) C.termAgent = o.agent;
+        else if (!C.termAgent) C.termAgent = state.state.currentId || state.state.bots?.[0]?.uuid || null;
         T.sidebar?.syncRoute?.();
-        C.pushed = false;
-        if (!o.fromUrl) C.pushed = T.util.pushUrl(C.pathFor(uuid));
-
-        const header = document.getElementById("header");
-        const hdrMenu = document.getElementById("btnMenu");
-        const hdrComp = document.getElementById("btnHdrComputer");
-        const hdrInfo = document.getElementById("btnHdrInfo");
-        const hdrAvatar = document.getElementById("hdrAvatar");
-        const hdrName = document.getElementById("hdrName");
-        const nameWrap = header?.querySelector(".hd-name-wrap");
-        if (header && hdrMenu && hdrComp && nameWrap) {
-            hdrMenu.style.display = "none";
-            hdrMenu.after(C.els.backBtn);
-            nameWrap.append(C.els.status);
-            hdrComp.style.display = "none";
-            if (hdrInfo) hdrInfo.style.display = "none";
-            header.append(C.els.tabs);
-        }
-
-        const name = bot ? bot.name : "";
-        if (hdrAvatar) {
-            hdrAvatar.replaceChildren();
-            hdrAvatar.classList.remove("group-wrap", "has-img");
-            if (bot) T.avatarFace(hdrAvatar, bot);
-            else hdrAvatar.style.backgroundColor = "var(--surface-2)";
-            hdrAvatar.style.color = "#fff";
-        }
-        if (hdrName) hdrName.textContent = name;
         C.els.status.textContent = "";
-        document.title = name ? `${name} · ${t("computer")} · tabyBot` : "tabyBot";
-
-        if (!bot) {
-            C.showScreenMsg(t("computerNoBot"), false);
-            C.setMsg(C.termMsg, t("computerNoBot"));
-        }
-        C.checkStatus();
+        document.title = `${t("computer")} · tabyBot`;
         if (o.filePath) {
             C.activeTab = "files";
             C.pendingFilePath = String(o.filePath);
         } else if (o.tab === "files" || o.tab === "terminal" || o.tab === "screen") {
             C.activeTab = o.tab;
         }
+        C.drawn = true;
+        C.checkStatus();
         C.setTab(C.activeTab || "screen");
-        // 이미 페이지 안의 입력 요소(터미널/URL 입력)에 포커스가 있으면 뺏지 않는다.
-        // 빼앗으면 모바일에서 열린 가상 키보드가 닫힌다.
+        focusPage();
+    }
+
+    // 이미 페이지 안의 입력 요소(터미널/URL 입력)에 포커스가 있으면 뺏지 않는다.
+    // 빼앗으면 모바일에서 열린 가상 키보드가 닫힌다.
+    function focusPage() {
         const ae = document.activeElement;
-        const focusedInside = ae && C.page.contains(ae) && ae !== C.page;
-        if (!focusedInside) C.page.focus({ preventScroll: true });
+        if (ae && C.page.contains(ae) && ae !== C.page) return;
+        C.page.focus({ preventScroll: true });
     }
 
     function close() {
-        if (C.pushed) {
-            C.pushed = false;
-            history.back();
-            return;
-        }
-        const target = C.openUuid ? `/a/${C.openUuid}` : "/";
-        T.util.replaceUrl(target);
-        T.app?.renderRoute();
+        T.spaces.go("chat");
     }
 
-    function hide() {
-        if (!C.page || C.page.hidden) return;
-        // 페이지 안의 포커스를 먼저 뺀다. 숨겨진 요소에 포커스가 남으면
-        // iOS 키보드가 죽은 입력기를 가리켜 돌아온 뒤 컴포저가 입력을 못 받는다.
+    // 스페이스를 떠난다: 입력 포커스만 뗀다. 화면 스트림과 터미널은 끊지 않는다(돌아오면 그 자리에서 이어진다).
+    function park() {
+        if (!C.page) return;
         if (C.page.contains(document.activeElement)) document.activeElement.blur();
         if (C.els.kbdInput) {
             C.els.kbdInput.dataset.on = "";
             C.els.kbdInput.value = "";
         }
         C.els.kbdBtn?.classList.remove("active");
-        C.page.hidden = true;
-        document.body.classList.remove("computer-route");
-        C.pushed = false;
-        /* #header에 주입한 요소를 빼고 원래 버튼을 복원한다 */
-        C.els.backBtn?.remove();
-        C.els.status?.remove();
-        C.els.tabs?.remove();
-        const hdrMenu = document.getElementById("btnMenu");
-        const hdrComp = document.getElementById("btnHdrComputer");
-        const hdrInfo = document.getElementById("btnHdrInfo");
-        if (hdrMenu) hdrMenu.style.display = "";
-        if (hdrComp) hdrComp.style.display = "";
-        if (hdrInfo) hdrInfo.style.display = "";
-        T.chat?.refreshHeader?.();
-        if (C.screenWs) {
-            try {
-                C.screenWs.close();
-            } catch {
-                // 이미 닫혔거나 정리된 대상이면 무시한다
-            }
-            C.screenWs = null;
-        }
-        if (C.termWs) {
-            try {
-                C.termWs.close();
-            } catch {
-                // 이미 닫혔거나 정리된 대상이면 무시한다
-            }
-            C.termWs = null;
-        }
     }
 
-    // 대화에서 파일 경로를 눌렀을 때: 이 봇의 컴퓨터를 파일 탭으로 열고 그 경로를 보여 준다.
+    // 대화에서 파일 경로를 눌렀을 때: 컴퓨터 스페이스를 파일 탭으로 연다.
     function openFile(path) {
-        const uuid = state.state.currentId || C.openUuid;
-        if (!uuid) {
-            T.toast.show("error", t("computerNoBot"));
-            return;
-        }
         if (C.isOpen()) {
             C.openFilesAt(path);
             return;
         }
-        open({ uuid, tab: "files", filePath: path });
+        T.spaces.go("computer", { tab: "files", filePath: path });
     }
 
     function init() {
         C.page = document.getElementById("computerPage");
         if (!C.page) return;
-        // 헤더 오른쪽의 컴퓨터 버튼은 컴퓨터 뷰를 연다.
-        const hdr = document.getElementById("btnHdrComputer");
-        if (hdr) {
-            hdr.addEventListener("click", () => {
-                const uuid = state.state.currentId;
-                if (!uuid || T.todosUI?.isOpen?.()) return;
-                C.navigate(uuid);
-            });
-        }
+        // 판 헤더의 뒤로 버튼은 채팅으로 돌아간다.
+        // 채팅 헤더의 컴퓨터 버튼은 컴퓨터 스페이스를 연다.
     }
 
     T.computerUI = {
         init,
         open,
         close,
-        hide,
+        park,
         openFile,
         isOpen: C.isOpen,
-        routeFromPath: C.routeFromPath,
-        navigate: C.navigate,
     };
 
     C.open = open;
     C.close = close;
-    C.hide = hide;
+    C.park = park;
     C.init = init;
 })(window.Taby);

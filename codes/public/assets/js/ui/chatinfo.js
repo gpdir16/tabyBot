@@ -696,11 +696,13 @@
     const newAgent = () => void T.windows.open("i.agent:new");
     const newGroup = (preset) => void T.windows.open("i.group-new", { data: { preset } });
 
-    // 사이드바 + 버튼 메뉴의 항목.
+    // 사이드바 텱 줄 오른쪽 + 버튼 메뉴의 항목.
     function newMenuItems() {
         return [
             { label: t("newAgent"), icon: "person", defer: true, onSelect: newAgent },
             { label: t("groupNew"), icon: "users", defer: true, onSelect: () => newGroup() },
+            // 폴더 만들기는 설정의 폴더 편집 창을 새 폴더로 열어 이름과 소속을 한 번에 정하게 한다.
+            { label: t("folderNew"), icon: "folder", defer: true, onSelect: () => T.settingsUI.open({ tab: "folders", folderNew: true }) },
         ];
     }
 

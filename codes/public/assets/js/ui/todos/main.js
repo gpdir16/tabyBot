@@ -31,45 +31,44 @@
         C.toastGone(id);
     }
 
-    // 할 일 목록을 본문에 띄운다. o: { id(그 할 일의 창도 연다), fromUrl(주소에서 들어옴), replace }
-    // 본문 주소는 늘 /t다. 예전 주소 /t/<id>는 /t로 바꾸고 그 할 일의 창(t:<id>)을 연다.
+    // 할 일 목록을 그린다. 스페이스를 바꾸는 일은 ui/spaces가 한다.
+    // o: { id(그 할 일의 창도 연다) }. 예전 주소 /t/<id>는 그 창을 연다.
+    // 선택 표시만 바꾸다. 목록 데이터가 바뀐 것이 아니므로 다시 그리지 않는다(스크롤과 펼친 상태 보존).
+    function markTodo(id) {
+        C.marking = true;
+        state.setCurrentTodo(id);
+        C.marking = false;
+    }
+
     function open(opt) {
         const o = opt || {};
-        if (location.pathname !== "/t") {
-            if (o.fromUrl || o.replace) T.util.replaceUrl("/t");
-            else T.util.pushUrl("/t");
-        }
         T.sidebar?.showChat?.();
-        const wasHidden = page.hidden;
-        page.hidden = false;
         page.setAttribute("aria-label", t("todos"));
-        if (wasHidden && !o.id && !T.windows.isMobile()) page.focus({ preventScroll: true });
-        document.body.classList.add("todos-route");
-        state.setCurrentTodo("list");
-        T.sidebar?.syncRoute?.();
-        T.chat?.refreshHeader?.();
-        T.composer?.syncMode?.();
-        const scroller = page.parentElement;
-        if (scroller && wasHidden) scroller.scrollTop = o.id ? 0 : C.lastScrollTop;
+        markTodo("list");
         pendingDeepId = o.id && !C.item(o.id) ? o.id : null;
-        C.build();
+        // 다른 스페이스에 있는 동안 바뀐 것이 없으면 다시 그리지 않는다(스크롤과 펼친 상태 보존).
+        if (!C.built || C.stale || o.id) {
+            C.build();
+            const scroller = page.parentElement;
+            if (scroller) scroller.scrollTop = o.id ? 0 : C.lastScrollTop;
+        }
+        if (!o.id && !T.windows.isMobile()) page.focus({ preventScroll: true });
         if (o.id && !pendingDeepId) openDeepLinkTarget(o.id);
         if (pendingDeepId) void resolveDeepLink(pendingDeepId);
         else if (!C.items().length && !C.suggestions().length && !C.loading) C.refresh();
     }
 
-    // 목록을 내린다. 할 일 창들은 본문을 바꿔도 그대로 남고, 고친 것도 그 창들에 남는다.
+    // 목록을 내린다(지우지 않는다). 고친 할 일은 저장 요청으로 남기고, 스크롤 위치만 기억해 둔다.
+    // 열린 할 일 창들은 그대로 살아 있어서 돌아오면 그 자리에 그대로 있다.
     function hide() {
         C.lastScrollTop = page.parentElement?.scrollTop ?? 0;
-        page.hidden = true;
-        document.body.classList.remove("todos-route");
         pendingDeepId = null;
         C.handPopFor = null;
         C.scrollToRow = null;
-        state.setCurrentTodo(null);
-        page.replaceChildren();
-        T.chat?.refreshHeader?.();
-        T.composer?.syncMode?.();
+        // setCurrentTodo(null)은 목록 데이터 변화가 아니라 선택 표시 해제다.
+        markTodo(null);
+        flushDrafts();
+        if (page.contains(document.activeElement)) document.activeElement.blur();
     }
 
     // 처음 보는 에이전트 제안이 생겼는데 할 일 화면이 닫혀 있으면 경고창으로 알린다.
@@ -86,8 +85,7 @@
                 {
                     label: t("open"),
                     run() {
-                        if (location.pathname !== "/t") T.util.pushUrl("/t");
-                        T.app?.renderRoute?.();
+                        T.spaces.go("todos");
                     },
                 },
             ],
@@ -113,11 +111,11 @@
         C.seenSugIds = new Set(current.map((row) => row.id));
         if (pendingDeepId && freshData === true) settlePendingDeepLink();
         C.syncWindows(freshData);
-        if (C.isOpen()) C.build();
+        C.rebuild();
     }
 
-    // 페이지를 떠난다: 열린 할 일 창들에서 고친 것을 저장 요청으로 남긴다(응답은 기다리지 않는다).
-    function flushOnLeave() {
+    // 열린 할 일 창들에서 고친 것을 저장 요청으로 남긴다(응답은 기다리지 않는다).
+    function flushDrafts() {
         for (const ed of C.eds.values()) {
             if (!ed.draft) continue;
             C.pullFields(ed);
@@ -143,7 +141,7 @@
     function init() {
         const closeHandPop = () => {
             C.handPopFor = null;
-            if (C.isOpen()) C.build();
+            C.rebuild();
         };
         document.addEventListener("click", (e) => {
             if (C.handPopFor && !e.target.closest?.(".td-hand-wrap")) closeHandPop();
@@ -163,9 +161,9 @@
         });
         // 에이전트가 바뀌면 행의 담당 이름이 달라진다(할 일 창들은 screen.on으로 windows.js가 다시 그린다).
         state.on("bots", () => {
-            if (C.isOpen()) C.build();
+            C.rebuild();
         });
-        window.addEventListener("pagehide", flushOnLeave);
+        window.addEventListener("pagehide", flushDrafts);
         const scroller = page.parentElement;
         scroller?.addEventListener("wheel", () => (C.scrollToRow = null), { passive: true });
         scroller?.addEventListener("touchmove", () => (C.scrollToRow = null), { passive: true });
@@ -173,12 +171,10 @@
             if (!C.isOpen()) return;
             page.setAttribute("aria-label", t("todos"));
             C.build();
-            T.chat?.refreshHeader?.();
-            T.composer?.syncMode?.();
         });
         // 설정에서 시간대를 바꾸면 일정 시각과 오늘, 내일 구분을 다시 그린다.
         T.time.onChange(() => {
-            if (C.isOpen()) C.build();
+            C.rebuild();
         });
     }
 
@@ -200,8 +196,8 @@
         init,
         open,
         hide,
+        park: hide,
         isOpen: C.isOpen,
-        routeFromPath: C.routeFromPath,
         addFromComposer: C.addFromComposer,
         describeDue,
     };

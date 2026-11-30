@@ -7,9 +7,6 @@
     const { state } = T;
     const t = (k, v) => T.i18n.t(k, v);
     const listEl = document.getElementById("botList");
-    const connDot = document.getElementById("connDot");
-    const mobileConnDot = document.getElementById("mobileConnDot");
-    const settingsBtn = document.getElementById("btnSettings");
 
     function snippet(text) {
         const strip = T.md?.stripPreview;
@@ -98,8 +95,7 @@
         return lang === "ko" ? "ko-KR" : lang === "ja" ? "ja-JP" : "en-US";
     }
 
-    // weekday=false: 검색 결과처럼 같은 주의 항목이 여러 줄 나오는 곳. 요일 대신 날짜를 써서 구별되게 한다.
-    function listTime(at, weekday = true) {
+    function listTime(at) {
         const ms = Date.parse(at || "");
         if (!Number.isFinite(ms)) return "";
         const d = new Date(ms);
@@ -107,7 +103,7 @@
         const days = T.time.dayDiff(now, d);
         try {
             if (days <= 0) return T.time.format(d, { hour: "numeric", minute: "2-digit" }, locale());
-            if (weekday && days < 7) return T.time.format(d, { weekday: "short" }, locale());
+            if (days < 7) return T.time.format(d, { weekday: "short" }, locale());
             const sameYear = T.time.parts(d).y === T.time.parts(now).y;
             return T.time.format(
                 d,
@@ -117,93 +113,6 @@
         } catch {
             return "";
         }
-    }
-
-    C.query = "";
-
-    // 서버 메시지 전문 검색 결과 (검색어가 있을 때만 요청).
-    C.msgResults = null;
-
-    let msgSeq = 0;
-
-    let msgTimer = null;
-
-    function scheduleMsgSearch() {
-        clearTimeout(msgTimer);
-        if (!C.query || state.state.offline) {
-            C.msgResults = null;
-            return;
-        }
-        const seq = ++msgSeq;
-        msgTimer = setTimeout(async () => {
-            try {
-                const r = await T.api.searchMessages(C.query);
-                if (seq !== msgSeq) return;
-                C.msgResults = r?.results || [];
-                render();
-            } catch {
-                // 검색에 실패하면 이전 결과를 유지한다
-            }
-        }, 300);
-    }
-
-    function matches(bot) {
-        if (!C.query) return true;
-        const q = C.query.toLowerCase();
-        return (
-            String(bot.name || "")
-                .toLowerCase()
-                .includes(q) ||
-            String(bot.persona || "")
-                .toLowerCase()
-                .includes(q) ||
-            String(previewOf(bot) || "")
-                .toLowerCase()
-                .includes(q)
-        );
-    }
-
-    // 검색 히트 행: 에이전트 아바타 + 이름/시각 + 매치 스니펫
-    function hitSnippetEl(hit) {
-        const el = T.h("span", { class: "bot-persona sb-hit-snippet" });
-        const s = String(hit.snippet || "");
-        const i = s.toLowerCase().indexOf(C.query.toLowerCase());
-        if (i === -1) {
-            el.textContent = s;
-        } else {
-            el.append(
-                document.createTextNode(s.slice(0, i)),
-                T.h("mark", { text: s.slice(i, i + C.query.length) }),
-                document.createTextNode(s.slice(i + C.query.length)),
-            );
-        }
-        return el;
-    }
-
-    function buildHitRow(hit) {
-        const bot = state.chatByUuid(hit.conversationId);
-        const row = T.h("div", { class: "bot-row", role: "button", tabindex: "0" }, [
-            T.chatAvatar(bot),
-            T.h("span", { class: "bot-meta" }, [
-                T.h("span", { class: "bot-line" }, [
-                    T.h("span", { class: "bot-name" }, [T.h("span", { class: "bot-name-text", text: bot?.name || "" })]),
-                    T.h("span", { class: "bot-time", text: listTime(hit.at, false) }),
-                ]),
-                T.h("span", { class: "bot-line" }, [hitSnippetEl(hit)]),
-            ]),
-        ]);
-        const go = () => {
-            void T.chat.openMessageTarget?.(hit.conversationId, hit.turnIndex, hit.messageIndex);
-            if (C.isMobile()) C.setMobileChat(true);
-        };
-        row.addEventListener("click", go);
-        row.addEventListener("keydown", (e) => {
-            if ((e.key === "Enter" || e.key === " ") && !e.isComposing) {
-                e.preventDefault();
-                go();
-            }
-        });
-        return row;
     }
 
     // 봇 행: 아바타 + (이름 · 시각) + (대화 미리보기 · 안읽음 배지)
@@ -218,8 +127,8 @@
         const row = T.h(
             "div",
             {
-                class: `bot-row${inGroup ? " in-group" : ""}${state.state.currentId === bot.uuid && !T.todosUI?.isOpen?.() ? " active" : ""}`,
-                "aria-current": state.state.currentId === bot.uuid && !T.todosUI?.isOpen?.() ? "true" : null,
+                class: `bot-row${inGroup ? " in-group" : ""}${state.state.currentId === bot.uuid ? " active" : ""}`,
+                "aria-current": state.state.currentId === bot.uuid ? "true" : null,
                 role: "button",
                 "aria-label": `${bot.name}. ${T.md.previewPlain(previewText)}`.trim(),
                 tabindex: "0",
@@ -321,101 +230,38 @@
         ];
     }
 
-    function todosPreview() {
-        const open = (state.state.todos || []).filter((row) => row.status === "open" && !row.periodDone && (row.list || "user") === "user");
-        const n = (state.state.todoSuggestions || []).length;
-        if (n) return t("todosInbox", { n });
-        if (!open.length) return t("todosNone");
-        if (open.length === 1) return open[0].title;
-        return t("todosCount", { n: open.length });
-    }
-
-    function todosVisible() {
-        if (!C.query) return true;
-        const q = C.query.toLowerCase();
-        const hay = `${t("todos")} todos ${todosPreview()}`.toLowerCase();
-        return hay.includes(q);
-    }
-
-    function openTodos() {
-        if (!/^\/t\/?$/.test(location.pathname)) T.util.pushUrl("/t");
-        if (C.isMobile()) C.setMobileChat(true);
-        T.app?.renderRoute();
-    }
-
-    function buildTodosRow() {
-        const preview = todosPreview();
-        const active = T.todosUI?.isOpen?.();
-        const pending = (state.state.todoSuggestions || []).length;
-        const row = T.h(
-            "div",
-            {
-                class: `bot-row${active ? " active" : ""}`,
-                "aria-current": active ? "page" : null,
-                role: "button",
-                "aria-label": `${t("todos")}. ${preview}`,
-                tabindex: "0",
-            },
-            [
-                T.h("span", { class: "bot-avatar todo-avatar" }, [T.icon("list", "icon-sm")]),
-                T.h("span", { class: "bot-meta" }, [
-                    T.h("span", { class: "bot-line" }, [
-                        T.h("span", { class: "bot-name" }, [
-                            T.h("span", { class: "bot-name-text", text: t("todos") }),
-                            pending ? T.h("span", { class: "attn-dot", "aria-hidden": "true" }) : null,
-                        ]),
-                    ]),
-                    T.h("span", { class: "bot-line" }, [T.h("span", { class: "bot-persona", text: preview })]),
-                ]),
-            ],
-        );
-        // 할 일 행에는 따로 할 동작이 없지만, 목록의 다른 행과 똑같이 눌리고 떠오르게 한다.
-        T.ctxmenu.attach(row, () => [{ label: t("open"), icon: "list", defer: true, onSelect: openTodos }]);
-        row.addEventListener("click", openTodos);
-        row.addEventListener("keydown", (e) => {
-            if ((e.key === "Enter" || e.key === " ") && !e.isComposing) {
-                e.preventDefault();
-                openTodos();
-            }
-        });
-        return row;
-    }
-
     // 목록 정렬 키: 대화 메타의 updatedAt. 기록이 없는 봇은 빈 문자열로 뒤에 둔다.
     function recencyOf(bot) {
         return state.state.convs.get(bot.uuid)?.meta?.updatedAt || "";
     }
 
-    /* ── 연결 상태 점: 끊겼을 때만 설정 옆에 빨간 점 ───────── */
+    /* ── 연결 상태 점: 끊겼을 때만 지금 스페이스 아이콘에 빨간 점 ───── */
     function renderConn() {
         // 연결 중에는 끊김으로 표시하지 않는다. 실제 연결이 끊긴 상태만 경고한다.
         const lost = state.state.conn === "disconnected" && !state.state.offline;
         const label = t("connectionLost");
-        for (const dot of [connDot, mobileConnDot]) {
+        // 막대 버튼은 ui/spaces가 만든다(모듈을 읽는 시점에는 아직 없다). 점을 다는 자리는 스페이스 정의가 정한다.
+        const spaceBtn = document.querySelector("#spaces .space[data-conn]");
+        // 점은 그 버튼 안에 있다. 막대가 아직 없으면 건너뛴다(다음 알림에서 다시 그린다).
+        const dot = spaceBtn?.querySelector(".conn-dot") || null;
+        if (dot) {
             dot.hidden = !lost;
             dot.setAttribute("aria-hidden", "true");
             if (lost) dot.setAttribute("title", label);
             else dot.removeAttribute("title");
         }
-        settingsBtn.setAttribute("aria-label", lost ? `${t("settings")}, ${label}` : t("settings"));
+        spaceBtn?.setAttribute("aria-label", lost ? `${t("settings")}, ${label}` : t("settings"));
     }
 
-    // 라우트에 맞춰 선택 표시를 동기화한다: 설정 창이 열려 있으면 설정 버튼이, /a/면 해당 봇 행이 '선택'된다.
+    // 라우트에 맞춰 선택 표시를 동기화한다: /a/면 해당 봇 행이 선택된다.
+    // 설정 버튼의 선택 표시는 스페이스(ui/spaces/main.js)가 맡는다.
     function syncRoute() {
-        syncSettingsBtn();
         render();
-    }
-
-    // 설정 창이 하나라도 열려 있으면 설정 버튼을 눌린 모양으로 둔다. 창이 열리고 닫힐 때마다(ui/windows.js의 "windows") 맞춘다.
-    function syncSettingsBtn() {
-        const on = T.settingsUI.isOpen();
-        settingsBtn.classList.toggle("active", on);
-        settingsBtn.setAttribute("aria-current", on ? "page" : null);
     }
 
     // 에이전트 행들. 폴더를 목록 안에 보이는 설정이면 폴더 묶음을 위에, 폴더에 없는 에이전트를 그 아래에 둔다.
     function botRows(bots, active) {
-        if (!active && !C.query && C.foldersInList()) {
+        if (!active && C.foldersInList()) {
             const rows = [];
             // 묶음 안도 최근 메시지 순이다.
             for (const f of state.state.folders || []) {
@@ -431,19 +277,14 @@
     }
 
     /* ── 렌더 ───────────────────────────────────────────────── */
-    // 한 폴더("": 전체)의 목록 행들. 폴더를 미는 동안 옆 폴더를 미리 그릴 때도 쓴다.
+    // 대화 목록(채팅 스페이스의 왼쪽 칸)의 행들. 폴더를 미는 동안 옆 폴더를 미리 그릴 때도 쓴다.
     function listRows(active) {
         const rows = [];
         // 최근 메시지 순: 안정 정렬이라 updatedAt이 없는 봇끼리는 에이전트 순서를 유지한다.
         // 그룹 대화방도 에이전트와 같이 폴더에 든다.
-        const bots = state.chats().filter(matches);
+        const bots = state.chats();
         bots.sort((a, b) => recencyOf(b).localeCompare(recencyOf(a)));
         rows.push(...botRows(bots, active));
-        if ((!active || C.query) && todosVisible()) rows.push(buildTodosRow());
-        if (C.query && C.msgResults?.length) {
-            rows.push(T.h("div", { class: "sb-sec", text: t("searchMsgs") }));
-            for (const hit of C.msgResults) rows.push(buildHitRow(hit));
-        }
         if (!rows.length) rows.push(T.h("div", { class: "sb-empty", text: t("noBots") }));
         return rows;
     }
@@ -463,16 +304,14 @@
         }
         C.renderPending = false;
         C.renderTabs();
-        listEl.replaceChildren(...listRows(C.query ? "" : C.activeFolderId()));
+        listEl.replaceChildren(...listRows(C.activeFolderId()));
     }
 
     C.hydratePreviews = hydratePreviews;
     C.unreadOf = unreadOf;
-    C.scheduleMsgSearch = scheduleMsgSearch;
     C.tabMenuItems = tabMenuItems;
     C.renderConn = renderConn;
     C.syncRoute = syncRoute;
-    C.syncSettingsBtn = syncSettingsBtn;
     C.listRows = listRows;
     C.render = render;
 })(window.Taby);

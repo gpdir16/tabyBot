@@ -24,28 +24,21 @@
     let memRaf = 0;
 
     /* ── 스크롤 ─────────────────────────────────────────────── */
-    // 채팅 스레드가 #scroller의 내용으로 보이는가.
-    // 설정(/s)·컴퓨터(/c)는 스크롤러를 display:none으로 숨기고(위치가 리셋된다),
-    // 할일(/t)은 같은 스크롤러를 할일 페이지가 쓴다. 그 사이 스크롤은 채팅 위치가 아니다.
+    // 채팅 스레드가 보이는가. 채팅 스페이스가 아니면 스크롤 이벤트는 채팅 위치가 아니다
+    // (판을 감추기만 하므로 위치 자체는 그대로 남는다).
     function chatVisible() {
-        const b = document.body.classList;
-        return !b.contains("todos-route") && !b.contains("computer-route");
+        return (T.spaces?.space?.() || "chat") === "chat";
     }
 
-    // display가 none에서 block으로 바뀌어 다시 보인 직후 WebKit이 scrollTop을 0으로 리셋하며 쏘는
-    // 스크롤 이벤트는 사용자 스크롤이 아니다. 복원이 끝날 때까지 플래그/메모리
-    // 갱신을 무시해 오염을 막는다.
-    C.restorePending = false;
-
     scroller.addEventListener("scroll", () => {
-        if (!chatVisible() || C.restorePending) return; // 다른 페이지가 스크롤러를 쓰는 동안의 스크롤은 무시
+        if (!chatVisible()) return; // 다른 판을 보고 있는 동안의 스크롤은 무시
         C.pinnedBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 64;
         updateJump();
         // 위치 기록은 프레임당 한 번: 스크롤 이벤트는 연속으로 쏟아진다.
         if (memRaf || !C.renderedId) return;
         memRaf = requestAnimationFrame(() => {
             memRaf = 0;
-            if (chatVisible() && !C.restorePending && C.renderedId) scrollMem.set(C.renderedId, captureScroll());
+            if (chatVisible() && C.renderedId) scrollMem.set(C.renderedId, captureScroll());
         });
     });
 

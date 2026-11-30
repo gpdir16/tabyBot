@@ -6,27 +6,10 @@
     const C = T.sidebarCtx;
     const { state } = T;
     const tabsEl = document.getElementById("folderTabs");
-    const searchEl = document.getElementById("searchInput");
     const addBtn = document.getElementById("btnAddBot");
-    const settingsBtn = document.getElementById("btnSettings");
 
     /* ── 바인딩 ─────────────────────────────────────────────── */
     function init() {
-        searchEl.addEventListener("input", () => {
-            C.query = searchEl.value.trim();
-            // 바뀐 검색어에 맞지 않는 이전 결과는 즉시 걷어낸다.
-            C.msgResults = null;
-            C.scheduleMsgSearch();
-            C.render();
-        });
-        C.initMobileSearch();
-        document.addEventListener("keydown", (e) => {
-            if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
-                e.preventDefault();
-                searchEl.focus();
-                searchEl.select();
-            }
-        });
         // + 메뉴: 길게 누르기와 우클릭은 다른 목록 행처럼 attach로 붙인다.
         // 터치로 탭하면 길게 누를 때와 같은 시트로, 마우스로 누르면 버튼 아래 메뉴로 연다.
         T.ctxmenu.attach(addBtn, () => T.chatInfo.newMenuItems());
@@ -39,7 +22,6 @@
             if (addTouch) T.ctxmenu.open({ source: addBtn, touch: true, items });
             else T.ctxmenu.open({ anchor: addBtn, items });
         });
-        settingsBtn.addEventListener("click", () => T.settingsUI.open());
         state.on("bots", () => {
             C.render();
             C.hydratePreviews();
@@ -65,7 +47,6 @@
         state.on("turn_done", C.render);
         state.on("settings", C.render);
         state.on("conn", C.renderConn);
-        state.on("windows", C.syncSettingsBtn);
         state.on("todos", C.render);
         T.i18n.onChange(C.syncMobileNavigation);
 
@@ -82,7 +63,7 @@
     T.sidebar = {
         init,
         hydrate: C.hydratePreviews,
-        showChat: () => C.setMobileChat(true),
+        showChat: (options) => C.setMobileChat(true, options),
         showList: C.showMobileList,
         syncRoute: C.syncRoute,
         expand: C.expandSidebar,

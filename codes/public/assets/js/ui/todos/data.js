@@ -6,22 +6,22 @@
     const C = T.todosCtx;
     const { state } = T;
     const t = (k, v) => T.i18n.t(k, v);
-    const page = document.getElementById("todosPage");
 
     C.loading = false;
 
     const dispatching = new Set();
 
-    /* ── 라우트 / 데이터 접근 ──────────────────────────────── */
-    // /t는 할 일 목록이다. 예전 주소 /t/<id>는 목록과 그 할 일의 창(t:<id>)으로 연다(main.js의 open).
-    function routeFromPath() {
-        const m = /^\/t(?:\/(.*?))?\/?$/.exec(location.pathname || "");
-        if (!m) return null;
-        return { id: m[1] && m[1] !== "new" ? m[1] : null };
+    /* ── 데이터 접근 ──────────────────────────────── */
+    function isOpen() {
+        return document.body.dataset.space === "todos";
     }
 
-    function isOpen() {
-        return !page.hidden;
+    // 데이터가 바뀌었다: 화면이 보이면 바로 그리고, 다른 스페이스에 있으면 돌아올 때 그리도록 표시한다.
+    // 보이지 않는 동안 다시 그리면 스크롤과 펼쳐 둔 상태가 날아간다.
+    function rebuild() {
+        if (C.marking) return;
+        if (isOpen()) C.build();
+        else C.stale = true;
     }
 
     function items() {
@@ -98,7 +98,7 @@
             T.toast.show("error", humanErr(err));
         } finally {
             C.loading = false;
-            if (isOpen()) C.build();
+            rebuild();
         }
         return ok;
     }
@@ -159,8 +159,8 @@
     }
 
     C.dispatching = dispatching;
-    C.routeFromPath = routeFromPath;
     C.isOpen = isOpen;
+    C.rebuild = rebuild;
     C.items = items;
     C.item = item;
     C.isJob = isJob;

@@ -10,34 +10,17 @@
 
     let built = false;
 
-    C.openUuid = null;
-
-    C.openBot = null;
-
-    C.pushed = false;
+    // 터미널을 붙일 에이전트(id 또는 uuid). 채팅에서 고른 에이전트를 따라가지 않는다.
+    C.termAgent = null;
 
     C.activeTab = "screen";
 
     let statusChecked = false;
 
-    /* ── 라우트 ───────────────────────────────────────────── */
-    function routeFromPath() {
-        const m = /^\/c\/([0-9a-f-]{36})$/.exec(location.pathname || "");
-        return m ? { uuid: m[1] } : null;
-    }
-
-    function pathFor(uuid) {
-        return `/c/${uuid}`;
-    }
-
+    /* ── 공통 ─────────────────────────────────────────────── */
+    // 컴퓨터 스페이스가 보이고 있는가. 숨겨도 화면과 연결은 살아 있다.
     function isOpen() {
-        return !!C.page && !C.page.hidden;
-    }
-
-    // 봇 헤더를 클릭하면 이 경로로 간다. 설정 open()과 같은 push 패턴.
-    function navigate(uuid) {
-        if (!uuid) return;
-        C.open({ uuid });
+        return T.spaces?.space?.() === "computer";
     }
 
     /* ── DOM 빌드 ─────────────────────────────────────────── */
@@ -48,17 +31,8 @@
         built = true;
         C.page.replaceChildren();
 
-        const backBtn = T.h(
-            "button",
-            {
-                class: "btn-icon cp-back",
-                "data-tip": t("back"),
-                "aria-label": t("back"),
-                onclick: () => C.close(),
-            },
-            [T.icon("chevron-left")],
-        );
-        const status = T.h("span", { class: "cp-status" });
+        // 탭과 상태는 판 헤더(#cmpHeader) 안에 있다(index.html). 여기서는 그 자리에 붙인다.
+        const status = document.getElementById("cmpStatus");
         const tabScreen = T.h("button", {
             class: "cp-tab",
             role: "tab",
@@ -77,7 +51,8 @@
             text: "Terminal",
             onclick: () => setTab("terminal"),
         });
-        const tabs = T.h("div", { class: "cp-tabs", role: "tablist" }, [tabScreen, tabFiles, tabTerm]);
+        const tabs = document.getElementById("cmpTabs");
+        tabs?.replaceChildren(tabScreen, tabFiles, tabTerm);
 
         /* 화면 탭: 화면 안에 브라우저 주소창이 있으므로 별도 URL 바는 두지 않는다 */
         // 모바일용: 공유 화면에 키를 보낼 가상 키보드 입력기. canvas는 tabindex라
@@ -207,10 +182,8 @@
             T.h("div", { class: "cp-termkeyswrap" }, [termKeys]),
         ]);
 
-        /* 헤더는 채팅과 같은 #header 요소를 쓴다. open()에서 backBtn/status/tabs를 주입한다 */
         C.page.append(screenPane, filePane, termPane);
         C.els = {
-            backBtn,
             status,
             tabs,
             tabScreen,
@@ -432,7 +405,7 @@
         C.els.screenPane.classList.toggle("hidden", tab !== "screen");
         C.els.filePane.classList.toggle("hidden", tab !== "files");
         C.els.termPane.classList.toggle("hidden", tab !== "terminal");
-        if (!C.openBot && !C.openUuid) return;
+        if (!C.termAgent) return;
         if (tab === "screen") {
             C.connectScreen();
         } else if (tab === "files") {
@@ -485,10 +458,7 @@
         }
     }
 
-    C.routeFromPath = routeFromPath;
-    C.pathFor = pathFor;
     C.isOpen = isOpen;
-    C.navigate = navigate;
     C.build = build;
     C.setTab = setTab;
     C.openFilesAt = openFilesAt;

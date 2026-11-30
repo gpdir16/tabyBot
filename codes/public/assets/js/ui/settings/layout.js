@@ -71,6 +71,8 @@
         title: () => t("settings"),
         on: ["bots", "settings"],
         build: buildNav,
+        // 설정 판의 기본 화면이다. 창이 아니라 판의 일부라 닫기 버튼을 두지 않는다.
+        noClose: true,
     }));
 
     // 탭 창을 등록한다. spec: { build(body, win), on?: 상태 이벤트(기본 settings), onClose?(win),
@@ -97,4 +99,6 @@
     C.defineTab = defineTab;
     C.noneOpen = noneOpen;
     C.typingIn = typingIn;
+    // 검색이 설정 화면을 찾을 수 있게 이름표를 내준다.
+    C.tabItems = () => NAV.flat().map((x) => ({ id: x.id, label: t(x.label), icon: x.icon }));
 })(window.Taby);

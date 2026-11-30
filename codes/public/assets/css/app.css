@@ -40,7 +40,6 @@
 
     /* 오버레이/호버 */
     --hover: rgba(255, 255, 255, 0.06);
-    --scrim: rgba(0, 0, 0, 0.48);
     --scrollbar: rgba(255, 255, 255, 0.14);
     --scrollbar-hover: rgba(255, 255, 255, 0.32);
 
@@ -50,18 +49,20 @@
     --glass-shine: rgba(255, 255, 255, 0.14);
     --glass-press: rgba(70, 70, 78, 0.6);
     --bar-tint-a: rgba(0, 0, 0, 0.65);
+    --bar-tint-edge: #000;
     --glass-blur: 18px;
 
     /* 오버레이 높이 (스크롤 패딩 계산용) */
     --hdr-h: 52px;
     --composer-h: 64px;
+    /* 스페이스 막대가 차지하는 높이. ui/spaces/main.js가 실제 높이로 맞춘다 */
+    --spaces-h: 0px;
 
     /* 형태 */
     --radius-s: 8px;
     --radius-m: 12px;
     --radius-l: 20px;
     --radius-pill: 999px;
-    --shadow-sheet: 0 24px 60px rgba(0, 0, 0, 0.5);
     --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.45);
 
     /* 모션: 모든 인터랙션 150~220ms */
@@ -118,10 +119,8 @@
     --text-secondary: #6e6e73;
     --text-tertiary: #98989d;
     --hover: rgba(0, 0, 0, 0.05);
-    --scrim: rgba(0, 0, 0, 0.28);
     --scrollbar: rgba(0, 0, 0, 0.2);
     --scrollbar-hover: rgba(0, 0, 0, 0.35);
-    --shadow-sheet: 0 24px 60px rgba(0, 0, 0, 0.16);
     --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.14);
 
     /* Liquid Glass 라이트 보정 */
@@ -130,6 +129,7 @@
     --glass-shine: rgba(255, 255, 255, 0.9);
     --glass-press: rgba(255, 255, 255, 0.85);
     --bar-tint-a: rgba(255, 255, 255, 0.72);
+    --bar-tint-edge: #fff;
     --warning: #b25000;
     color-scheme: light;
 }
@@ -357,17 +357,135 @@ kbd {
 
 /* ── 3. 앱 레이아웃 셸 ─────────────────────────────────── */
 #app {
+    position: relative;
     display: flex;
     height: var(--app-height);
     min-width: 0;
 }
 
-#main {
+/* 앱은 스페이스 막대와 스페이스 판 둘로만 나뉜다. 판이 내용 전부를 소유한다 */
+#spaceHost {
+    position: relative;
     flex: 1;
     min-width: 0;
+    min-height: 0;
+}
+
+/* 스페이스 판: 스페이스마다 하나. 보이지 않는 판은 지우지 않고 감추기만 한다
+   (display:none은 스크롤 위치와 입력을 잃고, visibility는 그대로 남긴다). */
+.pane {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    min-width: 0;
+    /* display:none이 아니라 visibility: 스크롤 위치와 입력이 그대로 남는다 */
+    visibility: hidden;
+    pointer-events: none;
+}
+.pane[data-active] {
+    visibility: visible;
+    pointer-events: auto;
+}
+/* 판을 감추면 그 안의 화면도 함께 가린다. 모바일의 #sidebar/#main은 목록/대화 전환 때문에
+   자기 visibility를 다시 켜 두므로(아래 @media), 판 규칙만으로는 가려지지 않는다. */
+.pane:not([data-active]) #sidebar,
+.pane:not([data-active]) #main {
+    visibility: hidden;
+}
+/* 스페이스 전환은 움직임 없이 바로 바뀐다. 화면 전체가 밀리면 읽던 자리를 잃고 어지럽다. */
+
+/* 판의 본문(할 일, 컴퓨터). 채팅은 대화 목록 + #main으로 나뉘어 있다 */
+#main,
+.pane-main {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     position: relative;
+}
+
+/* 스페이스 내비게이션: 채팅, 할 일, 컴퓨터, 설정.
+   휴대폰은 화면 아래에 떠 있는 유리 막대이고, 데스크톱은 앱 왼쪽의 세로 레일이다(16. 데스크톱). */
+#spaces {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 115;
+    display: flex;
+    justify-content: center;
+    padding: var(--sp-2) var(--sp-3) var(--sp-5);
+    pointer-events: none;
+    /* 블러 층을 이 안의 맨 밑(-1)에 두려면 겹침 문맥이 필요하다 */
+    isolation: isolate;
+    /* 흐리게만 하면 아이콘이 묻힌다. 컴포저·헤더처럼 바탕색을 함께 깔아 대비를 만든다 */
+    background: linear-gradient(to top, var(--bar-tint-a), transparent);
+}
+#spaces > .pblur {
+    z-index: -1;
+}
+#spaces > .space-bar {
+    position: relative;
+    z-index: 1;
+}
+.space-bar {
+    display: flex;
+    gap: 2px;
+    padding: 4px;
+    border-radius: var(--radius-pill);
+    background: var(--glass);
+    box-shadow:
+        inset 0 0 0 var(--hairline) var(--glass-border),
+        inset 0 1px 0 var(--glass-shine),
+        0 4px 14px rgba(0, 0, 0, 0.12);
+    backdrop-filter: blur(var(--glass-blur)) saturate(1.6);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.6);
+    pointer-events: auto;
+}
+.space {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 44px;
+    border-radius: var(--radius-pill);
+    color: var(--text-secondary);
+    transition:
+        background-color var(--dur-1) var(--ease),
+        color var(--dur-1) var(--ease),
+        transform var(--dur-1) var(--ease);
+    touch-action: manipulation;
+}
+.space .icon {
+    width: 22px;
+    height: 22px;
+}
+.space:active {
+    transform: scale(0.94);
+}
+.space.active {
+    background: var(--surface-3);
+    color: var(--text);
+}
+/* 끊김 표시: 지금 스페이스 아이콘의 모서리에 붙는다 */
+.space .conn-dot {
+    position: absolute;
+    top: 7px;
+    right: 11px;
+}
+
+/* 입력 도크: 스페이스를 바꾸면 #composerWrap이 그 판의 도크로 옮긴다 */
+.pane-dock {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 6;
+    pointer-events: none;
+}
+.pane-dock > * {
+    pointer-events: auto;
 }
 
 /* ── 4. 사이드바 ───────────────────────────────────────── */
@@ -382,49 +500,175 @@ kbd {
     position: relative;
     z-index: 1;
 }
-.sb-top .conn-dot {
+
+/* 검색(⌘K): 판이 아니라 화면 위에 얹는 오버레이다. 검색어는 열자마자 입력란에 들어간다 */
+.spot {
+    position: fixed;
+    inset: 0;
+    z-index: 150;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: max(6vh, calc(env(safe-area-inset-top) + 12px)) var(--sp-3) var(--sp-3);
+    background: none;
+}
+/* 딤은 오버레이 자신이 아니라 안쪽 막이 칠한다. 오버레이가 반투명 배경을 가지면
+   iOS 26이 상태 표시줄 색을 그 배경색으로 다시 계산해 회색으로 바뀐다.
+   오버레이 자체는 투명하게 두어 상태 표시줄이 앱 바탕색을 그대로 쓰게 한다. */
+.spot::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.4);
+    pointer-events: none;
+}
+[data-theme="light"] .spot::before {
+    background: rgba(0, 0, 0, 0.18);
+}
+/* hidden만으로는 감춰지지 않는다: 아래 display:flex가 hidden 특성의 기본값을 이긴다. */
+.spot[hidden] {
     display: none;
 }
-
-/* 검색 바: 탐색 바 밑의 둥근 채움 필드 */
-.sb-search {
+.spot-box {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 560px;
+    max-height: min(520px, 100%);
+    overflow: hidden;
+    background: var(--surface-2);
+    border-radius: var(--radius-l);
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.8);
+    border: 1px solid var(--border);
+    animation: spotIn 160ms var(--ease);
+}
+@keyframes spotIn {
+    from {
+        opacity: 0;
+        transform: scale(0.97) translateY(-6px);
+    }
+}
+.spot-field {
     display: flex;
     align-items: center;
-    transition: box-shadow var(--dur-1) var(--ease);
     flex: none;
-    height: 36px;
-    margin: 2px var(--sp-3) var(--sp-2);
-    padding: 0 var(--sp-1) 0 var(--sp-2);
-    gap: 6px;
-    border-radius: 10px;
-    background: var(--fill);
+    gap: var(--sp-2);
+    padding: 0 var(--sp-3);
+    height: 52px;
     color: var(--text-secondary);
+    border-bottom: var(--hairline) solid var(--separator);
 }
-.sb-search:focus-within {
-    box-shadow: none;
-}
-.sb-search input {
+.spot-input {
     flex: 1;
     min-width: 0;
+    height: 100%;
     padding: 0;
     background: none;
     border: 0;
-    /* iOS가 인풋 자체에 그리는 네이티브 라운딩 박스를 제거한다.
-       남겨 두면 컨테이너 라운딩 안에 라운딩 필드가 중첩돼 가장자리 글자가 짤린다. */
+    /* iOS가 인풋 자체에 그리는 네이티브 라운딩 박스를 제거한다. */
     -webkit-appearance: none;
     appearance: none;
     border-radius: 0;
     color: var(--text);
-    height: 36px;
-    font-size: var(--fs-l);
+    font-size: 17px;
 }
-.sb-search input::placeholder {
+.spot-input:focus {
+    outline: none;
+}
+.spot-input::placeholder {
     color: var(--text-secondary);
 }
-/* 떠 있는 검색 버튼과 검색 닫기 버튼은 모바일 목록 화면에서만 쓴다 */
-.sb-search-fab,
-.sb-search-close {
-    display: none;
+.spot-kbd {
+    flex: none;
+    padding: 2px 6px;
+    border-radius: 6px;
+    background: var(--fill);
+    color: var(--text-tertiary);
+    font-size: 11px;
+}
+.spot-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: var(--sp-1) 0 var(--sp-2);
+}
+.spot-head {
+    padding: var(--sp-2) var(--sp-3) var(--sp-1);
+    color: var(--text-tertiary);
+    font-size: 12px;
+}
+.spot-row {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    width: 100%;
+    padding: var(--sp-1) var(--sp-3);
+    text-align: left;
+    color: var(--text);
+}
+.spot-row.on {
+    background: var(--selected);
+}
+.spot-row .bot-avatar {
+    width: 26px;
+    height: 26px;
+    font-size: 11px;
+}
+.spot-icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    background: var(--fill);
+    color: var(--text-secondary);
+}
+.spot-icon .icon {
+    width: 15px;
+    height: 15px;
+}
+.spot-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 1px;
+}
+.spot-title {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: var(--fs-t);
+}
+.spot-sub {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--text-secondary);
+    font-size: var(--fs-s);
+}
+.spot-sub mark {
+    border-radius: 3px;
+    background: rgba(255, 214, 10, 0.25);
+    color: inherit;
+}
+.spot-empty {
+    padding: var(--sp-4) var(--sp-3);
+    color: var(--text-secondary);
+    font-size: var(--fs-t);
+    text-align: center;
+}
+
+/* 폴더 탭 줄: 폴더 탭만 놓인다(새로 만들기 버튼은 위 로고 줄 오른쪽으로 갔다) */
+.sb-tabs-row {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: var(--sp-1);
+    border-bottom: 1px solid var(--border);
 }
 
 .sb-scroll {
@@ -455,44 +699,13 @@ kbd {
     }
 }
 
-/* 하단: 설정 (끊김 표시는 설정 행 안 빨간 점) */
-.sb-bottom {
-    padding: var(--sp-2);
-}
-.sb-bottom .sb-row.active {
-    background: var(--surface-2);
-}
-.sb-row {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    width: 100%;
-    padding: 0 var(--sp-2);
-    border-radius: var(--radius-s);
-    color: var(--text-secondary);
-    transition:
-        background var(--dur-1) var(--ease),
-        color var(--dur-1) var(--ease);
-    min-height: 44px;
-    height: 44px;
-    font-size: var(--fs-t);
-    touch-action: manipulation;
-}
-.sb-row:hover {
-    background: var(--hover);
-    color: var(--text);
-}
-/* 설정 행: 대화방 행과 동일한 선택 표시 */
-#btnSettings.active {
-    background: var(--surface-3);
-    color: var(--text);
-}
 .empty-note {
     padding: var(--sp-1) var(--sp-2);
     font-size: var(--fs-xs);
     color: var(--text-tertiary);
 }
 
+/* 연결 끊김 점: 지금 스페이스 아이콘의 모서리에 붙는다 */
 .conn-dot {
     width: 7px;
     height: 7px;
@@ -551,8 +764,10 @@ kbd {
 
 /* ── 6. 스레드 / 메시지 ────────────────────────────────── */
 /* 헤더/컴포저가 유리 오버레이로 떠 있으므로 스크롤 영역이 전체 높이를 차지하고,
-   내용이 그 아래로 흐른다. 패딩으로 오버레이에 가려지는 만큼 확보한다. */
-#scroller {
+   내용이 그 아래로 흐른다. 패딩으로 오버레이에 가려지는 만큼 확보한다.
+   스페이스마다 자기 스크롤 상자를 가진다(채팅 #scroller, 할 일 #todosScroll). */
+#scroller,
+.space-scroll {
     position: absolute;
     inset: 0;
     padding-top: var(--hdr-h);
@@ -1609,14 +1824,9 @@ kbd {
 }
 
 /* ── 9. 컴포저 ────────────────────────────────────────── */
-/* 하단 유리 바: 전체 폭 오버레이, 뒤로 흐르는 메시지를 블러 */
-/* 키보드와 safe-area를 고려한 하단 입력 바: 유리 바 그대로 사용 */
+/* 입력 바는 판의 도크 안에 놓인다(자리는 .pane-dock이 잡는다) */
 #composerWrap {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 6;
+    position: relative;
     padding: var(--sp-1) 10px var(--sp-5);
     background: linear-gradient(to top, var(--bar-tint-a), transparent);
 }
@@ -1886,15 +2096,6 @@ kbd {
 }
 
 /* 할 일 행: 메신저의 "저장한 메시지"처럼 강조색 원에 흰 아이콘 */
-.todo-avatar {
-    background-color: var(--accent);
-    color: #fff;
-}
-.todo-avatar .icon {
-    width: 46%;
-    height: 46%;
-}
-
 /* 그룹 대화방 아바타: iOS 메시지처럼 멤버 아바타를 겹쳐 놓는다(T.groupAvatar).
    감싸는 칸(.bot-avatar, .hdr-avatar)은 바탕과 그라데이션을 비우고, 안의 작은 원들이 칸을 채운다.
    칸의 규칙이 이 파일 뒤쪽에 있어서 두 클래스를 함께 써 우선한다. */
@@ -2902,16 +3103,6 @@ select.td-input {
     color: var(--accent);
 }
 
-.attn-dot {
-    display: inline-block;
-    width: 7px;
-    height: 7px;
-    margin-left: 6px;
-    border-radius: 50%;
-    background: var(--warning);
-    vertical-align: middle;
-}
-
 .td-chip {
     min-height: 32px;
     touch-action: manipulation;
@@ -2982,14 +3173,13 @@ select.td-input {
     transform: rotate(45deg);
 }
 
-body.todos-route #thread,
-body.todos-route #jumpLatest,
-body.todos-route #btnAttach {
-    display: none;
-}
-/* 할 일 목록의 바탕도 묶음 목록의 바탕색이다(라이트 테마에서 흰 카드가 흰 바탕에 묻히지 않게) */
-body.todos-route #main {
+/* 할 일 판은 묶음 목록의 바탕색을 쓴다(라이트 테마에서 흰 카드가 흰 바탕에 묻히지 않게) */
+.pane[data-pane="todos"] {
     background: var(--grouped-bg);
+}
+/* 할 일 입력에는 파일 첨부가 없다(할 일은 글자와 담당만 받는다) */
+.pane[data-pane="todos"] #btnAttach {
+    display: none;
 }
 #btnAttach,
 #btnSend {
@@ -3167,7 +3357,7 @@ body.todos-route #main {
     min-height: 0;
     overflow-y: auto;
     scrollbar-gutter: stable;
-    padding: calc(var(--hdr-h) + var(--sp-3)) var(--sp-4) calc(28px + env(safe-area-inset-bottom));
+    padding: calc(var(--hdr-h) + var(--sp-3)) var(--sp-4) calc(28px + var(--spaces-h));
     -webkit-overflow-scrolling: touch;
 }
 /* 본문 폭은 자동 바깥 여백으로 가운데 둔다. 여백이 자동이면 늘이기(stretch)가 꺼지므로
@@ -5107,13 +5297,16 @@ body.resizing {
     display: flex;
     align-items: center;
     position: relative;
-    justify-content: flex-start;
+    justify-content: flex-end;
     height: calc(52px + env(safe-area-inset-top));
     flex: none;
     gap: var(--sp-1);
-    padding: env(safe-area-inset-top) var(--sp-3) 0;
+    /* 원형 아이콘(12px)보다 텍스트를 한 단계 안쪽에 둔다. 무거운 원형과 같은 선에 놓으면 더 밖으로 보인다.
+       오른쪽은 목록의 시각 오른쪽(우측 14px)에 아이콘이 맞도록 버튼 여백만큼 덜어 준다. */
+    padding: env(safe-area-inset-top) var(--sp-2) 0 var(--sp-4);
     background: var(--bg);
 }
+/* 다른 스페이스 헤더와 같은 가운데 제목. 버튼 자리와 무관하게 화면 가운데에 둔다. */
 .sb-top .logo-word {
     font-size: var(--fs-l);
     font-weight: 600;
@@ -5122,12 +5315,6 @@ body.resizing {
 .sb-top .btn-icon .icon {
     width: 20px;
     height: 20px;
-}
-.sb-top .conn-dot:not([hidden]) {
-    display: block;
-    position: absolute;
-    top: 2px;
-    right: 2px;
 }
 .logo-word {
     flex: 1;
@@ -5253,9 +5440,6 @@ body.resizing {
     background: var(--accent);
     color: #fff;
 }
-.bot-row.active .sb-hit-snippet mark {
-    background: rgba(255, 255, 255, 0.28);
-}
 .bot-row.active .bot-name {
     color: var(--text);
 }
@@ -5264,9 +5448,6 @@ body.resizing {
 }
 .bot-row.active .live-dot {
     background: var(--accent);
-}
-.bot-row.active .attn-dot {
-    background: var(--warning);
 }
 .bot-row:active {
     background: var(--surface-2);
@@ -5302,11 +5483,11 @@ body.resizing {
 .sb-tabs {
     position: relative;
     display: flex;
-    flex: none;
+    flex: 1;
+    min-width: 0;
     align-items: stretch;
     margin-bottom: 0;
     padding: 0 var(--sp-2);
-    border-bottom: 1px solid var(--border);
     overflow-x: auto;
     overflow-y: hidden;
     scrollbar-width: none;
@@ -5527,26 +5708,12 @@ body.resizing {
 .bot-row.in-group {
     padding-left: calc(var(--sp-3) + 20px);
 }
-/* 메시지 검색 섹션 라벨 + 히트 행 */
-.sb-sec {
-    padding: var(--sp-3) 10px var(--sp-1);
-    font-size: var(--fs-xs);
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--text-tertiary);
-}
-.sb-hit-snippet mark {
-    background: color-mix(in srgb, var(--accent) 30%, transparent);
-    color: inherit;
-    border-radius: 3px;
-    padding: 0 1px;
-}
 
 /* ── 헤더: 유리 오버레이(iOS 26 Liquid Glass) ───────────── */
 /* 채팅 상단(메신저 배치): 왼쪽에 뒤로, 가운데에 이름, 오른쪽에 컴퓨터 버튼과 아바타.
    블러/배경은 데스크톱 규칙을 그대로 쓴다. */
-#header {
+/* 모든 판의 헤더가 같은 재질을 쓴다(채팅, 할 일, 컴퓨터) */
+.hdr {
     position: absolute;
     top: 0;
     left: 0;
@@ -5562,6 +5729,18 @@ body.resizing {
     padding: env(safe-area-inset-top) var(--sp-3) 0;
 }
 
+/* 판 헤더(할 일, 컴퓨터)의 제목. 오른쪽 도구가 남는 자리를 차지하도록 제목이 늘어난다 */
+.hdr-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--fs-t);
+    font-weight: 600;
+    color: var(--text);
+}
+
 /* 점진적 블러(progressive blur): 가장자리에서 강한 블러가 콘텐츠 쪽으로 갈수록
    지수적으로 줄어든다. 층마다 블러 강도(--b)와 도달 거리(--r)를 달리해 겹치고,
    사다리꼴 마스크로 층 사이를 부드럽게 섞는다. .flip은 하단 바용 상하 반전. */
@@ -5573,8 +5752,12 @@ body.resizing {
     pointer-events: none;
 }
 .pblur.flip {
-    inset: -10px 0 0 0;
-    transform: scaleY(-1);
+    /* 상하 반전(transform) 대신 마스크 방향을 뒤집는다. 변환 없는 편이 확실하게 그려진다. */
+    inset: 0 0 -10px 0;
+}
+.pblur.flip > i {
+    -webkit-mask-image: linear-gradient(to top, #000 var(--r), transparent 100%);
+    mask-image: linear-gradient(to top, #000 var(--r), transparent 100%);
 }
 .pblur > i {
     position: absolute;
@@ -5619,12 +5802,25 @@ body.resizing {
     --r: 14%;
 }
 /* 바 콘텐츠(아바타/버튼/입력창)는 블러 층 위에 */
-#header > :not(.pblur),
+.hdr > :not(.pblur),
 #composerWrap > .composer {
     position: relative;
     z-index: 1;
 }
-#header .btn-menu {
+/* ── 블러 층은 바 뒤 내용만 흐리게 하고, 바 자기 글자와 버튼에는 절대 덮이지 않는다 ──
+   각 바를 독립된 겹침 문맥으로 만들고(isolation) 층을 그 안의 맨 밑(-1)에 둔다.
+   겹침 문맥이 없으면 -1 층이 스크롤 내용 뒤로 숨어 버리거나, 반대로 바 위로 올라온다. */
+.hdr,
+.sp-head,
+#composerWrap {
+    isolation: isolate;
+}
+.hdr > .pblur,
+.sp-head > .pblur,
+#composerWrap > .pblur {
+    z-index: -1;
+}
+.hdr .btn-menu {
     margin: 0;
 }
 .hdr-avatar {
@@ -5704,7 +5900,6 @@ body.resizing {
 
 /* 호버 딜레이 공통 패턴: 버튼/행 진입만 미세 지연 */
 .btn-icon,
-.sb-row,
 .ask-opt {
     transition-delay: 45ms;
 }
@@ -5716,13 +5911,11 @@ body.resizing {
     }
 }
 
-/* 데스크톱: 헤더 메뉴/사이드바 스크림 숨김. 사이드바가 완전히 접히면 메뉴로 다시 연다. */
+/* 대화 헤더의 메뉴 버튼은 휴대폰 전용이다(데스크톱은 왼쪽 레일의 접기 버튼이 그 일을 한다).
+   사이드바 스크림도 데스크톱에는 없다. */
 .btn-menu,
 .sb-scrim {
     display: none;
-}
-body.sb-collapsed .btn-menu {
-    display: inline-flex;
 }
 
 /* ── 뒤에 와야 하는 기본 규칙 ───────────────────────────────
@@ -5843,10 +6036,6 @@ body.sb-collapsed .btn-menu {
     font-size: 13px;
     font-weight: 400;
 }
-.sb-search .icon {
-    width: 16px;
-    height: 16px;
-}
 .btn-icon {
     width: 44px;
     height: 44px;
@@ -5869,8 +6058,8 @@ body.sb-collapsed .btn-menu {
 .sb-top .btn-icon:hover,
 .sp-head .sp-back,
 .sp-head .sp-back:hover,
-#header > .btn-icon,
-#header > .btn-icon:hover {
+.hdr > .btn-icon,
+.hdr > .btn-icon:hover {
     display: grid;
     place-items: center;
     flex: none;
@@ -5892,7 +6081,7 @@ body.sb-collapsed .btn-menu {
 }
 .sb-top .btn-icon:active,
 .sp-head .sp-back:active,
-#header > .btn-icon:active {
+.hdr > .btn-icon:active {
     transform: scale(1.1);
     background: var(--glass-press);
 }
@@ -5916,28 +6105,16 @@ body.sb-collapsed .btn-menu {
     color: var(--text-tertiary);
     opacity: 1;
 }
-/* 제목은 화면 한가운데에 둔다 */
-.sb-top .logo-word {
-    position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
-    width: max-content;
-}
+/* 로고는 탭과 같은 왼쪽 축에 두고, + 버튼은 그 줄 오른쪽 끝에 둔다 */
 #btnAddBot {
     margin-left: auto;
-}
-#btnHdrComputer {
-    margin-left: auto;
-}
-body.group-chat #btnHdrComputer {
-    visibility: hidden;
 }
 /* 아바타는 오른쪽 끝에 둔다 */
 .hdr-avatar {
     order: 5;
 }
 /* 이름은 양옆 버튼 폭과 상관없이 화면 한가운데에 둔다 */
-#header .hd-name-wrap {
+.hdr .hd-name-wrap {
     position: absolute;
     right: 108px;
     bottom: 0;
@@ -5962,17 +6139,65 @@ body.group-chat #btnHdrComputer {
     }
 }
 
-/* ── 휴대폰 전용(860px 이하) ───────────────────────────────
-   한 화면에 패널 하나만 보이는 배치, 화면이 밀려 들어오는 전환, 손가락 제스처, 가상 키보드 대응, 당겨서 여는 검색.
-   모양은 여기 두지 않는다(위의 기본 규칙이 곧 휴대폰의 모양이다). */
+/* ── 휴대폰 전용 유리 재질과 여백 ─────────────────────── */
 @media (max-width: 860px) {
-    /* 아래에 떠 있는 검색 버튼: 탐색 바의 버튼과 같은 유리 재질 */
-    .sb-search-fab {
-        display: grid;
-        place-items: center;
-        flex: none;
-        border-radius: 50%;
-        color: var(--text);
+    :root {
+        --bar-tint-a: var(--bar-tint-edge);
+    }
+    #spaces {
+        /* padding: var(--sp-2) var(--sp-3) var(--sp-5); */
+        padding: var(--sp-3);
+        padding-bottom: var(--sp-4);
+    }
+
+    .space-bar {
+        /* gap: 2px; */
+        /* padding: 4px; */
+        /* border-radius: var(--radius-pill); */
+        /* background: var(--glass); */
+        /* box-shadow: inset 0 0 0 var(--hairline) var(--glass-border), inset 0 1px 0 var(--glass-shine), 0 4px 14px rgba(0, 0, 0, 0.12); */
+        /* backdrop-filter: blur(var(--glass-blur)) saturate(1.6); */
+        /* -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.6); */
+        gap: 4px;
+        padding: 0;
+        border-radius: 0;
+        background: none;
+        box-shadow: none;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+
+    .space.active {
+        /* background: var(--surface-3); */
+        background: none;
+    }
+
+    .space {
+        /* color: var(--text-secondary); */
+        color: var(--text-tertiary);
+    }
+
+    #composerWrap {
+        /* padding: var(--sp-1) 10px var(--sp-5); */
+        padding: var(--sp-1) 10px var(--sp-4);
+    }
+
+    .jump-latest {
+        /* gap: 6px; */
+        /* margin: 0; */
+        /* height: 38px; */
+        /* padding: 0 var(--sp-3); */
+        height: 32px;
+        padding: 0 var(--sp-2);
+    }
+
+    :root {
+        /* --glass-blur: 18px; */
+        --glass-blur: 4px;
+    }
+
+    #composer {
+        /* box-shadow: 0 0 24px rgba(0, 0, 0, 1); */
         background: var(--glass);
         box-shadow:
             inset 0 0 0 var(--hairline) var(--glass-border),
@@ -5985,15 +6210,32 @@ body.group-chat #btnHdrComputer {
             background-color 160ms var(--ease),
             opacity 200ms var(--ease);
     }
-    .sb-search-fab:active {
-        transform: scale(1.1);
-        background: var(--glass-press);
+
+    .spot-box {
+        /* background: var(--surface-2); */
+        /* box-shadow: 0 24px 70px rgba(0, 0, 0, 0.8); */
+        /* border: 1px solid var(--border); */
+        /* animation: spotIn 160ms var(--ease); */
+        animation: spotIn 240ms var(--ease);
+        background: var(--glass);
+        box-shadow:
+            inset 0 0 0 var(--hairline) var(--glass-border),
+            inset 0 1px 0 var(--glass-shine),
+            0 4px 14px rgba(0, 0, 0, 0.12);
+        backdrop-filter: blur(var(--glass-blur)) saturate(1.6);
+        -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.6);
     }
-    /* 할 일 화면의 헤더에는 제목만 둔다(아바타와 컴퓨터 버튼은 채팅에서만 뜻이 있다) */
-    body.todos-route #btnHdrComputer,
-    body.todos-route .hdr-avatar {
-        display: none;
+
+    .spot {
+        /* padding: max(6vh, calc(env(safe-area-inset-top) + 12px)) var(--sp-3) var(--sp-3); */
+        padding: max(calc(env(safe-area-inset-top)) + 12px) var(--sp-3) var(--sp-3);
     }
+}
+
+/* ── 휴대폰 전용(860px 이하) ─────────────────────────────
+   한 화면에 패널 하나만 보이는 배치, 화면이 밀려 들어오는 전환, 손가락 제스처, 가상 키보드 대응.
+   모양은 여기 두지 않는다(위의 기본 규칙이 곧 휴대폰의 모양이다). */
+@media (max-width: 860px) {
     /* ── 패널 배치, 제스처, 터치 동작 ── */
     /* 모바일 키보드 대응: html/body를 뷰포트에 고정해 iOS가 포커스 시
        문서를 밀어올려 화면 전체가 사라지는 것을 방지한다.
@@ -6042,9 +6284,41 @@ body.group-chat #btnHdrComputer {
     .onb-page,
     .onb-modal,
     .nt-modal,
-    .fv-overlay {
+    .fv-overlay,
+    .spot {
         bottom: auto;
         height: var(--app-height);
+    }
+    /* 창을 한 장만 띄우는 스페이스에서 새 창이 오른쪽에서 들어올 때,
+       보고 있던 판은 살짝 왼쪽으로 물러난다(iOS의 밀어내기와 같은 결). 창이 판을 덮으므로
+       다 들어온 뒤에는 보이지 않고, 닫으면 제자리로 돌아온다. */
+    .pane > .pane-main {
+        transition:
+            transform var(--dur-2) var(--ease),
+            opacity var(--dur-2) var(--ease);
+    }
+    .pane:has(> .win-host > .sp-view.win:not([hidden])) > .pane-main {
+        transform: translateX(-22%);
+        opacity: 0.55;
+    }
+    /* 스페이스 제목은 모두 같은 가운데 제목을 쓴다(채팅 목록, 할 일, 컴퓨터, 설정) */
+    .pane-hdr .hdr-title {
+        position: absolute;
+        inset: env(safe-area-inset-top) 0 0 0;
+        display: grid;
+        place-items: center;
+        font-size: var(--fs-l);
+        font-weight: 600;
+        letter-spacing: -0.4px;
+        pointer-events: none;
+    }
+    /* 휴대폰의 대화 목록 상단은 다른 스페이스 헤더와 같이 가운데 제목으로 쓴다 */
+    .sb-top .logo-word {
+        position: absolute;
+        inset: env(safe-area-inset-top) 0 0 0;
+        display: grid;
+        place-items: center;
+        pointer-events: none;
     }
     #sidebar,
     #main {
@@ -6101,6 +6375,21 @@ body.group-chat #btnHdrComputer {
         transform: translateX(100%);
         pointer-events: none;
     }
+    /* 스페이스 막대는 판 안에 떠 있는다. 판은 화면 끝까지 쓰고, 입력 바만 그 높이를 비켜 선다 */
+    #composerWrap {
+        /* padding-bottom: calc(var(--sp-5) + var(--spaces-h)); */
+        padding-bottom: var(--spaces-h);
+    }
+    #jumpLatest {
+        /* bottom: calc(var(--composer-h) + var(--spaces-h) + 2px); */
+        bottom: calc(var(--composer-h) + 10px);
+    }
+    #computerPage .cp-tools {
+        bottom: calc(10px + var(--spaces-h));
+    }
+    #computerPage .cp-filelist {
+        padding-bottom: calc(6px + var(--spaces-h));
+    }
     body.mobile-chat #sidebar {
         transform: translateX(-30%);
         pointer-events: none;
@@ -6116,75 +6405,14 @@ body.group-chat #btnHdrComputer {
     .btn-menu {
         display: inline-flex;
     }
-    /* 아래에 뜨는 둥근 검색 버튼: 누르면 위의 검색 바가 열리고 입력이 시작된다 */
-    .sb-search-fab {
-        position: absolute;
-        right: 20px;
-        bottom: calc(env(safe-area-inset-bottom) + 16px);
-        z-index: 4;
-        width: 52px;
-        height: 52px;
-        box-shadow:
-            inset 0 0 0 var(--hairline) var(--glass-border),
-            inset 0 1px 0 var(--glass-shine),
-            0 8px 24px rgba(0, 0, 0, 0.22);
-    }
-    .sb-search-fab .icon {
-        width: 22px;
-        height: 22px;
-    }
-    #sidebar.searching .sb-search-fab {
-        opacity: 0;
-        transform: scale(0.8);
-        pointer-events: none;
-    }
-    /* 검색 바: 평소에는 접혀 있다가 목록을 아래로 당기면 탐색 바 밑에 나타난다(예전 iOS 목록의 동작) */
-    .sb-search {
-        height: 0;
-        margin: 0 var(--sp-3);
-        opacity: 0;
-        overflow: hidden;
-        transition:
-            height 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
-            margin 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
-            opacity 180ms var(--ease);
-    }
-    #sidebar.searching .sb-search {
-        height: 36px;
-        margin: 2px var(--sp-3) var(--sp-2);
-        opacity: 1;
-    }
-    .sb-search-close {
-        display: grid;
-        flex: none;
-        place-items: center;
-        width: 30px;
-        height: 30px;
-        border-radius: 50%;
-        color: var(--text-secondary);
-    }
-    .sb-search-close {
-        position: relative;
-    }
-    .sb-search-close::before {
-        content: "";
-        position: absolute;
-        inset: -7px;
-    }
-    .sb-search-close[hidden] {
-        display: none;
-    }
-    .sb-search-close .icon {
-        width: 15px;
-        height: 15px;
-    }
-    .sb-search kbd {
+    /* 휴대폰은 목록이 화면 전체라 접을 것이 없다. 설정은 아래 스페이스 막대가 연다 */
+    #btnCollapse {
         display: none;
     }
     .sb-scroll {
         flex: 1;
         min-height: 0;
-        padding: 0 0 calc(env(safe-area-inset-bottom) + 76px);
+        padding: 0 0 calc(var(--spaces-h) + 76px);
         overscroll-behavior: contain;
         -webkit-overflow-scrolling: touch;
         touch-action: pan-y;
@@ -6205,20 +6433,14 @@ body.group-chat #btnHdrComputer {
     .bot-row.active:active {
         background: var(--surface-2);
     }
-    .sb-bottom {
-        flex: none;
-        padding: var(--sp-2) var(--sp-3) calc(var(--sp-5) + env(safe-area-inset-bottom));
-        border-top: 1px solid var(--border);
-        background: var(--surface);
-    }
-    /* 모바일은 좌상단 버튼으로 설정을 열 수 있으므로 하단 설정 버튼은 숨긴다 */
-    .sb-bottom {
-        display: none;
-    }
 
     /* 키보드 위쪽 면과 같은 색(app.js의 syncKeyboardBackground가 --kb-bg로 넘긴다) */
     body.kb-open {
         background: var(--kb-bg, var(--bg));
+    }
+    /* 키보드가 올라오면 입력 바가 화면 끝에 붙으므로 스페이스 막대는 비킨다(판은 .pane 규칙이 따라 간다) */
+    body.kb-open #spaces {
+        display: none;
     }
 
     /* 키보드가 열려 있을 때는 여백을 없애고 입력 바를 화면 끝에 딱 붙인다 */
@@ -6296,7 +6518,6 @@ body.group-chat #btnHdrComputer {
     }
     .btn-icon:hover,
     .btn.ghost:hover:not(:disabled),
-    .sb-row:hover,
     .tool-head:hover,
     .menu button:hover,
     .radio-row:hover {
@@ -6347,16 +6568,13 @@ body.group-chat #btnHdrComputer {
         transition: none;
     }
 
-    /* 창(ui/windows.js): 문서 맨 위 층에 쌓이고, 맨 위 창만 보인다. 창이 떠 있는 동안 밑의 화면은 왼쪽으로 30% 물러나 있다. */
+    /* 창(ui/windows.js): 판 안에서 쌓인다. 맨 위 창만 보이고, 창이 떠 있는 동안 그 판의 본문은 왼쪽으로 30% 물러나 있다. */
     .win-host {
         --hdr-h: calc(52px + env(safe-area-inset-top));
-        position: fixed;
-        top: 0;
-        right: 0;
-        left: 0;
+        position: absolute;
+        inset: 0;
         z-index: 110;
         display: block;
-        height: var(--app-height);
         overflow: hidden;
         pointer-events: none;
     }
@@ -6376,15 +6594,8 @@ body.group-chat #btnHdrComputer {
     }
 }
 
-/* ── 12. 봇 컴퓨터 뷰(/c/<uuid>): 화면 스트림 + PTY 터미널 ── */
-
-/* 컴퓨터 라우트에서는 채팅 뷰만 숨긴다. 헤더는 채팅과 같은 #header를 그대로 쓴다 */
-body.computer-route #scroller,
-body.computer-route #composerWrap,
-body.computer-route #jumpLatest {
-    display: none;
-}
-
+/* ── 12. 컴퓨터 스페이스(/c): 화면 스트림 + 파일 + PTY 터미널 ── */
+/* 컴퓨터 판은 자기 헤더(#cmpHeader)와 #computerPage만 쓴다. 채팅 헤더를 빌리지 않는다 */
 .computer-page {
     flex: 1;
     min-height: 0;
@@ -6392,7 +6603,7 @@ body.computer-route #jumpLatest {
     flex-direction: column;
     overflow: hidden;
     outline: none;
-    padding-top: var(--hdr-h); /* absolute #header 아래로 콘텐츠를 내린다 */
+    padding-top: var(--hdr-h); /* 헤더(.hdr) 아래로 콘텐츠를 내린다 */
 }
 .computer-page[hidden] {
     display: none;
@@ -6433,38 +6644,44 @@ body.computer-route #jumpLatest {
     background: var(--surface-3);
     color: var(--text);
 }
-/* 모바일의 컴퓨터 화면: 다른 라우트와 같이 채팅 뷰를 대체하는 한 페이지다.
-   헤더 가운데의 이름 자리에 화면/파일/터미널 전환 탭이 놓인다. */
+/* 모바일의 컴퓨터 화면: 다른 스페이스와 같이 가운데 제목을 두고, 화면/파일/터미널 탭은 헤더 밑 띠로 내린다. */
 @media (max-width: 860px) {
-    body.computer-route #hdrName {
-        opacity: 0;
+    /* 휴대폰의 판 헤더는 모두 가운데 제목이다. 데스크톱은 제목이 자기 자리에 그대로 있다. */
+    /* 휴대폰의 판 헤더는 모두 가운데 제목이다. 데스크톱은 제목이 자기 자리에 그대로 있다. */
+    .hdr .hdr-title {
+        text-align: center;
     }
-    body.computer-route .hdr-avatar {
-        margin-left: auto;
+    #cmpHeader .hdr-title {
+        display: block;
     }
-    #header .cp-tabs {
+    #cmpHeader .cp-tabs {
         position: absolute;
-        bottom: 8px;
+        top: calc(100% + var(--sp-1));
+        bottom: auto;
         left: 50%;
         padding: 3px;
         border-radius: 18px;
         transform: translateX(-50%);
+        z-index: 2;
     }
-    #header .cp-tab {
+    #cmpHeader .cp-tab {
         height: 30px;
         padding: 0 var(--sp-4);
         border-radius: 15px;
         font-size: var(--fs-t);
     }
-    /* 상태 문구는 헤더 바로 밑 가운데에 작은 글자로 */
-    #header .cp-status {
+    /* 상태 문구는 탭 띠 바로 아래 가운데에 작은 글로 */
+    #cmpHeader .cp-status {
         position: absolute;
-        top: 100%;
+        top: calc(100% + 44px);
         right: 0;
         left: 0;
         font-size: 12px;
         text-align: center;
         pointer-events: none;
+    }
+    .computer-page {
+        padding-top: calc(var(--hdr-h) + 44px);
     }
 }
 
@@ -6963,17 +7180,23 @@ body.viewer-open {
         --hdr-h: 48px;
         /* 옆으로 이어 붙는 열 하나의 폭 */
         --col-w: 380px;
+        /* 스페이스 레일 폭: 설정 스페이스가 화면을 덮을 때 레일은 남긴다 */
+        --rail-w: 56px;
     }
     [data-theme="light"] {
         --selected: rgba(0, 0, 0, 0.07);
+    }
+    /* 검색 패널은 데스크톱에서 화면 위쪽에 한결 여유 있게 앉는다 */
+    .spot {
+        padding-top: max(10vh, var(--sp-5));
     }
 
     /* 1) 둥근 탐색 버튼(유리 재질 없음)과 회색 선택·호버 */
     /* 기본 규칙의 유리 재질을 걷어 낸다. 기본 규칙이 :hover 선택자까지 같이 쥐고 있으므로 여기서도 같이 적는다 */
     .sb-top .btn-icon,
     .sb-top .btn-icon:hover,
-    #header > .btn-icon,
-    #header > .btn-icon:hover,
+    .hdr > .btn-icon,
+    .hdr > .btn-icon:hover,
     .sp-head .sp-back,
     .sp-head .sp-back:hover {
         width: 36px;
@@ -6985,40 +7208,33 @@ body.viewer-open {
         transition: background-color var(--dur-1) var(--ease);
     }
     .sb-top .btn-icon:hover,
-    #header > .btn-icon:hover,
+    .hdr > .btn-icon:hover,
     .sp-head .sp-back:hover {
         background: var(--hover);
     }
     /* 유리의 그림자를 걷어 내면서 같이 지워진 키보드 포커스 링을 되살린다 */
     .sb-top .btn-icon:focus-visible,
-    #header > .btn-icon:focus-visible,
+    .hdr > .btn-icon:focus-visible,
     .sp-head .sp-back:focus-visible,
     .sp-head .sp-action:focus-visible {
         box-shadow: var(--focus-ring);
     }
     .sb-top .btn-icon:active,
-    #header > .btn-icon:active,
+    .hdr > .btn-icon:active,
     .sp-head .sp-back:active {
         background: var(--selected);
         transform: none;
     }
-    /* 사이드바 머리 버튼은 대화와 설정 머리의 버튼과 같은 자리(왼쪽 12px), 같은 크기(아이콘 16px)로 둔다.
-       바탕 없는 버튼은 아이콘만 보이므로 검색창의 돋보기와 ⌘K, 폴더 탭 글자를 그 아이콘 줄에 맞춘다. */
-    .sb-top .btn-icon .icon {
-        width: 16px;
-        height: 16px;
+    .sb-tabs-row {
+        padding-right: 10px;
     }
-    .sb-search {
-        padding: 0 10px;
-    }
+    /* 탭 첫 글자를 로고와 같은 축(16px)에 맞춘다 */
     .sb-tabs {
-        padding: 0 10px;
+        padding: 0 10px 0 4px;
     }
-    #header > .btn-menu {
+    /* 대화 헤더의 메뉴 버튼은 휴대폰 전용이다. 데스크톱은 레일 아래의 접기 버튼이 그 일을 한다 */
+    .hdr > .btn-menu {
         display: none;
-    }
-    body.sb-collapsed #header > .btn-menu {
-        display: grid;
     }
     .bot-row {
         transition: background-color var(--dur-1) var(--ease);
@@ -7031,7 +7247,6 @@ body.viewer-open {
     .bot-row.active:hover {
         background: var(--selected);
     }
-    .sb-row,
     .sp-item,
     .td-row,
     .nav-row,
@@ -7040,7 +7255,6 @@ body.viewer-open {
     .provider-card {
         transition: background-color var(--dur-1) var(--ease);
     }
-    .sb-row:hover,
     .sp-item:hover,
     .nav-row:hover,
     .act-row:hover:not(:disabled),
@@ -7073,7 +7287,8 @@ body.viewer-open {
         color: #fff;
         opacity: 0.4;
     }
-    #btnSettings.active {
+    .space.active,
+    .space.active:hover {
         background: var(--selected);
         color: var(--text);
     }
@@ -7095,9 +7310,6 @@ body.viewer-open {
     .bot-row:focus-visible {
         box-shadow: inset var(--focus-ring);
     }
-    .sb-search:focus-within {
-        box-shadow: var(--focus-ring);
-    }
     #composer:focus-within,
     #composer.dragover {
         box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.22);
@@ -7113,31 +7325,21 @@ body.viewer-open {
         width: 20px;
         height: 20px;
     }
-    /* 연결 끊김 표시는 사이드바 아래 설정 행에 있다. 탐색 바의 점은 모바일용이다 */
-    .sb-top .conn-dot:not([hidden]) {
-        display: none;
-    }
     /* 검은 바탕에서도 상자가 보이게 */
     #globalTooltip {
         box-shadow: 0 0 0 1px var(--border-strong);
     }
 
     /* 2) 배치 */
-    /* 제목은 가운데가 아니라 왼쪽에서 시작하고, 버튼들은 그 뒤에 차례로 놓인다 */
-    .sb-top .logo-word {
-        position: static;
-        transform: none;
-        width: auto;
-    }
-    #btnAddBot,
-    #btnHdrComputer {
-        margin-left: 0;
+    /* 추가 버튼은 로고 줄 오른쪽 끝에 남긴다 */
+    #btnAddBot {
+        margin-left: auto;
     }
     /* 아바타와 이름은 헤더 왼쪽에 나란히 놓인다 */
     .hdr-avatar {
         order: 0;
     }
-    #header .hd-name-wrap {
+    .hdr .hd-name-wrap {
         position: relative;
         right: auto;
         bottom: auto;
@@ -7184,23 +7386,30 @@ body.viewer-open {
     }
     .sb-top .logo-word,
     #hdrName,
-    .sp-title {
+    .sp-view.win .sp-title {
         font-size: 16px;
     }
     .sp-title {
         line-height: var(--hdr-h);
     }
+    /* 데스크톱은 스페이스 제목만 왼쪽에 둔다. 설정 창들의 제목은 가운데 그대로 둔다 */
+    #spaceHost > .pane[data-pane="settings"] > .win-host > .sp-view:first-child .sp-title {
+        left: 12px;
+        right: 12px;
+        font-size: var(--fs-t);
+        letter-spacing: 0;
+        text-align: start;
+    }
+    /* 창 제목도 왼쪽에 붙인다. 왼쪽 여백(64px)이 곧 닫기 버튼 자리라 그만큼 띄고 시작한다.
+       저장 버튼이 있는 창은 가운데 정렬 시절 여백(104px)이 남아 있어 함께 맞춘다 */
+    .sp-view.win .sp-title {
+        left: 58px;
+        text-align: start;
+    }
     .hdr-avatar {
         width: 32px;
         height: 32px;
         font-size: 14px;
-    }
-    .sb-search {
-        height: 34px;
-    }
-    .sb-search input {
-        height: 34px;
-        font-size: var(--fs-t);
     }
     .sb-tab {
         height: 36px;
@@ -7267,12 +7476,79 @@ body.viewer-open {
         font-size: 18px;
     }
 
-    /* 4) 창이 이어 붙는 띠. 앱 전체가 가로로 늘어선 띠이고, 넘치면 가로로 스크롤한다.
-       사이드바, 본문, 창들 순서다. 앞쪽 창이 뒤쪽 창보다 위에 놓인다(새 창이 왼쪽 이웃 밑에서 미끄러져 나오도록).
+    /* 4) 창이 이어 붙는 띠. 판마다 가로로 늘어선 띠이고, 넘치면 그 판이 가로로 스크롤한다.
+       판 안은 사이드바, 본문, 창들 순서다. 앞쪽 창이 뒤쪽 창보다 위에 놓인다(새 창이 왼쪽 이웃 밑에서 미끄러져 나오도록).
        창의 층 순서는 ui/windows.js가 정한다. */
-    #app {
+    .pane {
         overflow-x: auto;
         overflow-y: hidden;
+    }
+    /* 스페이스 레일: 띠의 맨 왼쪽에 서고, 띠가 가로로 스크롤해도 제자리에 남는다 */
+    #spaces {
+        position: sticky;
+        left: 0;
+        right: auto;
+        bottom: auto;
+        z-index: 4;
+        flex: none;
+        flex-direction: column;
+        justify-content: flex-start;
+        gap: var(--sp-1);
+        width: var(--rail-w);
+        height: 100%;
+        padding: var(--sp-2);
+        background: var(--bg);
+        border-right: var(--hairline) solid var(--border);
+        pointer-events: auto;
+    }
+    /* 사이드바 접기: 레일 맨 아래. 스페이스 버튼과 같은 칸 폭과 같은 모서리를 쓴다 */
+    #spaces > #btnCollapse {
+        display: inline-flex;
+        width: 100%;
+        height: 40px;
+        margin: auto 0 0;
+        border-radius: var(--radius-m);
+        color: var(--text-secondary);
+    }
+    #spaces > #btnCollapse:hover {
+        background: var(--hover);
+        color: var(--text);
+    }
+    /* 접힌 상태에서는 화살표가 반대쪽(펼치기)을 가리킨다 */
+    body.sb-collapsed #btnCollapse .icon {
+        transform: rotate(180deg);
+    }
+    .space-bar {
+        flex-direction: column;
+        width: 100%;
+        gap: var(--sp-1);
+        padding: 0;
+        border-radius: 0;
+        background: none;
+        box-shadow: none;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+    }
+    .space {
+        width: 100%;
+        height: 40px;
+        border-radius: var(--radius-m);
+    }
+    .space .icon {
+        width: 20px;
+        height: 20px;
+    }
+    .space:active {
+        transform: none;
+    }
+    .space:hover {
+        background: var(--hover);
+        color: var(--text);
+    }
+    .space .conn-dot {
+        top: 6px;
+        right: auto;
+        left: 26px;
     }
     #sidebar {
         z-index: 3;
@@ -7289,6 +7565,10 @@ body.viewer-open {
         display: flex;
         flex: none;
         height: 100%;
+        /* 창은 제 자리에서 오른쪽으로 밀려 들어오므로, 넘치는 부분은 이 상자에서 잘라낸다.
+           상자 바탕을 창 바탕과 같게 두어, 들어오기 전 빈 자리가 구멍처럼 보이지 않게 한다. */
+        overflow: hidden;
+        background: var(--grouped-bg);
     }
     /* 창 폭은 flex-basis가 아니라 width로 준다. 띠의 폭은 창 폭의 합으로 정해지는데,
        WebKit은 그 합을 낼 때 flex-basis를 보지 않고 창 안 내용의 폭을 쓴다(띠가 좁아져 창이 잘린다). */
@@ -7301,31 +7581,75 @@ body.viewer-open {
         height: 100%;
         border-left: var(--hairline) solid var(--separator);
     }
-    /* 열고 닫는 움직임: 창이 차지하는 자리를 0에서 제 폭까지 늘리고(열 때) 다시 0으로 줄인다(닫을 때).
-       창 자체는 제 폭 그대로 왼쪽 이웃 밑에 겹쳐 있다가 드러나므로 안의 내용은 다시 배치되지 않는다.
-       자리가 연속으로 바뀌므로, 남은 폭을 채우는 본문도 뚝 끊기지 않고 같이 늘고 줄어든다.
-       (transform으로 창만 움직이면 본문 폭은 처음이나 끝에 한 번에 바뀐다.) 곡선과 시간은 모바일의 화면 전환과 같다. */
+    /* 창 여닫기: 창은 칸에 놓인 채 판의 폭(띠의 폭)이 220ms 동안 줄거나 는다. 창은 오른쪽 가장자리에
+       붙어 있어 그 폭 변화에 딸려 들어오고, 이웃 칸도 같은 시간으로 폭이 변해 두 경계가 붙은 채 움직인다.
+       자리가 이미 차 있으면 띠 폭이 그대로라 창만 스스로 들어오고(col-in), 나갈 때는 스스로 빠진다(col-out). */
     .sp-view.col-in {
-        animation: colIn var(--nav-dur) var(--nav-ease) backwards;
+        animation: colIn 220ms cubic-bezier(0.25, 0.1, 0.25, 1) backwards;
     }
     .sp-view.col-out {
-        animation: colOut var(--nav-dur) var(--nav-ease) forwards;
+        animation: colOut 220ms cubic-bezier(0.25, 0.1, 0.25, 1) forwards;
         pointer-events: none;
+    }
+    /* 설정 판에 칸이 모자라면 맨 왼쪽 창이 제 폭만큼 왼쪽으로 빠져나간다. 폭은 그대로이고 흐름만 사라져
+       남은 칸이 같은 시간에 왼쪽으로 따라온다(안쪽 내용은 다시 접히지 않는다). */
+    .sp-view.col-away {
+        animation: colAway 220ms cubic-bezier(0.25, 0.1, 0.25, 1) forwards;
+        pointer-events: none;
+    }
+    /* 설정 판에서 오른쪽 창이 닫히면 남은 칸이 오른쪽으로 밀려오고 왼쪽에 새 칸이 드러난다.
+       그 칸도 왼쪽에서 같이 밀려 들어오게 한다(그냥 나타나면 뛰어나온 것처럼 보인다). */
+    .sp-view.col-shift {
+        animation: colShift 220ms cubic-bezier(0.25, 0.1, 0.25, 1) backwards;
+    }
+    /* 설정 판: 창들이 왼쪽부터 차례대로 서고, 마지막 창이 남는 폭을 채운다(목록 + 상세).
+       폭은 animateWidths가 220ms 동안 늘리고 줄여 이웃 칸과 같은 곡선으로 움직인다. */
+    .pane[data-pane="settings"] .win-host {
+        flex: 1 1 auto;
+        /* 창이 많아 남는 폭이 없으면 창은 제 폭(--col-w)을 지키고, 넘치는 만큼 판이 가로로 스크롤한다. */
+        min-width: min-content;
+    }
+    .pane[data-pane="settings"] .win-host > .sp-view:first-child {
+        border-left: 0;
+    }
+    .pane[data-pane="settings"] .win-host > .sp-view:last-child {
+        flex: 1 1 0;
+        width: auto;
+        min-width: var(--col-w);
+    }
+    /* 창을 닫는 동안에는 나가는 창이 아직 DOM에 있어 :last-child를 가로챈다.
+       그동안 남는 창 중 마지막 창이 같은 역할(남는 폭 채우기)을 대신한다. */
+    .pane[data-pane="settings"] .win-host > .sp-view.col-fill {
+        flex: 1 1 0;
+        width: auto;
+        min-width: var(--col-w);
     }
 }
 @keyframes colIn {
     from {
-        margin-left: calc(-1 * var(--w));
+        transform: translateX(100%);
+    }
+}
+@keyframes colShift {
+    from {
+        transform: translateX(calc(-1 * var(--col-w)));
     }
 }
 @keyframes colOut {
+    to {
+        transform: translateX(100%);
+    }
+}
+@keyframes colAway {
     to {
         margin-left: calc(-1 * var(--w));
     }
 }
 @media (prefers-reduced-motion: reduce) {
     .sp-view.col-in,
-    .sp-view.col-out {
+    .sp-view.col-shift,
+    .sp-view.col-out,
+    .sp-view.col-away {
         animation-duration: 1ms;
     }
 }

@@ -51,6 +51,7 @@
             const shell = document.createElement("div");
             shell.className = a.className;
             shell.style.display = "contents";
+            shell.style.visibility = "visible";
             shell.append(root);
             root = shell;
         }

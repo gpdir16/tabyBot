@@ -120,7 +120,7 @@
     function connectScreen() {
         if (C.screenWs && C.screenWs.readyState <= WebSocket.OPEN) return;
         showScreenMsg(t("computerConnecting"), false);
-        const ws = new WebSocket(C.wsUrl("/ws/computer/screen", { agent: C.openBot ? C.openBot.id : C.openUuid }));
+        const ws = new WebSocket(C.wsUrl("/ws/computer/screen", { agent: C.termAgent }));
         ws.binaryType = "blob";
         let sawError = false;
         C.screenWs = ws;

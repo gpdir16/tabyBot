@@ -46,6 +46,7 @@ window.Taby = window.Taby ?? {};
         try {
             history.pushState(state, "", T.windows ? T.windows.urlWith(url) : url);
             T.windows?.noteUrl?.();
+            T.spaces?.noteUrl?.();
             return true;
         } catch {
             return false;
@@ -56,6 +57,7 @@ window.Taby = window.Taby ?? {};
         try {
             history.replaceState(state, "", T.windows ? T.windows.urlWith(url) : url);
             T.windows?.noteUrl?.();
+            T.spaces?.noteUrl?.();
             return true;
         } catch {
             return false;

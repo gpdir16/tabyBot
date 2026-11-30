@@ -2,12 +2,12 @@
 <html lang="ko" data-theme="dark">
     <head>
         <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
         <meta name="color-scheme" content="dark light" />
         <meta name="theme-color" content="#000000" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="black" />
         <meta name="apple-mobile-web-app-title" content="tabyBot" />
         <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="icon" type="image/png" sizes="192x192" href="/assets/icons/icon-192.png" />
@@ -24,7 +24,7 @@
         <script src="assets/vendor/purify.min.js"></script>
         <script src="assets/vendor/highlight.min.js"></script>
     </head>
-    <body>
+    <body data-space="chat">
         <!-- 인라인 SVG 아이콘 스프라이트 (외부 아이콘 폰트 금지) -->
         <svg xmlns="http://www.w3.org/2000/svg" style="display: none" aria-hidden="true">
             <symbol id="i-plus" viewBox="0 0 24 24">
@@ -93,6 +93,15 @@
                     <rect x="2.5" y="4" width="19" height="13" rx="2" />
                     <path d="M8.5 20.5h7M12 17v3.5" />
                 </g>
+            </symbol>
+            <symbol id="i-chat" viewBox="0 0 24 24">
+                <path
+                    d="M6.5 5h11a3 3 0 0 1 3 3v6.5a3 3 0 0 1-3 3H11l-4.5 3v-3a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3Z"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linejoin="round"
+                />
             </symbol>
             <symbol id="i-table" viewBox="0 0 24 24">
                 <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
@@ -343,111 +352,131 @@
         </svg>
 
         <div id="app">
-            <!-- ── 사이드바 ─────────────────────────── -->
-            <aside id="sidebar" aria-label="tabyBot sidebar">
-                <div class="sb-top">
-                    <button id="btnCollapse" class="btn-icon" data-i18n-tip="collapse" data-i18n-aria="collapse" aria-expanded="true">
-                        <svg class="icon"><use href="#i-chevron" /></svg>
-                        <span id="mobileConnDot" class="conn-dot" hidden></span>
-                    </button>
-                    <span class="logo-word">tabyBot</span>
-                    <button id="btnAddBot" class="btn-icon" data-i18n-tip="newMenu" data-i18n-aria="newMenu">
-                        <svg class="icon"><use href="#i-plus" /></svg>
+            <!-- 스페이스 막대: 버튼은 등록된 스페이스에서 만든다(ui/spaces/main.js).
+                 데스크톱은 왼쪽 레일, 휴대폰은 화면 아래 막대다. -->
+            <nav id="spaces" data-i18n-aria="spaces">
+                <div class="pblur flip" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                <div class="space-bar">
+                    <!-- 검색은 스페이스가 아니고 ⌘K 오버레이다(ui/search.js). 스페이스 버튼은 이 앞에 붙는다 -->
+                    <button id="btnSearch" class="space" data-i18n-tip="search" data-i18n-aria="search">
+                        <svg class="icon"><use href="#i-search" /></svg>
                     </button>
                 </div>
-
-                <div class="sb-search">
-                    <svg class="icon icon-sm" aria-hidden="true"><use href="#i-search" /></svg>
-                    <input
-                        id="searchInput"
-                        type="text"
-                        data-i18n-ph="searchPlaceholder"
-                        autocomplete="off"
-                        spellcheck="false"
-                        enterkeyhint="search"
-                    />
-                    <kbd>⌘K</kbd>
-                    <button id="btnSearchClose" class="sb-search-close" type="button" data-i18n-aria="close" hidden>
-                        <svg class="icon"><use href="#i-x" /></svg>
-                    </button>
-                </div>
-                <!-- 모바일 목록 화면 아래에 뜨는 검색 버튼. 데스크톱에서는 숨는다 -->
-                <button id="btnSearchFab" class="sb-search-fab" type="button" data-i18n-aria="searchPlaceholder">
-                    <svg class="icon"><use href="#i-search" /></svg>
+                <!-- 사이드바 접기: 레일 맨 아래. 띄지 않는 자리라 스페이스 버튼과 섞이지 않는다 -->
+                <button id="btnCollapse" class="btn-icon" data-i18n-tip="collapse" data-i18n-aria="collapse" aria-expanded="true">
+                    <svg class="icon"><use href="#i-chevron-left" /></svg>
                 </button>
+            </nav>
 
-                <div id="folderTabs" class="sb-tabs" role="tablist" aria-label="agent folders" hidden></div>
-                <nav id="botList" class="sb-scroll" aria-label="agents"></nav>
-
-                <div class="sb-bottom">
-                    <button id="btnSettings" class="sb-row">
-                        <svg class="icon icon-sm"><use href="#i-settings" /></svg>
-                        <span data-i18n="settings"></span>
-                        <span id="connDot" class="conn-dot" hidden></span>
-                    </button>
-                </div>
-                <div id="sbResize" class="sb-resize" aria-hidden="true"></div>
-            </aside>
-
-            <!-- ── 메인 ─────────────────────────────── -->
-            <div id="sbScrim" class="sb-scrim"></div>
-            <main id="main">
-                <header id="header">
-                    <div class="pblur" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-                    <button id="btnMenu" class="btn-icon btn-menu" data-i18n-tip="menu" data-i18n-aria="menu" aria-expanded="false">
-                        <svg class="icon"><use href="#i-menu" /></svg>
-                    </button>
-                    <span id="hdrAvatar" class="hdr-avatar"></span>
-                    <div class="hd-name-wrap">
-                        <span id="hdrName"></span>
-                    </div>
-                    <button id="btnHdrInfo" class="btn-icon hidden" data-i18n-tip="activityTitle" data-i18n-aria="activityTitle">
-                        <svg class="icon"><use href="#i-info" /></svg>
-                    </button>
-                    <button id="btnHdrComputer" class="btn-icon" data-i18n-tip="computerOpenTip" data-i18n-aria="computerOpenTip">
-                        <svg class="icon"><use href="#i-monitor" /></svg>
-                    </button>
-                </header>
-
-                <div id="scroller">
-                    <div id="thread" class="thread"></div>
-                    <section id="todosPage" class="todos-page thread" hidden aria-label="todos" tabindex="-1"></section>
-                </div>
-
-                <button id="jumpLatest" class="jump-latest">
-                    <svg class="icon icon-sm"><use href="#i-arrow-down" /></svg>
-                </button>
-
-                <div id="composerWrap">
-                    <div class="pblur flip" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-                    <div id="composer" class="composer">
-                        <div id="chips" class="chips hidden"></div>
-                        <div class="composer-row">
-                            <button id="btnAttach" class="btn-icon" data-i18n-tip="attachImage" data-i18n-aria="attachImage">
-                                <svg class="icon"><use href="#i-paperclip" /></svg>
-                            </button>
-                            <button
-                                id="btnHandoff"
-                                class="btn-icon hidden"
-                                data-i18n-tip="todosAssignLabel"
-                                data-i18n-aria="todosAssignLabel"
-                                aria-haspopup="menu"
-                                aria-expanded="false"
-                            >
-                                <span class="at-sign" aria-hidden="true">@</span>
-                            </button>
-                            <input id="fileInput" type="file" multiple hidden />
-                            <textarea id="composerInput" rows="1" enterkeyhint="send" data-i18n-ph="sendPlaceholder"></textarea>
-                            <button id="btnSend" class="btn-send" disabled data-i18n-tip="send" data-i18n-aria="send">
-                                <svg class="icon"><use href="#i-send" /></svg>
+            <!-- 스페이스 판: 스페이스마다 자기 판을 가지고, 창(.win-host)도 판 안에 산다.
+                 판은 내용을 지우지 않고 감추기만 하므로 스크롤과 입력, 열린 창이 그대로 남는다. -->
+            <div id="spaceHost">
+                <!-- 채팅: 대화 목록 + 대화 -->
+                <section class="pane" data-pane="chat">
+                    <!-- ── 사이드바(대화 목록) ─────────────────────────── -->
+                    <aside id="sidebar" aria-label="tabyBot sidebar">
+                        <div class="sb-top">
+                            <span class="logo-word">tabyBot</span>
+                            <button id="btnAddBot" class="btn-icon" data-i18n-tip="newMenu" data-i18n-aria="newMenu">
+                                <svg class="icon"><use href="#i-plus" /></svg>
                             </button>
                         </div>
-                    </div>
-                </div>
 
-                <!-- 봇 컴퓨터 페이지(/c/<uuid>): 화면 스트림 + 터미널 -->
-                <section id="computerPage" class="computer-page" hidden aria-label="computer" tabindex="-1"></section>
-            </main>
+                        <!-- 폴더 탭 줄: 폴더는 여기서 고르고, 새로 만들기는 오른쪽 + 메뉴에서 한다 -->
+                        <div class="sb-tabs-row">
+                            <div id="folderTabs" class="sb-tabs" role="tablist" aria-label="agent folders"></div>
+                        </div>
+                        <nav id="botList" class="sb-scroll" aria-label="agents"></nav>
+
+                        <div id="sbResize" class="sb-resize" aria-hidden="true"></div>
+                    </aside>
+
+                    <!-- ── 메인(대화) ─────────────────────────────── -->
+                    <div id="sbScrim" class="sb-scrim"></div>
+                    <main id="main">
+                        <header id="header" class="hdr">
+                            <div class="pblur" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                            <button id="btnMenu" class="btn-icon btn-menu" data-i18n-tip="menu" data-i18n-aria="menu" aria-expanded="false">
+                                <svg class="icon"><use href="#i-menu" /></svg>
+                            </button>
+                            <span id="hdrAvatar" class="hdr-avatar"></span>
+                            <div class="hd-name-wrap">
+                                <span id="hdrName"></span>
+                            </div>
+                        </header>
+
+                        <div id="scroller" class="space-scroll">
+                            <div id="thread" class="thread"></div>
+                        </div>
+
+                        <button id="jumpLatest" class="jump-latest">
+                            <svg class="icon icon-sm"><use href="#i-arrow-down" /></svg>
+                        </button>
+
+                        <!-- 입력 도크: 스페이스가 바꾸면 #composerWrap이 이 자리로 옮겨 온다 -->
+                        <div id="composerDock" class="pane-dock">
+                            <div id="composerWrap">
+                                <div class="pblur flip" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                                <div id="composer" class="composer">
+                                    <div id="chips" class="chips hidden"></div>
+                                    <div class="composer-row">
+                                        <button id="btnAttach" class="btn-icon" data-i18n-tip="attachImage" data-i18n-aria="attachImage">
+                                            <svg class="icon"><use href="#i-paperclip" /></svg>
+                                        </button>
+                                        <button
+                                            id="btnHandoff"
+                                            class="btn-icon hidden"
+                                            data-i18n-tip="todosAssignLabel"
+                                            data-i18n-aria="todosAssignLabel"
+                                            aria-haspopup="menu"
+                                            aria-expanded="false"
+                                        >
+                                            <span class="at-sign" aria-hidden="true">@</span>
+                                        </button>
+                                        <input id="fileInput" type="file" multiple hidden />
+                                        <textarea id="composerInput" rows="1" enterkeyhint="send" data-i18n-ph="sendPlaceholder"></textarea>
+                                        <button id="btnSend" class="btn-send" disabled data-i18n-tip="send" data-i18n-aria="send">
+                                            <svg class="icon"><use href="#i-send" /></svg>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </main>
+                </section>
+
+                <!-- 검색 오버레이(⌘K): 본문은 ui/search.js가 #overlayRoot에 만든다 -->
+
+                <!-- 할 일 -->
+                <section class="pane" data-pane="todos">
+                    <div class="pane-main">
+                        <header class="hdr pane-hdr">
+                            <div class="pblur" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                            <span class="hdr-title" data-i18n="todos"></span>
+                        </header>
+                        <div id="todosScroll" class="space-scroll">
+                            <section id="todosPage" class="todos-page thread" aria-label="todos" tabindex="-1"></section>
+                        </div>
+                        <div id="todosDock" class="pane-dock"></div>
+                    </div>
+                </section>
+
+                <!-- 컴퓨터: 봇의 컴퓨터 한 대(화면 스트림, 파일, 터미널). 에이전트와 묶이지 않는다 -->
+                <section class="pane" data-pane="computer">
+                    <div class="pane-main">
+                        <header id="cmpHeader" class="hdr pane-hdr">
+                            <div class="pblur" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                            <span class="hdr-title" data-i18n="computer"></span>
+                            <span id="cmpStatus" class="cp-status"></span>
+                            <div id="cmpTabs" class="cp-tabs" role="tablist"></div>
+                        </header>
+                        <section id="computerPage" class="computer-page" aria-label="computer" tabindex="-1"></section>
+                    </div>
+                </section>
+
+                <!-- 설정: 설정 창들이 이 판을 채운다 -->
+                <section class="pane" data-pane="settings"></section>
+            </div>
         </div>
 
         <!-- 온보딩: 초기 설정이 안 된 경우에만 앱 전체를 덮는 전용 페이지 -->
@@ -533,6 +562,8 @@
         <script src="assets/js/ui/computer/screen.js"></script>
         <script src="assets/js/ui/computer/terminal.js"></script>
         <script src="assets/js/ui/computer/main.js"></script>
+        <script src="assets/js/ui/spaces/main.js"></script>
+        <script src="assets/js/ui/search.js"></script>
         <script src="assets/js/ui/onboarding/auth.js"></script>
         <script src="assets/js/ui/onboarding/steps.js"></script>
         <script src="assets/js/ui/onboarding/models.js"></script>

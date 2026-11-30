@@ -233,7 +233,7 @@
     let loadingMore = false;
     let loadingOlder = false;
     scroller.addEventListener("scroll", () => {
-        if (loadingMore || scroller.scrollTop > LOAD_MORE_PX || !C.chatVisible() || C.restorePending) return;
+        if (loadingMore || scroller.scrollTop > LOAD_MORE_PX || !C.chatVisible()) return;
         const id = String(state.state.currentId);
         const from = renderFrom.get(id) ?? 0;
         const c = state.currentConv();
@@ -262,7 +262,7 @@
     // 화면 창은 MAX_WINDOW_TURNS 안에서 유지되므로 수천 행이 쌓이지 않는다.
     let loadingNewer = false;
     scroller.addEventListener("scroll", () => {
-        if (!C.chatVisible() || C.restorePending || loadingNewer) return;
+        if (!C.chatVisible() || loadingNewer) return;
         const c = state.currentConv();
         if (!c || c.windowed === false || (c.turnsNewer <= 0 && !c.newerGap)) return;
         const bottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;

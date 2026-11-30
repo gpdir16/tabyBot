@@ -222,14 +222,14 @@
         C.trackForm(form);
         // 모바일에서는 자동 포커스를 하지 않는다. 창이 미끄러져 들어오는 중에 포커스하면
         // iOS가 입력을 보이게 하려고 화면을 밀어 전환이 깨지고 창이 반쯤 잘린다.
-        if (isNew && !T.windows.isMobile()) requestAnimationFrame(() => nameInput.focus());
+        if (isNew && !T.windows.isMobile()) requestAnimationFrame(() => nameInput.focus({ preventScroll: true }));
         return form;
     }
 
     function buildFolders(body, win) {
         const s = state.state.settings || {};
         const sec = T.h("div", { class: "set-section" });
-        sec.append(T.h("div", { class: "set-desc", text: t(s.foldersInList ? "foldersDescInList" : "foldersDesc") }));
+        sec.append(T.h("div", { class: "set-desc", text: t("foldersDesc") }));
         const folders = folderList();
         if (!folders.length) sec.append(T.h("div", { class: "set-desc", text: t("foldersEmpty") }));
         else {

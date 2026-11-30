@@ -27,13 +27,6 @@
         return "s";
     }
 
-    // 설정 창 하나를 연다. opt: 없음(목록), 탭 이름, 또는 { tab, agentId, folderId, folderNew, folderChat, from }.
-    // 이미 열려 있으면 그 창을 보인다. 연 창을 돌려준다.
-    function open(opt) {
-        const o = typeof opt === "object" && opt ? opt : { tab: opt };
-        return T.windows.open(idFor(o), { from: o.from });
-    }
-
     // 예전 설정 주소(/s, /s/<탭>, /s/agents/<id>)가 가리키던 창들. 설정 주소가 아니면 null.
     function legacyIds(pathname) {
         const path = pathname || "";
@@ -126,10 +119,32 @@
         });
     }
 
+    // 설정 스페이스의 기본 화면을 준비한다: 그 판에 창이 하나도 없으면 목록 창을 연다.
+    // 목록은 창이 아니라 이 판의 기본 화면이다(닫기 버튼도 없다). 상세 창을 모두 닫으면 목록으로 돌아온다.
+    // 예전 설정 주소(/s/<탭>, /s/agents/<id>)로 들어왔으면 그 창들을 연다.
+    function openList() {
+        if (T.windows.count("settings")) return;
+        const ids = legacyIds(location.pathname) || ["s"];
+        let from = null;
+        // 설정 스페이스는 판이 곧 화면이다. 판에 들어올 때 창이 오른쪽에서 날아오면 스페이스 전환에 움직임이 붙는다.
+        for (const id of ids) from = T.windows.open(id, { from, anim: false }) || from;
+        // 주소는 /s로 정리하고, 연 창 목록만 남긴다.
+        T.util.replaceUrl("/s");
+    }
+
+    // 설정 스페이스로 간다. o에 탭이나 에이전트가 있으면 그 창도 함께 연다.
+    function openSettings(opt) {
+        const o = typeof opt === "object" && opt ? opt : { tab: opt };
+        T.spaces.go("settings");
+        if (o.tab || o.agentId || o.folderId || o.folderNew) T.windows.open(idFor(o), { from: o.from });
+    }
+
     T.settingsUI = {
         init,
-        open,
-        isOpen: () => T.windows.list().some(isSettingsWin),
+        open: openSettings,
+        openList,
+        // 설정 스페이스가 지금 화면인가.
+        isOpen: () => T.spaces?.space?.() === "settings",
         legacyIds,
         // 아래 항목은 나중에 로드되는 모듈이 채우므로 쓰는 시점에 읽는다.
         oauthSection: (...args) => C.oauthSection(...args),
