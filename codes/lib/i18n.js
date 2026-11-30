@@ -24,6 +24,21 @@ const MESSAGES = {
         ko: "중지했습니다.",
         ja: "停止しました。",
     },
+    secret_delete_ask: {
+        en: 'Delete the stored secret "{name}"? This cannot be undone.',
+        ko: '저장된 시크릿 "{name}"을(를) 삭제할까요? 되돌릴 수 없어요.',
+        ja: "保存されたシークレット「{name}」を削除しますか？元に戻せません。",
+    },
+    secret_delete_yes: {
+        en: "Delete",
+        ko: "삭제",
+        ja: "削除",
+    },
+    secret_delete_no: {
+        en: "Cancel",
+        ko: "취소",
+        ja: "キャンセル",
+    },
     schedule_no_output: {
         en: "(no output)",
         ko: "(출력 없음)",

@@ -220,6 +220,7 @@
                 options: msg.options,
                 expiresAt: msg.expiresAt,
                 secret: msg.secret,
+                confirm: msg.confirm,
             });
             notifyIncoming(msg.conversationId, msg.question || "", `ask-${msg.askId || ""}`, "", msg.speaker);
         },

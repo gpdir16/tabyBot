@@ -130,6 +130,7 @@
             options: Array.isArray(a.options) ? a.options : [],
             expiresAt: a.expiresAt || null,
             secret: a.secret || null, // 시크릿 입력 요청이면 이름. 값은 상태에 남기지 않는다
+            confirm: a.confirm === true, // 확인 질문이면 선택지만(자유 입력 없음)
             answer: null, // 사용자가 선택한 답변({choiceIndex}|{text})
             resolved: false,
         });
@@ -195,6 +196,8 @@
                     out.options = Array.isArray(m.options) ? m.options : [];
                     out.expiresAt = typeof m.expiresAt === "string" ? m.expiresAt : null;
                     out.secret = m.secret || null;
+                    // 확인 질문(시크릿 삭제 등)은 자유 입력 없이 선택지만 그린다.
+                    out.confirm = m.confirm === true;
                     out.answer = m.answer || null;
                     out.resolved = m.resolved === true;
                     out.error = m.error || null;

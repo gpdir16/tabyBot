@@ -325,11 +325,66 @@
         if (text) card.append(T.h("div", { class: "ask-answer", text }));
     }
 
+    // 질문 카드의 선택지 버튼들. 고르면 onPick({ choiceIndex })로 답한다.
+    function askOptionButtons(ask, onPick) {
+        const opts = T.h("div", { class: "ask-opts" });
+        ask.options.forEach((label, i) => {
+            opts.append(
+                T.h("button", {
+                    class: `ask-opt${ask.answer && ask.answer.choiceIndex === i ? " selected" : ""}`,
+                    text: label,
+                    onclick() {
+                        onPick({ choiceIndex: i });
+                    },
+                }),
+            );
+        });
+        return opts;
+    }
+
+    // 자유 입력 줄. 확인 질문(confirm)에는 쓰지 않는다.
+    function askInputRow(ask, sendText) {
+        const secret = Boolean(ask.secret);
+        const input = T.h("input", {
+            // 비밀번호 관리자가 강력한 비밀번호를 제안하지 않게 type=text로 두고 점으로 가린다.
+            class: `ask-input${secret ? " secret-masked" : ""}`,
+            type: "text",
+            name: secret ? "secret-value" : null,
+            autocomplete: "off",
+            autocapitalize: "off",
+            autocorrect: "off",
+            spellcheck: secret ? "false" : null,
+            "data-lpignore": secret ? "true" : null,
+            "data-1p-ignore": secret ? "true" : null,
+            "data-bwignore": secret ? "true" : null,
+            "data-protonpass-ignore": secret ? "true" : null,
+            "data-form-type": secret ? "other" : null,
+            placeholder: secret ? t("secretAskPlaceholder") : t("askInputPlaceholder"),
+            onkeydown(e) {
+                e.stopPropagation();
+                if (e.key === "Enter") sendText();
+            },
+        });
+        const sendBtn = T.h(
+            "button",
+            {
+                class: "ask-send",
+                "data-tip": t("send"),
+                "aria-label": t("send"),
+                onclick() {
+                    sendText();
+                },
+            },
+            [T.icon("send")],
+        );
+        return { row: T.h("div", { class: "ask-row" }, [input, sendBtn]), input };
+    }
+
     function buildAskCard(original) {
         // 서버 정본에는 아직 답이 반영되지 않았을 수 있다. 방금 보낸 답을 우선 보여 준다.
         const overlay = original.askId ? C.askOverlay.get(original.askId) : null;
         const ask = overlay ? { ...original, ...overlay } : original;
-        const card = T.h("div", { class: "ask-card", dataset: { askId: ask.askId, expires: ask.expiresAt || "" } });
+        const card = T.h("div", { class: `ask-card${ask.confirm ? " confirm" : ""}`, dataset: { askId: ask.askId, expires: ask.expiresAt || "" } });
         const q = T.h("div", { class: "ask-q" });
         if (ask.secret) {
             // 시크릿 이름은 라벨이므로 마크다운으로 해석하지 않는다.
@@ -344,58 +399,15 @@
 
         // askId가 없는 예전 기록은 서버에 답할 대상이 없으므로 입력칸 없이 상태만 남긴다.
         if (!done() && ask.askId) {
-            if (ask.options.length) {
-                const opts = T.h("div", { class: "ask-opts" });
-                ask.options.forEach((label, i) => {
-                    opts.append(
-                        T.h("button", {
-                            class: `ask-opt${ask.answer && ask.answer.choiceIndex === i ? " selected" : ""}`,
-                            text: label,
-                            onclick() {
-                                answer({ choiceIndex: i });
-                            },
-                        }),
-                    );
-                });
-                card.append(opts);
+            if (ask.options.length) card.append(askOptionButtons(ask, answer));
+            // 확인 질문(시크릿 삭제 등)은 선택지만 남긴다. 자유 입력은 의도치 않은 답을 만들기 쉽다.
+            if (!ask.confirm) {
+                const { row, input } = askInputRow(ask, sendText);
+                card.append(row);
+                if (ask.secret) card.append(T.h("div", { class: "ask-hint", text: t("secretAskHint") }));
+                // Enter에서 input blur로 인한 이벤트 유실 방지: 카드에 입력 보관
+                card._input = input;
             }
-            const secret = Boolean(ask.secret);
-            const input = T.h("input", {
-                // 비밀번호 관리자가 강력한 비밀번호를 제안하지 않게 type=text로 두고 점으로 가린다.
-                class: `ask-input${secret ? " secret-masked" : ""}`,
-                type: "text",
-                name: secret ? "secret-value" : null,
-                autocomplete: "off",
-                autocapitalize: "off",
-                autocorrect: "off",
-                spellcheck: secret ? "false" : null,
-                "data-lpignore": secret ? "true" : null,
-                "data-1p-ignore": secret ? "true" : null,
-                "data-bwignore": secret ? "true" : null,
-                "data-protonpass-ignore": secret ? "true" : null,
-                "data-form-type": secret ? "other" : null,
-                placeholder: secret ? t("secretAskPlaceholder") : t("askInputPlaceholder"),
-                onkeydown(e) {
-                    e.stopPropagation();
-                    if (e.key === "Enter") sendText();
-                },
-            });
-            const sendBtn = T.h(
-                "button",
-                {
-                    class: "ask-send",
-                    "data-tip": t("send"),
-                    "aria-label": t("send"),
-                    onclick() {
-                        sendText();
-                    },
-                },
-                [T.icon("send")],
-            );
-            card.append(T.h("div", { class: "ask-row" }, [input, sendBtn]));
-            if (ask.secret) card.append(T.h("div", { class: "ask-hint", text: t("secretAskHint") }));
-            // Enter에서 input blur로 인한 이벤트 유실 방지: 카드에 입력 보관
-            card._input = input;
         } else {
             card.classList.add("done");
             appendAnswerSummary(card, ask);

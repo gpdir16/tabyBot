@@ -533,7 +533,8 @@ function parseToolArgs(tc) {
 // answer/error/resolved는 뒤따르는 도구 결과에서 나온다. 결과가 아직 없으면 답을 기다리는 카드다.
 function askMessageFromToolCall(tc, result, at) {
     const name = tc?.function?.name;
-    if (name !== "user_ask" && name !== "secret_request") return null;
+    // user_ask: 모델이 묻는 질문, secret_request: 시크릿 입력, secret_delete: 삭제 확인(시스템이 묻는다).
+    if (name !== "user_ask" && name !== "secret_request" && name !== "secret_delete") return null;
     const args = parseToolArgs(tc);
     if (!args) return null;
     const secret = name === "secret_request";
@@ -542,14 +543,24 @@ function askMessageFromToolCall(tc, result, at) {
     // 화면 카드는 짧은 질문(meta.question)을 쓰고, 분리된 설명은 앞선 발화로 낸다.
     const question = String(meta.question || (secret ? args.name : args.question) || "").trim();
     if (!question) return null;
+    // 선택지는 시스템이 만든 것이 우선이다(삭제 확인처럼 인자에 없는 경우).
+    const options =
+        Array.isArray(meta.options) && meta.options.length
+            ? meta.options.map(String)
+            : secret
+              ? []
+              : Array.isArray(args.options)
+                ? args.options.map(String)
+                : [];
     const msg = {
         role: "ask",
         askId: typeof meta.askId === "string" ? meta.askId : null,
         question,
         preamble: typeof meta.preamble === "string" ? meta.preamble.trim() : "",
-        options: secret ? [] : Array.isArray(args.options) ? args.options.map(String) : [],
+        options,
         expiresAt: typeof meta.expiresAt === "string" ? meta.expiresAt : null,
         secret: secret ? String(args.name || "") : null,
+        confirm: meta.confirm === true,
         answer: null,
         resolved: result != null,
         ...(at ? { at } : {}),
@@ -557,6 +568,9 @@ function askMessageFromToolCall(tc, result, at) {
     if (result) {
         if (result.saved === true) msg.answer = { secretSaved: true };
         else if (typeof result.text === "string" && result.text) msg.answer = { text: result.text };
+        // 확인 질문(삭제 승인/거절)은 결과가 선택지로만 돌아온다.
+        else if (msg.confirm && result.ok === true && options.length) msg.answer = { choiceIndex: 0 };
+        else if (msg.confirm && result.cancelled === true && options.length > 1) msg.answer = { choiceIndex: 1 };
         else if (result.error) msg.error = String(result.error);
     }
     return msg;

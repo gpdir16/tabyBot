@@ -1749,6 +1749,13 @@ kbd {
     background: rgba(10, 132, 255, 0.12);
     color: var(--text);
 }
+/* 삭제 같은 확인 질문: 첫 선택지(되돌릴 수 없는 쪽)를 붉게 보여 준다. */
+.ask-card.confirm .ask-opt:first-child {
+    color: var(--danger);
+}
+.ask-card.confirm .ask-opt:first-child:hover:not(:disabled) {
+    background: rgba(255, 69, 58, 0.12);
+}
 .ask-row {
     display: flex;
     gap: var(--sp-2);

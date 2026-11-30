@@ -102,6 +102,7 @@ export function listPendingAsks() {
             options: e.options,
             todoId: e.todoId || undefined,
             secret: e.secret?.name,
+            ...(e.confirm ? { confirm: true } : {}),
         }));
 }
 
@@ -118,7 +119,7 @@ export function cancelPendingAsk(sessionKey, reason = "aborted") {
     return settleAndNotify(entry, `__CANCELLED__:${reason}`);
 }
 
-export function askUser({ sessionKey, question, options = [], todoId = null, secret = null, onCreate = null }) {
+export function askUser({ sessionKey, question, options = [], todoId = null, secret = null, confirm = false, onCreate = null }) {
     const key = String(sessionKey);
     cancelPendingAsk(key, "superseded");
 
@@ -129,6 +130,8 @@ export function askUser({ sessionKey, question, options = [], todoId = null, sec
         options: options.map((o) => String(o)),
         todoId: todoId ? String(todoId) : null,
         secret: secret ? { name: secret.name, id: null, once: secret.once === true } : null,
+        // 확인 질문: 자유 입력 없이 선택지만 남긴다(되돌릴 수 없는 작업 앞에서 산만해지지 않게).
+        confirm: confirm === true,
         settled: false,
         resolve: null,
     };
@@ -147,6 +150,7 @@ export function askUser({ sessionKey, question, options = [], todoId = null, sec
         options: entry.options,
         todoId: entry.todoId || undefined,
         secret: entry.secret?.name,
+        ...(entry.confirm ? { confirm: true } : {}),
     });
     // 화면 이력에 질문 카드를 남길 수 있게 생성 직후 메타데이터를 알린다. 답을 기다리기 전에 호출된다.
     onCreate?.({
@@ -154,6 +158,7 @@ export function askUser({ sessionKey, question, options = [], todoId = null, sec
         question: entry.question,
         options: entry.options,
         secret: entry.secret?.name || null,
+        ...(entry.confirm ? { confirm: true } : {}),
     });
 
     return promise.then((raw) => {

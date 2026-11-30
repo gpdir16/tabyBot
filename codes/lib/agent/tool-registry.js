@@ -6,7 +6,7 @@ import { todoToolDefinitions, executeTodoTool } from "../tools/todo-tool.js";
 import { stopTodoScheduler } from "../todos/scheduler.js";
 import { sendFileToolDefinitions, executeSendFileTool } from "../tools/send-file-tool.js";
 import { userAskToolDefinitions, executeUserAskTool } from "../tools/user-ask-tool.js";
-import { secretToolDefinitions, executeSecretRequest } from "../tools/secret-tool.js";
+import { secretToolDefinitions, executeSecretDelete, executeSecretRename, executeSecretRequest } from "../tools/secret-tool.js";
 import { prepareToolSecrets, redactDeep, redactText } from "../secrets/vault.js";
 import { userSayToolDefinitions, executeUserSayTool } from "../tools/user-say-tool.js";
 import { progressToolDefinitions, executeProgressTool } from "../tools/progress-tool.js";
@@ -86,6 +86,8 @@ async function runTool(name, args, ctx) {
         if (name === "send_file") return await executeSendFileTool(name, args, ctx);
         if (name === "user_ask") return await executeUserAskTool(name, args, ctx);
         if (name === "secret_request") return await executeSecretRequest(name, args, ctx);
+        if (name === "secret_delete") return await executeSecretDelete(name, args, ctx);
+        if (name === "secret_rename") return await executeSecretRename(name, args, ctx);
         if (name === "user_say") return await executeUserSayTool(args, ctx);
         if (name === "report_progress") return await executeProgressTool(args, ctx);
         if (name === "consult_agent") return await executeConsultAgent(name, args, ctx);
