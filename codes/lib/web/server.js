@@ -18,6 +18,7 @@ import { registerSecretsRoutes } from "./routes/secrets.js";
 import { registerAgentsRoutes } from "./routes/agents.js";
 import { registerSettingsRoutes } from "./routes/settings.js";
 import { registerTodosRoutes } from "./routes/todos.js";
+import { registerStorageRoutes } from "./routes/storage.js";
 
 const PUBLIC_DIR = path.join(CODES_DIR, "public");
 // 계정이 만들어져 있으면 세션 인증이 켜진다. 계정이 없으면 열려 있다(첫 방문에 생성 유도).
@@ -45,6 +46,7 @@ export function startWebServer() {
     registerSettingsRoutes(router);
     registerAgentsRoutes(router);
     registerTodosRoutes(router);
+    registerStorageRoutes(router);
     registerComputerRoutes(router);
 
     const server = http.createServer((req, res) => router.handle(req, res));

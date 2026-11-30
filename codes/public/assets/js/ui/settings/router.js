@@ -11,7 +11,7 @@
 
     let putChain = Promise.resolve();
 
-    const TABS = ["general", "browser", "folders", "notices", "model", "account", "efficiency", "selfimprovement", "skills", "mcp", "secrets"];
+    const TABS = ["general", "storage", "folders", "notices", "model", "account", "efficiency", "selfimprovement", "skills", "mcp", "secrets"];
 
     // 설정 창인지(목록 "s"와 "s."로 시작하는 종류).
     function isSettingsWin(win) {
@@ -45,8 +45,8 @@
             }
             return ["s", `s.agent:${id}`];
         }
-        // 프로바이더 탭은 모델과 프로바이더 탭으로 합쳐졌다.
-        const tab = m[1] === "provider" ? "model" : m[1];
+        // 프로바이더 탭은 모델과 프로바이더 탭으로 합쳐졌고, 브라우저 탭은 저장공간 탭으로 합쳐졌다.
+        const tab = m[1] === "provider" ? "model" : m[1] === "browser" ? "storage" : m[1];
         if (!TABS.includes(tab)) return null;
         return ["s", `s.${tab}`];
     }

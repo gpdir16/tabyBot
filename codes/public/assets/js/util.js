@@ -14,12 +14,20 @@ window.Taby = window.Taby ?? {};
         return i === -1 ? s : s.slice(0, i).trim();
     }
 
+    const SIZE_UNITS = ["B", "KB", "MB", "GB", "TB"];
+
+    // 바이트를 읽기 쉬운 단위로 바꿨다. 디스크 전체처럼 큰 값은 GB·TB로, 파일은 KB·MB로 보인다.
     function formatSize(bytes) {
         const size = Number(bytes);
         if (!Number.isFinite(size) || size < 0) return "";
-        if (size < 1024) return `${size} B`;
-        if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
-        return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+        let value = size;
+        let unit = 0;
+        while (value >= 1024 && unit < SIZE_UNITS.length - 1) {
+            value /= 1024;
+            unit += 1;
+        }
+        if (unit === 0) return `${Math.round(value)} B`;
+        return `${value >= 100 ? Math.round(value) : value.toFixed(1)} ${SIZE_UNITS[unit]}`;
     }
 
     // 첨부 칩에 보일 파일 종류(확장자 우선, 없으면 MIME 하위 타입).

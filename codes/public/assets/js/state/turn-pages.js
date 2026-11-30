@@ -120,5 +120,18 @@
         });
     }
 
-    T.turnPages = { put, get, cleanup, clearConv, clearAll, key: pageKey };
+    // 설정 > 저장공간: 보관 중인 구갂 수(바이트는 브라우저 저장소 사용량에 포함된다).
+    async function count() {
+        const db = await openDb();
+        if (!db) return 0;
+        return new Promise((resolve) => {
+            const tx = db.transaction(STORE, "readonly");
+            const req = tx.objectStore(STORE).count();
+            req.onsuccess = () => resolve(Number(req.result || 0));
+            req.onerror = () => resolve(0);
+            req.onabort = () => resolve(0);
+        });
+    }
+
+    T.turnPages = { put, get, cleanup, clearConv, clearAll, count, key: pageKey };
 })(window.Taby);

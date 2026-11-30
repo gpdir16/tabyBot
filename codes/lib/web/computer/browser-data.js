@@ -21,6 +21,11 @@ function pathsOf(user) {
     };
 }
 
+// 설정 > 저장공간이 쓸 경로들(프로필·다운로드·추적·쿠키).
+export function browserPaths() {
+    return pathsOf(camofoxUser());
+}
+
 // 디렉터리 전체 크기. 읽는 사이 사라진 파일과 심볼릭 링크는 건너뛴다.
 function dirSize(dir) {
     let total = 0;
