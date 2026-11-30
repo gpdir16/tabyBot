@@ -23,7 +23,7 @@ import {
     stripAttachedFiles,
     userMessageIdsOf,
 } from "../agent/history/messages.js";
-import { isInternalHintText, isSilentMarkedText } from "../agent/history/messages.js";
+import { isInternalHintText, isSilentMarkedText, deliveredAttachmentsFromMessages } from "../agent/history/messages.js";
 
 // ── 대화 인덱스: 에이전트당 하나의 스레드. 디스크는 user/session/<agent-uuid>/. ──
 
@@ -668,8 +668,12 @@ export function toDisplayTurns(rawTurns) {
         const messages = (turn?.messages || []).flatMap((m, mi) =>
             displayMessage(m, legacyQueuedSeen, toolResults, firstTextIdx, mi, saySeen, liveTurn),
         );
-        if (messages.some((m) => m.role === "user" || m.role === "assistant" || m.role === "ask" || m.role === "notice"))
-            turns.push({ ...turn, messages });
+        if (messages.some((m) => m.role === "user" || m.role === "assistant" || m.role === "ask" || m.role === "notice")) {
+            // 예전 기록이나 중단 후 이어 돌린 턴은 턴 첨부 목록이 비였거나 일부만 담겼다.
+            // 도구 결과에 남은 첨부로 되살려 화면에 파일이 보이게 한다.
+            const attachments = turn.attachments?.length ? turn.attachments : deliveredAttachmentsFromMessages(turn?.messages);
+            turns.push({ ...turn, messages, ...(attachments.length ? { attachments } : {}) });
+        }
     }
     collapseDuplicateUserMessages(turns);
     return turns;

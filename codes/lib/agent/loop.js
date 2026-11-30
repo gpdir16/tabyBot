@@ -9,7 +9,7 @@ import { clearFileReadCache } from "../tools/file.js";
 import { countMessagesTokens, countRequestTokens, countTokens } from "./context.js";
 import { learnTokenScale } from "../llm/token-estimate.js";
 import { firstAgentId, firstAgent, getAgent } from "../agents-store.js";
-import { buildPendingUserMessages } from "./history/messages.js";
+import { buildPendingUserMessages, deliveredAttachmentsFromMessages } from "./history/messages.js";
 import { EMPTY_REPLY_HINT, PROGRESS_NUDGE_HINT, QUIET_EMPTY_HINT, SILENT_TO_USER_HINT } from "./session.js";
 import { purgeOnceSecrets } from "./user-ask.js";
 
@@ -42,23 +42,6 @@ function providerKey(provider) {
         provider.openRouterPins?.[provider.model] || "",
         ...(provider.autoModelCandidates || []),
     ].join("\u0000");
-}
-
-function deliveredAttachmentsFromMessages(messages) {
-    const seen = new Set();
-    const attachments = [];
-    for (const message of messages || []) {
-        if (message?.role !== "tool" || typeof message.content !== "string") continue;
-        try {
-            const attachment = JSON.parse(message.content)?.attachment;
-            if (!attachment?.id || seen.has(attachment.id)) continue;
-            seen.add(attachment.id);
-            attachments.push(attachment);
-        } catch {
-            // 도구 결과가 JSON이 아니면 첨부 메타데이터가 없는 결과로 처리한다.
-        }
-    }
-    return attachments;
 }
 
 // 모델이 마커 앞뒤에 잡담을 붙여도 침묵 의사로 인정한다. 마커가 있으면 전달하지 않는다.

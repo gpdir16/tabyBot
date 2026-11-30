@@ -61,6 +61,27 @@ export function turnToMessages(turn) {
     return Array.isArray(turn?.messages) ? turn.messages : [];
 }
 
+// 턴 안의 도구 결과(send_file 등)에서 웹 화면에 보여 줄 첨부 메타데이터를 모은다.
+// 실행이 중간에 끊겨 이어 돌아간 턴은 저장된 턴의 attachments가 뒷부분만 담기므로, 메시지에서 다시 모아야 한다.
+export function deliveredAttachmentsFromMessages(messages) {
+    const seen = new Set();
+    const attachments = [];
+    for (const message of messages || []) {
+        if (message?.role !== "tool" || typeof message.content !== "string") continue;
+        // 대부분의 도구 결과에는 첨부가 없다. 파싱 전에 싼 문자열 검사로 걸러 낸다.
+        if (!message.content.includes('"attachment"')) continue;
+        try {
+            const attachment = JSON.parse(message.content)?.attachment;
+            if (!attachment?.id || seen.has(attachment.id)) continue;
+            seen.add(attachment.id);
+            attachments.push(attachment);
+        } catch {
+            // 도구 결과가 JSON이 아니면 첨부 메타데이터가 없는 결과로 처리한다.
+        }
+    }
+    return attachments;
+}
+
 export function extractTurnMessages(messages, fromIndex) {
     return messages
         .slice(fromIndex)

@@ -1,5 +1,12 @@
 // 진행 중인 턴의 저장: 대기 메시지, 체크포인트, 중단 복구, 완료 기록.
-import { RECOVERABLE_TURN_STATUSES, cloneStoredMessage, isStandalonePendingTurn, sanitizeTurnStats, userMessageIdsOf } from "./messages.js";
+import {
+    RECOVERABLE_TURN_STATUSES,
+    cloneStoredMessage,
+    deliveredAttachmentsFromMessages,
+    isStandalonePendingTurn,
+    sanitizeTurnStats,
+    userMessageIdsOf,
+} from "./messages.js";
 import { loadChatHistory, replaceChatHistory } from "./sessions.js";
 import { writePreview } from "./preview.js";
 
@@ -203,6 +210,9 @@ export function appendChatTurn(chatId, turnMessages, extra = {}) {
     const recovery = Array.isArray(extra.baseMessages);
     const storedMessages = turnMessages.map(cloneStoredMessage);
     const messages = recovery ? [...extra.baseMessages.map(cloneStoredMessage), ...storedMessages] : storedMessages;
+    // 이어 돌린 실행(중단 후 재개)은 result.deliveredAttachments에 앞 실행의 첨부가 없다.
+    // 저장되는 메시지 전체에서 다시 모아 첨부가 기록에서 빠지지 않게 한다.
+    const attachments = extra.deliveredAttachments?.length ? extra.deliveredAttachments : deliveredAttachmentsFromMessages(messages);
     placeRunTurn(
         turns,
         {
@@ -210,7 +220,7 @@ export function appendChatTurn(chatId, turnMessages, extra = {}) {
             at: new Date().toISOString(),
             messages,
             ...(stats ? { stats } : {}),
-            ...(extra.deliveredAttachments?.length ? { attachments: extra.deliveredAttachments } : {}),
+            ...(attachments.length ? { attachments } : {}),
         },
         { turnId: extra.turnId || null, recovery },
     );

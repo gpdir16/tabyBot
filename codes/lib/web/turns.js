@@ -19,6 +19,7 @@ import {
     removePendingUserTurn,
     isUserMessageInRunTurn,
 } from "../agent/chat-history.js";
+import { deliveredAttachmentsFromMessages } from "../agent/history/messages.js";
 import {
     beginAgentSession,
     endAgentSession,
@@ -135,16 +136,22 @@ function storableTurnMessages(turnMessages, { messageId = null, displayText = nu
 }
 
 function saveChatTurn(sessionKey, result, { turnId, messageId, displayText, attachments, baseMessages }) {
-    if (!result?.turnMessages?.length) return;
+    if (!result?.turnMessages?.length) return [];
     try {
-        appendChatTurn(sessionKey, storableTurnMessages(result.turnMessages, { messageId, displayText, attachments }), {
+        const stored = storableTurnMessages(result.turnMessages, { messageId, displayText, attachments });
+        // 이어 돌린 실행이면 앞 실행에서 보낸 파일이 result.deliveredAttachments에 없다.
+        // 저장되는 메시지 전체에서 첨부를 다시 모아 기록과 화면이 어긋나지 않게 한다.
+        const delivered = deliveredAttachmentsFromMessages(baseMessages ? [...baseMessages, ...stored] : stored);
+        appendChatTurn(sessionKey, stored, {
             turnId,
             stats: result.stats,
-            deliveredAttachments: result.deliveredAttachments,
+            deliveredAttachments: delivered,
             baseMessages,
         });
+        return delivered;
     } catch (err) {
         console.error("Chat history save failed:", err?.stack || err);
+        return [];
     }
 }
 
@@ -164,7 +171,15 @@ function persistCompletedTurn({
     if (!hasConversation(sessionKey)) return;
     const skipPersist = automated && isUnremarkableAutoTurn(result);
     if (!skipPersist) {
-        saveChatTurn(sessionKey, result, { turnId, messageId, displayText, attachments, baseMessages: resumed ? recoveryBaseMessages : null });
+        const delivered = saveChatTurn(sessionKey, result, {
+            turnId,
+            messageId,
+            displayText,
+            attachments,
+            baseMessages: resumed ? recoveryBaseMessages : null,
+        });
+        // turn_done 이벤트에도 저장본과 같은 첨부 목록을 실어야 라이브 버블에 파일이 바로 나타난다.
+        if (delivered.length) result.deliveredAttachments = delivered;
         // 자동 턴이 답을 못 받고 끝난 것(빈 답, 라운드 소진)은 끊긴 턴이 아니다. 재시작 때 다시 돌리지 않는다.
         if (result?.error && !isStoppedByUser(result) && !(automated && isReplyFailure(result))) markChatTurnInterrupted(sessionKey);
     }

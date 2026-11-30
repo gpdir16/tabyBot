@@ -33,19 +33,8 @@
         const flat = [];
         c.turns.forEach((turn, ti) => {
             const messages = turn.messages || [];
-            let lastAssistant = -1;
-            messages.forEach((message, index) => {
-                if (message.role === "assistant") lastAssistant = index;
-            });
             messages.forEach((m, index) => {
-                flat.push({
-                    m,
-                    turn,
-                    t: ti,
-                    mi: index,
-                    stats: turn.stats,
-                    attachments: index === lastAssistant ? turn.attachments || [] : [],
-                });
+                flat.push({ m, turn, t: ti, mi: index, stats: turn.stats });
             });
         });
         // 서버 히스토리의 role:"tool" 메시지(JSON 원문)는 화면에 버블로 그리지 않는다.
@@ -60,6 +49,18 @@
             if (f.m.role === "user" && text.includes("[tabybot-scheduled]")) return false;
             return true;
         });
+        // 에이전트가 보낸 파일(턴 첨부)은 턴의 마지막 "보이는" assistant 버블에만 붙인다.
+        // 기록상의 마지막 assistant 발화가 화면에서 빠지는 경우(빈 본문, 침묵 마커)에 붙이면 파일이 사라진다.
+        const lastAssistantOfTurn = new Map();
+        for (const f of visible) {
+            f.attachments = [];
+            if (f.m.role === "assistant") lastAssistantOfTurn.set(f.turn, f);
+        }
+        for (const f of lastAssistantOfTurn.values()) {
+            const atts = f.turn.attachments;
+            if (atts?.length) f.attachments = atts;
+        }
+
         // 통계 푸터는 턴의 마지막 보이는 assistant 버블에만 단다. 중간 발화마다 달리지 않게.
         const lastOfTurn = new Map();
         visible.forEach((f, i) => {
