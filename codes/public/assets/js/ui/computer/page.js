@@ -126,49 +126,8 @@
         const screenStage = T.h("div", { class: "cp-stage" }, [C.canvas, C.screenMsg, kbdInput, cursorEl, tools]);
         const screenPane = T.h("div", { class: "cp-pane cp-screen" }, [screenStage]);
 
-        /* 파일 탭: 컨테이너 안의 폴더·파일 목록과 미리보기 */
-        const fileUp = T.h(
-            "button",
-            {
-                class: "btn-icon cp-tool",
-                "data-tip": t("computerFilesUp"),
-                "aria-label": t("computerFilesUp"),
-                onclick: () => {
-                    if (C.fileParent) void loadFiles(C.fileParent);
-                },
-            },
-            [T.icon("arrow-left")],
-        );
-        const filePathInput = T.h("input", {
-            class: "cp-filepath",
-            type: "text",
-            spellcheck: "false",
-            autocomplete: "off",
-            "aria-label": t("computerFilesPath"),
-            placeholder: t("computerFilesPath"),
-            onkeydown(e) {
-                e.stopPropagation();
-                if (e.key === "Enter") void loadFiles(e.target.value);
-            },
-        });
-        const fileRefresh = T.h(
-            "button",
-            {
-                class: "btn-icon cp-tool",
-                "data-tip": t("computerFilesRefresh"),
-                "aria-label": t("computerFilesRefresh"),
-                onclick: () => void loadFiles(filePathInput.value || C.fileDir || ""),
-            },
-            [T.icon("refresh")],
-        );
-        const fileList = T.h("div", { class: "cp-filelist", role: "list" });
-        const fileView = T.h("div", { class: "cp-fileview hidden" });
-        const fileMsg = T.h("div", { class: "cp-msg hidden" });
-        const filePane = T.h("div", { class: "cp-pane cp-files" }, [
-            T.h("div", { class: "cp-filebar" }, [fileUp, filePathInput, fileRefresh]),
-            T.h("div", { class: "cp-filebody" }, [fileList, fileView]),
-            fileMsg,
-        ]);
+        /* 파일 탭: Finder처럼 위치 목록 + 상세 목록 + 미리보기(ui/computer/files/) */
+        const filePane = T.compFiles.create();
 
         /* 터미널 탭 */
         const restartBtn = T.h("button", { class: "btn-icon cp-tool", title: t("computerRestart"), onclick: () => C.restartTerminal() }, [
@@ -192,11 +151,6 @@
             screenPane,
             filePane,
             termPane,
-            fileList,
-            fileView,
-            fileMsg,
-            filePathInput,
-            fileUp,
             termHost,
             startBtn,
             kbdInput,
@@ -286,107 +240,58 @@
         else T.ctxmenu.open({ anchor: btn, items });
     }
 
-    /* ── 파일 탭 ──────────────────────────────────────────── */
-    let fileSeq = 0;
-    let previewSeq = 0;
-
-    C.fileDir = null;
-    C.fileParent = null;
+    /* ── 파일 탭: 화면은 ui/computer/files/가 맡는다 ────────── */
     C.pendingFilePath = null;
+    C.pendingRoute = null;
 
-    function renderFileRows(entries) {
-        const list = C.els.fileList;
-        list.replaceChildren();
-        if (!entries.length) {
-            list.append(T.h("div", { class: "cp-fileempty", text: t("computerFilesEmpty") }));
-            return;
-        }
-        for (const e of entries) {
-            const row = T.h(
-                "button",
-                {
-                    type: "button",
-                    class: "cp-file-row",
-                    role: "listitem",
-                    dataset: { path: e.path },
-                    onclick() {
-                        if (e.kind === "dir") void loadFiles(e.path);
-                        else void showFile(e);
-                    },
-                },
-                [
-                    T.icon(e.kind === "dir" ? "folder" : "file", "icon-sm"),
-                    T.h("span", { class: "cp-file-name", text: e.name }),
-                    e.kind === "file" ? T.h("span", { class: "cp-file-size", text: T.util.formatSize(e.size) }) : null,
-                ],
-            );
-            list.append(row);
-        }
+    // 주소 파라미터: c=탭(files|terminal), p=폴더, t=1(휴지통). 화면 탭은 기본값이다.
+    function routeFromUrl() {
+        const q = new URLSearchParams(location.search);
+        const tab = q.get("c");
+        return {
+            tab: tab === "files" || tab === "terminal" ? tab : "screen",
+            path: q.get("p") || "",
+            trash: q.get("t") === "1",
+        };
     }
 
-    async function showFile(entry) {
-        const seq = ++previewSeq;
-        const view = C.els.fileView;
-        view.classList.remove("hidden");
-        for (const el of C.els.fileList.children) el.classList.toggle("on", el.dataset?.path === entry.path);
-        view.replaceChildren(
-            T.h("div", { class: "cp-fileview-head" }, [
-                T.h("span", { class: "cp-file-name", text: entry.name || entry.path }),
-                T.h("a", {
-                    class: "cp-filedl",
-                    href: T.api.containerFileHref(entry.path),
-                    download: entry.name || "",
-                    text: t("computerFilesDownload"),
-                }),
-            ]),
-        );
-        if (/\.(png|jpe?g|gif|webp)$/i.test(entry.name || "")) {
-            view.append(T.h("img", { class: "cp-fileimage", src: T.api.containerFileHref(entry.path, true), alt: entry.name || "" }));
-            return;
+    function writeRoute(mode) {
+        if (T.spaces?.space?.() !== "computer") return;
+        const params = new URLSearchParams(location.search);
+        const keys = ["c", "p", "t"];
+        const before = keys.map((k) => params.get(k) || "").join("\u0000");
+        keys.forEach((k) => {
+            params.delete(k);
+        });
+        const tab = C.activeTab || "screen";
+        if (tab !== "screen") params.set("c", tab);
+        if (tab === "files") {
+            const files = T.compFiles?.state;
+            if (files?.mode === "trash") params.set("t", "1");
+            else if (files?.dir) params.set("p", files.dir);
         }
-        const note = T.h("div", { class: "cp-filenote", text: t("computerFilesLoading") });
-        view.append(note);
-        try {
-            const r = await T.api.containerFileText(entry.path);
-            if (seq !== previewSeq) return;
-            if (r?.binary) {
-                note.textContent = t("computerFilesBinary");
-                return;
-            }
-            note.remove();
-            view.append(T.h("pre", { class: "cp-filetext", text: String(r?.text ?? "") }));
-            if (r?.truncated) view.append(T.h("div", { class: "cp-filenote", text: t("computerFilesTruncated") }));
-        } catch (err) {
-            if (seq !== previewSeq) return;
-            note.textContent = T.api.errorText(err, t("computerFilesFailed"));
-        }
+        if (before === keys.map((k) => params.get(k) || "").join("\u0000")) return;
+        const qs = params.toString();
+        const url = `${location.pathname}${qs ? `?${qs}` : ""}`;
+        if (mode === "push") T.util.pushUrl(url);
+        else T.util.replaceUrl(url);
     }
 
-    async function loadFiles(rawPath) {
-        if (!C.els.fileList) return;
-        const seq = ++fileSeq;
-        previewSeq++;
-        C.setMsg(C.els.fileMsg, t("computerFilesLoading"));
-        try {
-            const r = await T.api.containerFiles(rawPath);
-            if (seq !== fileSeq) return;
-            C.fileDir = r?.path || null;
-            C.fileParent = r?.parent || null;
-            C.els.filePathInput.value = r?.path || "";
-            C.els.fileView.classList.add("hidden");
-            C.els.fileView.replaceChildren();
-            if (r?.kind === "file") {
-                C.els.fileList.replaceChildren();
-                C.setMsg(C.els.fileMsg, "");
-                await showFile({ path: r.path, name: r.name, size: r.size, kind: "file" });
-                return;
-            }
-            renderFileRows(Array.isArray(r?.entries) ? r.entries : []);
-            C.setMsg(C.els.fileMsg, "");
-        } catch (err) {
-            if (seq !== fileSeq) return;
-            C.setMsg(C.els.fileMsg, T.api.errorText(err, t("computerFilesFailed")));
+    function pickTab(o) {
+        if (o.filePath) {
+            C.activeTab = "files";
+            C.pendingFilePath = String(o.filePath);
+            C.pendingRoute = null;
+            return;
         }
+        if (o.tab === "files" || o.tab === "terminal" || o.tab === "screen") {
+            C.activeTab = o.tab;
+            C.pendingRoute = null;
+            return;
+        }
+        const route = routeFromUrl();
+        C.activeTab = route.tab;
+        C.pendingRoute = route;
     }
 
     function openFilesAt(path) {
@@ -394,7 +299,8 @@
         setTab("files");
     }
 
-    function setTab(tab) {
+    function setTab(tab, opt) {
+        const o = opt || {};
         C.activeTab = tab;
         C.els.tabScreen.classList.toggle("active", tab === "screen");
         C.els.tabFiles.classList.toggle("active", tab === "files");
@@ -405,13 +311,20 @@
         C.els.screenPane.classList.toggle("hidden", tab !== "screen");
         C.els.filePane.classList.toggle("hidden", tab !== "files");
         C.els.termPane.classList.toggle("hidden", tab !== "terminal");
+        if (tab === "files") {
+            const pending = C.pendingFilePath;
+            const route = C.pendingRoute;
+            C.pendingFilePath = null;
+            C.pendingRoute = null;
+            if (pending) T.compFiles?.show(pending);
+            else T.compFiles?.route?.(route || {});
+            if (o.url !== false) writeRoute("replace");
+            return;
+        }
+        if (o.url !== false) writeRoute("replace");
         if (!C.termAgent) return;
         if (tab === "screen") {
             C.connectScreen();
-        } else if (tab === "files") {
-            const pending = C.pendingFilePath;
-            C.pendingFilePath = null;
-            if (pending || !C.fileDir) void loadFiles(pending ?? "");
         } else {
             C.focusTermOnReady = true;
             C.connectTerminal();
@@ -461,8 +374,9 @@
     C.isOpen = isOpen;
     C.build = build;
     C.setTab = setTab;
+    C.pickTab = pickTab;
+    C.writeRoute = writeRoute;
     C.openFilesAt = openFilesAt;
-    C.loadFiles = loadFiles;
     C.wsUrl = wsUrl;
     C.setMsg = setMsg;
     C.errorText = errorText;

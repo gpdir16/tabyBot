@@ -22,15 +22,11 @@
         T.sidebar?.syncRoute?.();
         C.els.status.textContent = "";
         document.title = `${t("computer")} · tabyBot`;
-        if (o.filePath) {
-            C.activeTab = "files";
-            C.pendingFilePath = String(o.filePath);
-        } else if (o.tab === "files" || o.tab === "terminal" || o.tab === "screen") {
-            C.activeTab = o.tab;
-        }
+        // 탭은 명시한 값 > 주소의 값(c=...) 순서로 정한다.
+        C.pickTab(o);
         C.drawn = true;
         C.checkStatus();
-        C.setTab(C.activeTab || "screen");
+        C.setTab(C.activeTab || "screen", { url: false });
         focusPage();
     }
 
@@ -79,6 +75,8 @@
         close,
         park,
         openFile,
+        // 지금 화면(탭 + 파일 위치)을 주소에 쓴다. 파일 관리자가 폴더를 옮길 때 부른다.
+        syncUrl: (mode) => C.writeRoute(mode),
         isOpen: C.isOpen,
     };
 

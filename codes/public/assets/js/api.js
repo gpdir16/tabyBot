@@ -247,7 +247,30 @@
         storageData: () => request("/api/storage/data"),
         storageClear: (target) => request("/api/storage/clear", { method: "POST", json: { target } }),
         computerRaiseWindow: (user, tabId) => request("/api/computer/windows/raise", { method: "POST", json: { user, tabId } }),
-        containerFiles: (path) => request(`/api/computer/files?path=${enc(path || "")}`),
+        containerFiles: (path, opt = {}) => {
+            const qs = new URLSearchParams({ path: String(path || "") });
+            if (opt.hidden) qs.set("hidden", "1");
+            if (opt.sort) qs.set("sort", opt.sort);
+            if (opt.order) qs.set("order", opt.order);
+            return request(`/api/computer/files?${qs.toString()}`);
+        },
+        containerRoots: () => request("/api/computer/files/roots"),
+        containerMkdir: (path, name) => request("/api/computer/files/mkdir", { method: "POST", json: { path, name } }),
+        containerRename: (path, name) => request("/api/computer/files/rename", { method: "POST", json: { path, name } }),
+        containerTransfer: (paths, dest, mode) =>
+            request("/api/computer/files/copy", { method: "POST", json: { paths, dest, mode: mode || "copy" } }),
+        containerWriteText: (path, text, mtime) => request("/api/computer/files/write", { method: "POST", json: { path, text, mtime } }),
+        containerUpload: (dir, file) =>
+            request(`/api/computer/files/upload?path=${enc(dir || "")}`, {
+                method: "POST",
+                raw: file,
+                rawType: file.type || "application/octet-stream",
+                rawName: file.name,
+            }),
+        containerTrash: (paths) => request("/api/computer/files/trash", { method: "POST", json: { paths } }),
+        containerTrashList: () => request("/api/computer/files/trash"),
+        containerRestore: (ids) => request("/api/computer/files/trash/restore", { method: "POST", json: { ids } }),
+        containerPurge: (ids, all) => request("/api/computer/files/trash/purge", { method: "POST", json: all ? { all: true } : { ids } }),
         containerFileText: (path) => request(`/api/computer/files/text?path=${enc(path || "")}`),
         resolveContainerPaths: (paths) => request("/api/computer/files/resolve", { method: "POST", json: { paths: paths || [] } }),
         containerFileHref: (path, inline) => {
