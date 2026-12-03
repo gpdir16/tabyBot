@@ -3,8 +3,7 @@ import { defaultPreset, ensurePresets } from "../model-presets.js";
 import { normalizeThinkingLevel } from "../user-settings.js";
 import { restartUpdateScheduler } from "../update/scheduler.js";
 
-// nsfwLevel/approvalLevel은 에이전트가 스스로 완화할 수 없게 config_set에서 제외한다
-// (웹 설정에서만 변경 가능).
+// 생성 정책과 보안 설정은 에이전트가 스스로 바꿀 수 없게 config_set에서 제외한다. 사용자는 설정 화면에서만 바꿀 수 있다.
 const ALLOWED_KEYS = new Set(["language", "thinkingLevel", "updateCheckEnabled"]);
 
 export const configToolDefinitions = [

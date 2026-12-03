@@ -4,15 +4,7 @@ import { CODES_DIR } from "../paths.js";
 import { readMemoryFile, readAgentMemoryFile, formatAgentMemoryFilesListForPrompt, agentMemoryFilePath, agentMemoryDirPath } from "../memory-file.js";
 import { firstAgent, formatPeerAgentsForPrompt, getAgent } from "../agents-store.js";
 import { loadAgentConfig, loadUserConfig } from "../config-loader.js";
-import {
-    getNsfwLevel,
-    buildNsfwPolicyText,
-    nsfwPolicyLabel,
-    getApprovalLevel,
-    buildApprovalPolicyText,
-    approvalPolicyLabel,
-    normalizeContextTriggerPercent,
-} from "../user-settings.js";
+import { buildGenerationPolicyVars, normalizeContextTriggerPercent } from "../user-settings.js";
 import { formatTodosForPrompt } from "../todos/store.js";
 import { estimateContentTokens } from "../llm/vision.js";
 import { estimateTextTokens, tokenScale } from "../llm/token-estimate.js";
@@ -95,6 +87,7 @@ function buildSystemMessageContent({
 } = {}) {
     const template = loadSystemPromptTemplate();
     const rt = runtimeInfo || {};
+    const config = loadUserConfig();
     const pastSessions = formatPastSessionsForPrompt(rt.sessionKey);
     const todoBlocks = formatTodosForPrompt(rt.agentId);
     const vars = {
@@ -102,7 +95,7 @@ function buildSystemMessageContent({
         FILESYSTEM_BLOCK: buildFilesystemPromptBlock(),
         SKILLS_LIST: formatSkillsListForPrompt(),
         SECRETS_LIST: formatSecretsForPrompt(),
-        RUNTIME_INFO: buildRuntimeInfoLine({ ...rt, language: loadUserConfig().language }),
+        RUNTIME_INFO: buildRuntimeInfoLine({ ...rt, language: config.language }),
         MEMORY: loadMemoryForPrompt({ truncateMemory, maxMemoryChars }),
         AGENT_MEMORY_PATH: agentMemoryFilePath(rt.agentId || firstAgent()?.id),
         AGENT_MEMORY_DIR: agentMemoryDirPath(rt.agentId || firstAgent()?.id),
@@ -111,9 +104,7 @@ function buildSystemMessageContent({
         AGENT_MEMORY: agentMemoryText(rt.agentId, { truncateMemory, maxMemoryChars }),
         PEER_AGENTS: peerAgentsText(rt.agentId),
         PAST_SESSIONS_LIST: pastSessions,
-        // 단계 이름을 제목 대신 본문 첫 줄에 둔다. 설정을 바꾸면 이 절 전체가 갱신 블록으로 나간다.
-        NSFW_POLICY: `Current: ${nsfwPolicyLabel(getNsfwLevel(loadUserConfig()))}\n${buildNsfwPolicyText(getNsfwLevel(loadUserConfig()))}`,
-        APPROVAL_POLICY: `Current: ${approvalPolicyLabel(getApprovalLevel(loadUserConfig()))}\n${buildApprovalPolicyText(getApprovalLevel(loadUserConfig()))}`,
+        ...buildGenerationPolicyVars(config),
         TODO_LIST: todoBlocks.list,
         TODO_SUGGEST_LIST: todoBlocks.suggestions,
         SCHEDULE_JOBS: todoBlocks.jobs,

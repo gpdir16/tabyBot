@@ -40,7 +40,6 @@
             apiKey: "",
             model: "",
             nsfw: s.nsfwLevel || "strict",
-            approval: s.approvalLevel || "user",
         };
         idx = 0;
         saving = false;
@@ -189,7 +188,6 @@
                 provider,
                 onboardingDismissed: false,
                 nsfwLevel: C.draft.nsfw,
-                approvalLevel: C.draft.approval,
             });
             const bs = await T.api.bootstrap();
             T.state.state.bootstrap = bs;

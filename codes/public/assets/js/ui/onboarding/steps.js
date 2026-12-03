@@ -139,11 +139,10 @@
         }
     }
 
-    /* ── 단계 4: NSFW / 영구 행위 승인 ──────────────────────── */
+    /* ── 단계 4: NSFW 컨텐츠 수위 ───────────────────────────── */
     function buildPolicyStep(box) {
         const s = T.state.state.settings || {};
         const nsfwNames = { strict: t("nsfwStrict"), moderate: t("nsfwModerate"), explicit: t("nsfwExplicit") };
-        const approvalNames = { user: t("approvalUser"), model: t("approvalModel"), always: t("approvalAlways") };
 
         box.append(
             T.h("div", { class: "set-row" }, [
@@ -155,16 +154,7 @@
                     t("nsfwLevel"),
                 ),
             ]),
-            T.h("div", { class: "set-row" }, [
-                T.h("div", { class: "set-label", text: t("approvalLevel") }),
-                C.pick(
-                    (s.approvalLevels || ["user", "model", "always"]).map((v) => ({ value: v, label: approvalNames[v] || v })),
-                    C.draft.approval,
-                    (v) => (C.draft.approval = v),
-                    t("approvalLevel"),
-                ),
-            ]),
-            T.h("p", { class: "set-desc", text: t("approvalDesc") }),
+            T.h("p", { class: "set-desc", text: t("nsfwDesc") }),
             T.h("p", { class: "set-desc", text: t("onbPolicyNote") }),
         );
     }

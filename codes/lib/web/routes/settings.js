@@ -23,12 +23,12 @@ import { isOpenRouterAlias, resolvedOpenRouterModel } from "../../llm/openrouter
 import { ensureModelMeta, loadModelMeta } from "../../llm/model-meta.js";
 import { getProviderThinkingMeta, normalizeThinkingLevel, thinkingLevelLabel } from "../../thinking-levels.js";
 import {
-    APPROVAL_LEVELS,
+    ACTION_APPROVAL_MODES,
     CONTEXT_TRIGGER_PRESETS,
     NSFW_LEVELS,
     getCompressOnModelChange,
     getContextTriggerPercent,
-    normalizeApprovalLevel,
+    normalizeActionApproval,
     normalizeNsfwLevel,
 } from "../../user-settings.js";
 import { compressBotSessions } from "../../agent/summarize.js";
@@ -358,8 +358,12 @@ function buildSettingsPayload() {
         onboardingDismissed: config.onboardingDismissed === true,
         nsfwLevel: normalizeNsfwLevel(config.nsfwLevel),
         nsfwLevels: NSFW_LEVELS,
-        approvalLevel: normalizeApprovalLevel(config.approvalLevel),
-        approvalLevels: APPROVAL_LEVELS,
+        actionApproval: normalizeActionApproval(config.actionApproval),
+        actionApprovalModes: ACTION_APPROVAL_MODES,
+        bypassEthicalRefusal: config.bypassEthicalRefusal !== false,
+        bypassCaptcha: config.bypassCaptcha !== false,
+        promptInjectionDefense: config.promptInjectionDefense !== false,
+        highSecurityMode: config.highSecurityMode === true,
         contextTriggerPercent: getContextTriggerPercent(config),
         contextTriggerOptions: CONTEXT_TRIGGER_PRESETS,
         retryCountOptions: RETRY_COUNT_OPTIONS,
@@ -414,6 +418,10 @@ const BOOLEAN_FIELDS = [
     "onboardingDismissed",
     "compressOnModelChange",
     "userTodosEnabled",
+    "bypassEthicalRefusal",
+    "bypassCaptcha",
+    "promptInjectionDefense",
+    "highSecurityMode",
 ];
 const MAX_AUTO_MODEL_CANDIDATES = 30;
 
@@ -438,7 +446,10 @@ function applyGeneralFields(config, patch) {
         else delete config.timezone;
     }
     if (patch.nsfwLevel !== undefined) config.nsfwLevel = normalizeNsfwLevel(patch.nsfwLevel);
-    if (patch.approvalLevel !== undefined) config.approvalLevel = normalizeApprovalLevel(patch.approvalLevel);
+    if (patch.actionApproval !== undefined) {
+        if (typeof patch.actionApproval !== "object" || Array.isArray(patch.actionApproval)) return "invalid_action_approval";
+        config.actionApproval = normalizeActionApproval({ ...config.actionApproval, ...patch.actionApproval });
+    }
     if (patch.cacheKeepAlive !== undefined) applyCacheKeepAlive(config, patch);
     return null;
 }

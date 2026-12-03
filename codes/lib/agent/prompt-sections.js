@@ -7,8 +7,12 @@
 // 순서는 블록에 적는 순서다(system.txt에 나오는 순서). 제목은 system.txt의 해당 절 제목을 따르고, 따로 제목이 없는
 // 항목은 내용을 설명하는 이름을 쓴다.
 export const VOLATILE_PROMPT_SECTIONS = [
+    { key: "WORKING_STYLE_POLICY", title: "Working style" },
+    { key: "CAPTCHA_POLICY", title: "CAPTCHA" },
     { key: "NSFW_POLICY", title: "NSFW content policy" },
-    { key: "APPROVAL_POLICY", title: "Permanent-action approval" },
+    { key: "ACTION_APPROVAL_POLICY", title: "Action control" },
+    { key: "INJECTION_DEFENSE_POLICY", title: "Prompt injection defense" },
+    { key: "HIGH_SECURITY_POLICY", title: "High security mode" },
     { key: "SKILLS_LIST", title: "Available skills" },
     { key: "SECRETS_LIST", title: "Stored secrets" },
     { key: "AGENT_MEMORY_FILES_LIST", title: "Bot memory topic files" },

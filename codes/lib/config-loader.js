@@ -55,8 +55,12 @@ export function loadUserConfig() {
         showReplyFooter: true,
         updateCheckEnabled: true,
         onboardingDismissed: false,
+        bypassEthicalRefusal: true,
+        bypassCaptcha: true,
         nsfwLevel: "moderate",
-        approvalLevel: "model",
+        actionApproval: { payments: "ask", deletion: "ask", outbound: "ask", other: "ask" },
+        promptInjectionDefense: true,
+        highSecurityMode: false,
     });
 }
 

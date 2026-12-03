@@ -113,35 +113,7 @@
 
         sec.append(T.h("hr", { class: "divider" }));
 
-        const nsfwLabels = {
-            strict: t("nsfwStrict"),
-            moderate: t("nsfwModerate"),
-            explicit: t("nsfwExplicit"),
-        };
-        sec.append(
-            T.h("div", { class: "set-row" }, [
-                T.h("div", { class: "set-label", text: t("nsfwLevel") }),
-                C.settingSelect(
-                    (s.nsfwLevels || ["strict", "moderate", "explicit"]).map((v) => ({ value: v, label: nsfwLabels[v] || v })),
-                    s.nsfwLevel,
-                    (v) => C.put({ nsfwLevel: v }),
-                    t("nsfwLevel"),
-                ),
-            ]),
-        );
-
-        const approvalLabels = { user: t("approvalUser"), model: t("approvalModel"), always: t("approvalAlways") };
-        sec.append(
-            T.h("div", { class: "set-row" }, [
-                T.h("div", { class: "set-label", text: t("approvalLevel") }),
-                C.settingSelect(
-                    (s.approvalLevels || ["user", "model", "always"]).map((v) => ({ value: v, label: approvalLabels[v] || v })),
-                    s.approvalLevel,
-                    (v) => C.put({ approvalLevel: v }),
-                    t("approvalLevel"),
-                ),
-            ]),
-        );
+        sec.append(C.actionRow(t("generationPolicy"), () => win.open("s.generation")));
 
         body.append(sec);
     }
