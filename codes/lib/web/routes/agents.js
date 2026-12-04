@@ -52,6 +52,8 @@ export function registerAgentsRoutes(router) {
         const result = addAgent({
             name: body.name,
             persona: body.persona,
+            personaMode: body.personaMode,
+            personaDetails: body.personaDetails,
             modelPreset: body.modelPreset,
             model: body.model,
             thinkingLevel: body.thinkingLevel,
@@ -70,6 +72,8 @@ export function registerAgentsRoutes(router) {
         const result = storeUpdateAgent(ctx.params.id, {
             name: body.name,
             persona: body.persona,
+            personaMode: body.personaMode,
+            personaDetails: body.personaDetails,
             modelPreset: body.modelPreset,
             model: body.model,
             thinkingLevel: body.thinkingLevel,

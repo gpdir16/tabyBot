@@ -62,8 +62,22 @@ function loadScopedMemory(raw, { truncateMemory = false, maxMemoryChars = 120000
 function agentIdentityText(agentId) {
     const agent = getAgent(agentId) || firstAgent();
     if (!agent) return "You are tabyBot. Handle general work.";
-    const job = agent.persona?.trim() || "Do the work the user assigned to this agent.";
-    return `You are **${agent.name}** (id: \`${agent.id}\`).\nYour job this turn: ${job}\nStay in this role. Shared tabyBot rules still apply. Private memory: \`${agentMemoryFilePath(agent.id)}\``;
+    const workingStyle = agent.persona?.trim() || "Do the work the user assigned to this agent.";
+    return `You are **${agent.name}** (id: \`${agent.id}\`).\nWorking style: ${workingStyle}\nFollow this working style. Shared tabyBot rules still apply. Private memory: \`${agentMemoryFilePath(agent.id)}\``;
+}
+
+function agentPersonaText(agentId) {
+    const agent = getAgent(agentId) || firstAgent();
+    if (agent?.personaMode !== "roleplay") return "";
+    const details = String(agent.personaDetails || "").trim();
+    const intro = [
+        "- Persona mode: roleplay. Stay in character in every reply, including voice, tone, and reactions.",
+        "- Persona changes voice and style only. The user's request, tool rules, environment rules, safety rules, and settings come first. If they conflict, follow them and keep the persona's flavor.",
+    ].join("\n");
+    if (!details) {
+        return `${intro}\n\n### Persona description\nNo extra persona material is configured. Use the role in Current agent and keep the roleplay tone.`;
+    }
+    return `${intro}\n\n### Persona description\n${details}`;
 }
 
 function agentMemoryText(agentId, opts) {
@@ -101,6 +115,7 @@ function buildSystemMessageContent({
         AGENT_MEMORY_DIR: agentMemoryDirPath(rt.agentId || firstAgent()?.id),
         AGENT_MEMORY_FILES_LIST: formatAgentMemoryFilesListForPrompt(rt.agentId || firstAgent()?.id),
         AGENT_IDENTITY: agentIdentityText(rt.agentId),
+        AGENT_PERSONA: agentPersonaText(rt.agentId),
         AGENT_MEMORY: agentMemoryText(rt.agentId, { truncateMemory, maxMemoryChars }),
         PEER_AGENTS: peerAgentsText(rt.agentId),
         PAST_SESSIONS_LIST: pastSessions,

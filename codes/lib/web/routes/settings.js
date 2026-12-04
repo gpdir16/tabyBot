@@ -66,6 +66,8 @@ export function publicAgent(a) {
         uuid: a.uuid,
         name: a.name,
         persona: a.persona,
+        personaMode: a.personaMode === "roleplay" ? "roleplay" : "default",
+        personaDetails: a.personaDetails || "",
         modelPreset: a.modelPreset || "",
         model: a.model || "",
         thinkingLevel: a.thinkingLevel || "",

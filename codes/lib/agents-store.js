@@ -18,6 +18,8 @@ const MAX_PERSONA = 500;
 const MAX_MODEL = 128;
 const MAX_ID = 24;
 
+const MAX_PERSONA_DETAILS = 8000;
+
 function newUuid() {
     return crypto.randomUUID();
 }
@@ -221,6 +223,41 @@ function normalizeAgentPersona(persona) {
     return { persona: trimmed };
 }
 
+function normalizePersonaMode(value) {
+    const v = String(value || "")
+        .trim()
+        .toLowerCase();
+    return v === "roleplay" ? "roleplay" : "default";
+}
+
+function normalizePersonaDetails(value) {
+    const trimmed = String(value || "")
+        .replace(/\r\n/g, "\n")
+        .trim();
+    if (trimmed.length > MAX_PERSONA_DETAILS) return { error: "persona_details_too_long", max: MAX_PERSONA_DETAILS };
+    return { details: trimmed };
+}
+
+function applyPersonaPatch(agent, patch) {
+    let mode;
+    let details;
+    if (patch.personaMode !== undefined) mode = normalizePersonaMode(patch.personaMode);
+    if (patch.personaDetails !== undefined) {
+        const value = normalizePersonaDetails(patch.personaDetails);
+        if (value.error) return value;
+        details = value.details;
+    }
+    if (mode !== undefined) {
+        if (mode === "roleplay") agent.personaMode = mode;
+        else delete agent.personaMode;
+    }
+    if (details !== undefined) {
+        if (details) agent.personaDetails = details;
+        else delete agent.personaDetails;
+    }
+    return { agent };
+}
+
 // 빈 문자열은 "전역 설정을 따른다"는 뜻. 선택형 오버라이드 공통 규칙.
 function normalizeAgentModel(model) {
     const trimmed = String(model || "").trim();
@@ -289,7 +326,7 @@ function canAddAgent() {
     return listAgents().length < MAX_AGENTS;
 }
 
-export function addAgent({ name, persona, modelPreset, model, thinkingLevel, color, backgroundTasks }) {
+export function addAgent({ name, persona, personaMode, personaDetails, modelPreset, model, thinkingLevel, color, backgroundTasks }) {
     const named = normalizeAgentName(name);
     if (named.error) return named;
     const person = normalizeAgentPersona(persona);
@@ -321,6 +358,8 @@ export function addAgent({ name, persona, modelPreset, model, thinkingLevel, col
         createdAt: new Date().toISOString(),
     };
     if (backgroundTasks === false) agent.backgroundTasks = false;
+    const personaPatch = applyPersonaPatch(agent, { personaMode, personaDetails });
+    if (personaPatch.error) return personaPatch;
     store.agents.push(agent);
     saveAgentsStore(store);
     ensureAgentMemory(id);
@@ -331,7 +370,7 @@ export function updateAgent(id, patch) {
     const store = loadAgentsStore();
     const idx = store.agents.findIndex((a) => a.id === id);
     if (idx < 0) return { error: "not_found" };
-    const current = store.agents[idx];
+    const current = { ...store.agents[idx] };
     if (patch.name !== undefined) {
         const named = normalizeAgentName(patch.name);
         if (named.error) return named;
@@ -342,6 +381,8 @@ export function updateAgent(id, patch) {
         if (person.error) return person;
         current.persona = person.persona;
     }
+    const personaPatch = applyPersonaPatch(current, patch);
+    if (personaPatch.error) return personaPatch;
     if (patch.model !== undefined) {
         const mod = normalizeAgentModel(patch.model);
         if (mod.error) return mod;

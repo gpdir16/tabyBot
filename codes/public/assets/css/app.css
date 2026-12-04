@@ -5965,6 +5965,14 @@ body.resizing {
 .textarea {
     min-height: 96px;
 }
+.textarea.persona-details {
+    min-height: 320px;
+    resize: vertical;
+}
+.textarea.working-style {
+    min-height: 180px;
+    resize: vertical;
+}
 
 /* 상세로 들어가는 행이므로 꺾쇠는 오른쪽을 가리킨다 */
 .td-edit-cue {

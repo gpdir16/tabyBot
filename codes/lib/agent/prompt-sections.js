@@ -17,6 +17,7 @@ export const VOLATILE_PROMPT_SECTIONS = [
     { key: "SECRETS_LIST", title: "Stored secrets" },
     { key: "AGENT_MEMORY_FILES_LIST", title: "Bot memory topic files" },
     { key: "AGENT_IDENTITY", title: "Current agent" },
+    { key: "AGENT_PERSONA", title: "Persona" },
     { key: "PEER_AGENTS", title: "Other agents (this session)" },
     { key: "RUNTIME_INFO", title: "Runtime" },
     { key: "AGENT_MEMORY", title: "Agent memory (this agent only)" },

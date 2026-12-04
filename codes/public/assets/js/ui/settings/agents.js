@@ -54,6 +54,7 @@
         invalid_color: "invalidColor",
         invalid_model_preset: "invalidModelPreset",
         too_many: "lastBotTooltip",
+        persona_details_too_long: "personaDetailsTooLong",
     };
 
     const DEFAULT_PALETTE = ["#0a84ff", "#5e5ce6", "#bf5af2", "#ff375f", "#ff9f0a", "#32d74b", "#64d2ff"];
@@ -111,13 +112,143 @@
         return { row: C.labeledRow(t("agentColor"), swatches), value: () => choice };
     }
 
-    // 페르소나 칸: 머리말이 붙은 입력란 하나. 선택 사항이다.
-    function buildPersonaSection(agent) {
-        const persona = T.h("textarea", { class: "textarea", placeholder: t("personaPlaceholder"), "aria-label": t("persona") });
-        persona.value = agent ? agent.persona || "" : "";
-        persona.addEventListener("keydown", (e) => e.stopPropagation());
-        return { persona, nodes: [T.h("hr", { class: "divider" }), C.fieldOf(t("persona"), persona, t("personaDesc"))] };
+    function buildAdvancedPicker(agent, openScreen) {
+        let persona = agent ? agent.persona || "" : "";
+        let revision = 0;
+        const row = C.navRow(t("advanced"), "", () => openScreen());
+        const touch = () => {
+            revision += 1;
+            row.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+        return {
+            row,
+            revision: () => revision,
+            persona: () => persona,
+            setPersona(next) {
+                persona = String(next ?? "");
+                touch();
+            },
+            values: () => ({ persona }),
+        };
     }
+
+    function buildAdvancedScreen(body, pickerOf) {
+        const picker = pickerOf();
+        if (!picker) return;
+        const persona = T.h("textarea", {
+            class: "textarea working-style",
+            placeholder: t("workingStylePlaceholder"),
+            "aria-label": t("workingStyle"),
+            rows: 8,
+        });
+        persona.value = picker.persona();
+        persona.addEventListener("keydown", (e) => e.stopPropagation());
+        persona.addEventListener("input", () => pickerOf()?.setPersona(persona.value));
+        const section = T.h("div", { class: "set-section" });
+        section.append(C.fieldOf(t("workingStyle"), persona, t("workingStyleDesc")));
+        body.append(section);
+    }
+
+    function buildPersonaPicker(agent, openScreen) {
+        let mode = agent?.personaMode === "roleplay" ? "roleplay" : "default";
+        let details = agent?.personaDetails || "";
+        let revision = 0;
+
+        const row = C.navRow(t("personaMode"), "", () => openScreen());
+        const value = row.querySelector(".nav-val");
+        const sync = () => {
+            value.textContent = t(mode === "roleplay" ? "personaModeRoleplay" : "personaModeDefault");
+        };
+        const touch = () => {
+            revision += 1;
+            row.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+        sync();
+
+        return {
+            row,
+            revision: () => revision,
+            mode: () => mode,
+            details: () => details,
+            setMode(next) {
+                mode = next === "roleplay" ? "roleplay" : "default";
+                sync();
+                touch();
+            },
+            setDetails(next) {
+                details = String(next ?? "");
+                touch();
+            },
+            values: () => ({ personaMode: mode, personaDetails: details }),
+        };
+    }
+
+    function buildPersonaScreen(body, pickerOf) {
+        const picker = pickerOf();
+        if (!picker) return;
+        let mode = picker.mode();
+
+        const modeSelect = C.editorSelect(
+            [
+                { value: "default", label: t("personaModeDefault") },
+                { value: "roleplay", label: t("personaModeRoleplay") },
+            ],
+            mode,
+            t("personaMode"),
+        );
+
+        const details = T.h("textarea", {
+            class: "textarea persona-details",
+            placeholder: t("personaDetailsPlaceholder"),
+            "aria-label": t("personaDetails"),
+            rows: 14,
+        });
+        details.value = picker.details();
+        details.addEventListener("keydown", (e) => e.stopPropagation());
+        details.addEventListener("input", () => pickerOf()?.setDetails(details.value));
+
+        const detailsField = C.fieldOf(t("personaDetails"), details);
+
+        const sync = () => {
+            detailsField.style.display = mode === "roleplay" ? "" : "none";
+        };
+        modeSelect.addEventListener("change", () => {
+            mode = modeSelect.value;
+            pickerOf()?.setMode(mode);
+            sync();
+        });
+        sync();
+
+        const section = T.h("div", { class: "set-section" });
+        section.append(C.labeledRow(t("personaMode"), C.selectWrap(modeSelect)));
+        section.append(T.h("div", { class: "set-desc", text: t("personaModeDesc") }));
+        section.append(detailsField);
+        body.append(section);
+    }
+
+    T.windows.define("persona", (parentId) => {
+        if (!parentId) return null;
+        const parent = () => T.windows.get(parentId);
+        return {
+            title: () => t("persona"),
+            gone: () => !parent(),
+            build(body) {
+                buildPersonaScreen(body, () => parent()?.personaPicker);
+            },
+        };
+    });
+
+    T.windows.define("agentAdvanced", (parentId) => {
+        if (!parentId) return null;
+        const parent = () => T.windows.get(parentId);
+        return {
+            title: () => t("advanced"),
+            gone: () => !parent(),
+            build(body) {
+                buildAdvancedScreen(body, () => parent()?.advancedPicker);
+            },
+        };
+    });
 
     // 백그라운드 작업(자동 체크인, 세션 리뷰, 드림 스윕) 한 번에 끄기. 저장할 때 값을 읽는다.
     function buildBackgroundSwitch(agent) {
@@ -211,10 +342,14 @@
         editor.append(photo.row);
         const colorPicker = buildColorPicker(agent, settings);
         editor.append(colorPicker.row);
-        const personaSection = buildPersonaSection(agent);
-        editor.append(...personaSection.nodes);
+        const personaPicker = buildPersonaPicker(agent, () => win.open(`persona:${win.id}`));
+        win.personaPicker = personaPicker;
+        editor.append(personaPicker.row);
         const backgroundSwitch = buildBackgroundSwitch(agent);
         editor.append(...backgroundSwitch.nodes);
+        const advancedPicker = buildAdvancedPicker(agent, () => win.open(`agentAdvanced:${win.id}`));
+        win.advancedPicker = advancedPicker;
+        editor.append(T.h("hr", { class: "divider" }), advancedPicker.row);
         const label = host.saveLabel || t("save");
         const save = async () => {
             const n = name.value.trim();
@@ -224,9 +359,10 @@
             }
             const body = {
                 name: n,
-                persona: personaSection.persona.value,
                 color: colorPicker.value(),
                 backgroundTasks: backgroundSwitch.value(),
+                ...personaPicker.values(),
+                ...advancedPicker.values(),
                 ...presetPicker.values(),
             };
             await saveAgent(agent, body, host, photo);
@@ -250,7 +386,7 @@
             }
         }
 
-        const changed = C.trackForm(editor, () => `${colorPicker.value()}|${photo.value()}`);
+        const changed = C.trackForm(editor, () => `${colorPicker.value()}|${photo.value()}|${personaPicker.revision()}|${advancedPicker.revision()}`);
         editor.photo = photo;
         editor.changed = changed;
         return editor;
