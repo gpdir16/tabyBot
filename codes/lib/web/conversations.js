@@ -388,6 +388,44 @@ export function getConversationWindow(id, { limit = 40, before = 0, around = nul
     };
 }
 
+// 활동 창: 화면에 보이는 턴(toDisplayTurns)이 아니라 저장된 모든 턴을 센다.
+// 자동 점검·예약 작업처럼 화면 말풍선이 없는 턴도 활동 기록에는 남아야 한다.
+function activityTurnSummary(turn) {
+    const firstUser = (turn?.messages || []).find((m) => m?.role === "user" && typeof m.content === "string");
+    return {
+        at: turn?.at || null,
+        status: turn?.status || null,
+        stats: turn?.stats || null,
+        scheduled: Boolean(firstUser && isScheduledTurnText(firstUser.content)),
+    };
+}
+
+// 활동 창의 턴 목록. turnStart는 전체 원본 턴 배열에서 이 구간의 첫 인덱스다.
+// 목록은 요약만 보내고, 상세는 getTurnDetail(id, index, { raw: true })로 받는다.
+export function getActivityWindow(id, { limit = 40, before = 0 } = {}) {
+    if (!isValidId(id)) return null;
+    const meta = getConversationMeta(id);
+    if (!meta) return null;
+    let raw;
+    try {
+        raw = loadFullChatHistory(id);
+    } catch {
+        raw = [];
+    }
+    const size = Math.min(100, Math.max(1, Math.floor(Number(limit) || 40)));
+    const skip = Math.max(0, Math.floor(Number(before) || 0));
+    const end = Math.max(0, raw.length - skip);
+    const start = Math.max(0, end - size);
+    return {
+        ...meta,
+        turns: raw.slice(start, end).map(activityTurnSummary),
+        newer: skip,
+        hasOlder: start > 0,
+        turnStart: start,
+        total: raw.length,
+    };
+}
+
 // 아직 모델에 전달되지 않은 사용자 메시지. 저장된 대기 턴과 실행 중 세션의 대기열을 합친다.
 // delivered=true면 이미 모델 입력에 들어갔고, 체크포인트만 기다리는 중이다.
 function pendingMessagesOf(id) {
@@ -632,7 +670,7 @@ function pushAssistantItems(items, m, results) {
     items.push({ kind: "assistant", text: text || "", calls });
 }
 
-export function getTurnDetail(id, index) {
+export function getTurnDetail(id, index, { raw: rawMode = false } = {}) {
     if (!isValidId(id)) return null;
     let raw;
     try {
@@ -640,17 +678,24 @@ export function getTurnDetail(id, index) {
     } catch {
         return null;
     }
-    const display = toDisplayTurns(raw);
-    const turn = display[Number(index)];
-    if (!turn) return null;
-    const source = raw.find((t) => (turn.id ? t.id === turn.id : t.at === turn.at)) || turn;
+    let source;
+    if (rawMode) {
+        // 활동 창은 원본 턴 인덱스를 쓴다. 화면용 턴으로 거르면 자동 실행 턴이 사라진다.
+        source = raw[Number(index)];
+        if (!source) return null;
+    } else {
+        const display = toDisplayTurns(raw);
+        const turn = display[Number(index)];
+        if (!turn) return null;
+        source = raw.find((t) => (turn.id ? t.id === turn.id : t.at === turn.at)) || turn;
+    }
     const results = toolResultMapOf(source.messages);
     const items = [];
     for (const m of source.messages || []) {
         if (m?.role === "user") pushUserItems(items, m);
         else if (m?.role === "assistant") pushAssistantItems(items, m, results);
     }
-    return { at: turn.at || null, status: turn.status || null, stats: turn.stats || null, items };
+    return { at: source.at || null, status: source.status || null, stats: source.stats || null, items };
 }
 
 export function toDisplayTurns(rawTurns) {

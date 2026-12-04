@@ -136,14 +136,15 @@
         return wrap;
     }
 
-    // 턴 행: 누르면 그 턴의 상세 창(i.turn)을 연다. 활동 창 바로 오른쪽에 낀다(from 지정).
+    // 활동 창의 턴 행: 원본 턴 인덱스로 상세 창(i.turn-raw)을 연다. 화면용 턴(i.turn)과
+    // 인덱스가 다르므로 자동 실행 턴까지 같은 번호로 열린다.
     function turnRow(uuid, index, turn) {
         return T.h(
             "button",
             {
                 type: "button",
                 class: "set-row nav-row",
-                onclick: () => T.windows.open(`i.turn:${uuid}/${index}`, { from: `i.activity:${uuid}` }),
+                onclick: () => T.windows.open(`i.turn-raw:${uuid}/${index}`, { from: `i.activity:${uuid}` }),
             },
             [
                 T.h("span", { class: "set-label", text: t("turnLabel", { n: index + 1 }) }),
@@ -155,19 +156,22 @@
 
     async function renderActivity(pane, convId) {
         pane.replaceChildren(T.h("div", { class: "empty-note", text: t("loading") }));
-        let conv = state.conv(convId);
-        if (!conv.fetchedAt) {
-            try {
-                await state.refreshTurns(convId);
-            } catch {
-                // 기록을 못 받으면 안내만 보여 준다
-                pane.replaceChildren(T.h("div", { class: "empty-note", text: t("loadFailed") }));
-                return;
-            }
-            conv = state.conv(convId);
+        // 화면용 턴(toDisplayTurns)은 자동 점검·예약 작업처럼 말풍선이 없는 턴을 거른다.
+        // 활동 창은 원본 턴을 직접 받아 최근 실행도 빠지지 않게 한다.
+        let data;
+        try {
+            const res = await T.api.activity(convId);
+            data = res?.data || res;
+        } catch {
+            // 기록을 못 받으면 안내만 보여 준다
+            pane.replaceChildren(T.h("div", { class: "empty-note", text: t("loadFailed") }));
+            return;
         }
         const lang = T.i18n.getLang();
-        const turns = conv.turns || [];
+        const turns = Array.isArray(data?.turns) ? data.turns : [];
+        // 활동 API의 턴 인덱스는 전체 원본 기록 기준이다. 최신 구간이 기록의
+        // 뒤쪽이면 turnStart만큼 더해야 목록의 행과 상세가 같은 턴을 가리킨다.
+        const start = Math.max(0, Number(data?.turnStart) || 0);
         const sec = T.h("div", { class: "set-section" });
         if (!turns.length) {
             sec.append(T.h("div", { class: "empty-note", text: t("activityEmpty") }));
@@ -182,14 +186,15 @@
         // 비동기로 채워도 창의 groupRows를 기다리지 않게 여기서 직접 한 카드로 묶는다.
         sec.append(C.fieldLabel(t("turnsAll")));
         const list = T.h("div", { class: "set-group" });
-        for (let i = turns.length - 1; i >= 0; i--) list.append(turnRow(convId, i, turns[i]));
+        for (let i = turns.length - 1; i >= 0; i--) list.append(turnRow(convId, start + i, turns[i]));
         sec.append(list);
         pane.replaceChildren(sec);
     }
 
     function activityScreen(uuid) {
         return {
-            on: ON,
+            // 새 턴이 기록되면 활동 창도 다시 읽는다.
+            on: [...ON, "turns"],
             gone: () => !state.chatByUuid(uuid),
             title: () => t("activityTitle"),
             build(body) {
@@ -280,15 +285,17 @@
         return clip(vals.join(" · "), 60);
     }
 
-    function callRow(uuid, turnIndex, flatIndex, call) {
+    function callRow(uuid, turnIndex, flatIndex, call, raw = false) {
         const failed = call.result && typeof call.result === "object" && (call.result.error || call.result.ok === false);
+        const kind = raw ? "i.tool-raw" : "i.tool";
+        const from = `${raw ? "i.turn-raw" : "i.turn"}:${uuid}/${turnIndex}`;
         return T.h(
             "button",
             {
                 type: "button",
                 class: "set-row nav-row",
                 // 턴 상세 창 바로 오른쪽에 끼워 넣는다(from 미지정 시 띠의 맨 왼쪽에 붙는다).
-                onclick: () => T.windows.open(`i.tool:${uuid}/${turnIndex}/${flatIndex}`, { from: `i.turn:${uuid}/${turnIndex}` }),
+                onclick: () => T.windows.open(`${kind}:${uuid}/${turnIndex}/${flatIndex}`, { from }),
             },
             [
                 T.h("span", { class: "set-label", text: call.name }),
@@ -302,11 +309,11 @@
         );
     }
 
-    async function renderTurnDetail(pane, uuid, index) {
+    async function renderTurnDetail(pane, uuid, index, raw = false) {
         pane.replaceChildren(T.h("div", { class: "empty-note", text: t("loading") }));
         let data;
         try {
-            data = await T.api.turnDetail(uuid, index);
+            data = await T.api.turnDetail(uuid, index, raw);
         } catch {
             pane.replaceChildren(T.h("div", { class: "empty-note", text: t("loadFailed") }));
             return;
@@ -338,7 +345,7 @@
                 if (item.calls?.length) {
                     sec.append(C.fieldLabel(t("dTool")));
                     const group = T.h("div", { class: "set-group" });
-                    for (const call of item.calls) group.append(callRow(uuid, index, flatCallIndex++, call));
+                    for (const call of item.calls) group.append(callRow(uuid, index, flatCallIndex++, call, raw));
                     sec.append(group);
                 }
                 continue;
@@ -351,7 +358,7 @@
         pane.replaceChildren(sec);
     }
 
-    function turnScreen(arg) {
+    function turnScreen(arg, raw = false) {
         const slash = String(arg || "").lastIndexOf("/");
         if (slash < 0) return null;
         const uuid = arg.slice(0, slash);
@@ -362,18 +369,18 @@
             gone: () => !state.chatByUuid(uuid),
             title: () => t("turnDetailTitle"),
             build(body) {
-                void renderTurnDetail(body, uuid, index);
+                void renderTurnDetail(body, uuid, index, raw);
             },
         };
     }
 
     /* ── 도구 호출 상세 창 ──────────────────────────────────── */
     // i.tool:<uuid>/<턴 인덱스>/<호출 순번>. 턴 상세의 도구 행을 눌렀을 때 열린다.
-    async function renderToolDetail(pane, uuid, turnIndex, callIndex) {
+    async function renderToolDetail(pane, uuid, turnIndex, callIndex, raw = false) {
         pane.replaceChildren(T.h("div", { class: "empty-note", text: t("loading") }));
         let data;
         try {
-            data = await T.api.turnDetail(uuid, turnIndex);
+            data = await T.api.turnDetail(uuid, turnIndex, raw);
         } catch {
             pane.replaceChildren(T.h("div", { class: "empty-note", text: t("loadFailed") }));
             return;
@@ -403,7 +410,7 @@
         pane.replaceChildren(sec);
     }
 
-    function toolScreen(arg) {
+    function toolScreen(arg, raw = false) {
         const parts = String(arg || "").split("/");
         if (parts.length !== 3) return null;
         const [uuid, turnIndex, callIndex] = parts;
@@ -415,7 +422,7 @@
             gone: () => !state.chatByUuid(uuid),
             title: () => t("dTool"),
             build(body) {
-                void renderToolDetail(body, uuid, ti, ci);
+                void renderToolDetail(body, uuid, ti, ci, raw);
             },
         };
     }
@@ -667,7 +674,10 @@
     T.windows.define("i.group-name", (_arg, data) => groupNameScreen(data));
     T.windows.define("i.activity", (arg) => (arg ? activityScreen(arg) : null));
     T.windows.define("i.turn", (arg) => (arg ? turnScreen(arg) : null));
+    // 활동 창의 원본 턴 인덱스용 창. 화면용 i.turn/i.tool과 인덱스가 다르다.
+    T.windows.define("i.turn-raw", (arg) => (arg ? turnScreen(arg, true) : null));
     T.windows.define("i.tool", (arg) => (arg ? toolScreen(arg) : null));
+    T.windows.define("i.tool-raw", (arg) => (arg ? toolScreen(arg, true) : null));
 
     /* ── 진입점 ─────────────────────────────────────────────── */
     function idFor(chat) {

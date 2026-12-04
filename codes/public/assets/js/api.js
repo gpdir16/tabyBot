@@ -148,8 +148,10 @@
             const query = qs.toString();
             return request(`/api/conversations/${enc(id)}${query ? `?${query}` : ""}`, { meta: true, etag: opt.etag });
         },
-        // 활동 창의 턴 상세: 화면용 턴 목록의 index로 그 턴의 전체 내용을 받는다.
-        turnDetail: (id, index) => request(`/api/conversations/${enc(id)}/turn/${Number(index)}`),
+        // 활동 창의 턴 목록: 자동 실행 턴까지 포함한 원본 턴 요약을 받는다.
+        activity: (id) => request(`/api/conversations/${enc(id)}/activity`),
+        // 턴 상세: 기본은 화면용 index, raw=true면 활동 창의 원본 턴 index다.
+        turnDetail: (id, index, raw) => request(`/api/conversations/${enc(id)}/turn/${Number(index)}${raw ? "?raw=1" : ""}`),
 
         sendMessage: (id, text, attachmentIds, clientId) => {
             const body = { text };

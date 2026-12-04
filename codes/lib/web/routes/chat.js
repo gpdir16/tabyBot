@@ -55,10 +55,23 @@ function registerConversationsRoutes(router) {
         ctx.json200(detail);
     });
 
-    // 활동 창의 턴 상세: 화면용 턴 목록의 index로 그 턴의 전체 내용을 되돌린다.
-    router.add("GET", "/api/conversations/:id/turn/:index", (ctx) => {
-        const detail = conversationsStore.getTurnDetail(ctx.params.id, ctx.params.index);
+    // 활동 창의 턴 목록: 자동 실행처럼 화면에 말풍선이 없는 턴도 포함한다.
+    router.add("GET", "/api/conversations/:id/activity", (ctx) => {
+        if (!conversationsStore.getConversationMeta(ctx.params.id)) resolveConversationMeta(ctx.params.id);
+        const detail = conversationsStore.getActivityWindow(ctx.params.id, {
+            limit: ctx.query.limit,
+            before: ctx.query.before,
+        });
         if (!detail) return ctx.json404();
+        ctx.res.setHeader("Cache-Control", "no-store");
+        ctx.json200(detail);
+    });
+
+    // 턴 상세: 기본은 화면용 턴 목록의 index, raw=1이면 활동 창의 원본 턴 index다.
+    router.add("GET", "/api/conversations/:id/turn/:index", (ctx) => {
+        const detail = conversationsStore.getTurnDetail(ctx.params.id, ctx.params.index, { raw: ctx.query.raw === "1" });
+        if (!detail) return ctx.json404();
+        ctx.res.setHeader("Cache-Control", "no-store");
         ctx.json200(detail);
     });
 
