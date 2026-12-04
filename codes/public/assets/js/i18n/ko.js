@@ -93,8 +93,7 @@
         personaMode: "페르소나 모드",
         personaModeDefault: "기본",
         personaModeRoleplay: "롤플레잉",
-        personaModeDesc:
-            "기본 모드는 일상적이거나 진지한 작업 모두에게 최적화되어 있으며, 대부분의 경우 가장 최적의 설정입니다. 롤플레잉 모드를 사용하면 작업보다 롤플레잉(캐릭터챗)에 더 적합하게 설정되며 입력한 캐릭터성을 잘 따르게 되지만, 트레이드오프로 작업 능력이 약간 떨어질 수 있습니다.",
+        personaModeDesc: "롤플레잉 모드는 캐릭터의 말투로 대화하고, 일상 대화는 더 짧게 합니다. 작업을 요청하면 평소처럼 도구로 처리합니다.",
         personaDetails: "페르소나 설명",
         personaDetailsPlaceholder: "캐릭터의 성격, 말투, 사용자를 보는 방식을 적으세요…",
         personaDetailsTooLong: "페르소나 설명은 8,000자 이하여야 합니다",

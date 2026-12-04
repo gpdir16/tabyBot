@@ -11,7 +11,6 @@ export const VOLATILE_PROMPT_SECTIONS = [
     { key: "CAPTCHA_POLICY", title: "CAPTCHA" },
     { key: "NSFW_POLICY", title: "NSFW content policy" },
     { key: "ACTION_APPROVAL_POLICY", title: "Action control" },
-    { key: "VERIFICATION_POLICY", title: "Verification" },
     { key: "INJECTION_DEFENSE_POLICY", title: "Prompt injection defense" },
     { key: "HIGH_SECURITY_POLICY", title: "High security mode" },
     { key: "SKILLS_LIST", title: "Available skills" },

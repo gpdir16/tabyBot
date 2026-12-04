@@ -102,18 +102,6 @@ function buildActionApprovalPolicyText(modes) {
     return lines.join("\n");
 }
 
-function buildVerificationPolicyText(mode) {
-    const normalized = normalizeVerificationMode(mode);
-    if (normalized === "off") return "";
-    const scope = normalized === "always" ? "every reply" : "work turns";
-    return [
-        `- Verification is on for ${scope}. A verifier checks your request, tool calls and results, and final answer after you answer. It cannot send you feedback.`,
-        "- Claims about files, commands, tests, pages, APIs, or completed work must be backed by a tool result in this turn. If you did not verify something, say so plainly.",
-        "- Do not call work done when the requested method, file, format, or scope was not followed. Do not invent results, flatter the user, or agree with a false premise to please them.",
-        "- Check files, commands, tests, and results with tools before you claim success. Do not mention the verifier to the user.",
-    ].join("\n");
-}
-
 function buildWorkingStylePolicyText(enabled) {
     if (!enabled) return "";
     return [
@@ -156,20 +144,18 @@ function buildHighSecurityPolicyText(enabled) {
     ].join("\n");
 }
 
-export function buildGenerationPolicyVars(config = loadUserConfig(), { verificationMode = null } = {}) {
+export function buildGenerationPolicyVars(config = loadUserConfig()) {
     const working = config.bypassEthicalRefusal !== false;
     const captcha = config.bypassCaptcha !== false;
     const nsfw = normalizeNsfwLevel(config.nsfwLevel);
     const actions = normalizeActionApproval(config.actionApproval);
     const injection = config.promptInjectionDefense !== false;
     const highSecurity = config.highSecurityMode === true;
-    const verification = normalizeVerificationMode(verificationMode ?? config.verificationMode);
     return {
         WORKING_STYLE_POLICY: buildWorkingStylePolicyText(working),
         CAPTCHA_POLICY: buildCaptchaPolicyText(captcha),
         NSFW_POLICY: buildNsfwPolicyText(nsfw),
         ACTION_APPROVAL_POLICY: buildActionApprovalPolicyText(actions),
-        VERIFICATION_POLICY: buildVerificationPolicyText(verification),
         INJECTION_DEFENSE_POLICY: buildInjectionDefensePolicyText(injection),
         HIGH_SECURITY_POLICY: buildHighSecurityPolicyText(highSecurity),
     };

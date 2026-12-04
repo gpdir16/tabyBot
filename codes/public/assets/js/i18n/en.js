@@ -94,8 +94,7 @@
         personaMode: "Persona mode",
         personaModeDefault: "Default",
         personaModeRoleplay: "Roleplay",
-        personaModeDesc:
-            "Default mode is tuned for everyday and serious work, and it is the best choice in most cases. Roleplay mode is better suited to character chat than to work. It follows the character you describe more closely, but work performance may drop slightly as a tradeoff.",
+        personaModeDesc: "Roleplay mode chats in the character's voice and keeps casual replies short. Real tasks still use tools as usual.",
         personaDetails: "Persona description",
         personaDetailsPlaceholder: "Describe the character, how they speak, and how they see the user…",
         personaDetailsTooLong: "Keep the persona description under 8,000 characters.",

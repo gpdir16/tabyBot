@@ -15,7 +15,6 @@ import { buildEnvironmentPromptVars, buildFilesystemPromptBlock, buildRuntimeInf
 import { formatPastSessionsForPrompt, turnToMessages, cloneStoredMessage } from "./chat-history.js";
 import { isStandalonePendingTurn } from "./history/messages.js";
 import { pickVolatileVars, resolvePromptState } from "./prompt-state.js";
-import { resolveVerificationMode } from "./verification.js";
 const SYSTEM_PATH = path.join(CODES_DIR, "lib", "prompts", "system.txt");
 
 export function countTokens(text) {
@@ -64,6 +63,9 @@ function agentIdentityText(agentId) {
     const agent = getAgent(agentId) || firstAgent();
     if (!agent) return "You are tabyBot. Handle general work.";
     const workingStyle = agent.persona?.trim() || "Do the work the user assigned to this agent.";
+    if (agent.personaMode === "roleplay") {
+        return `You are **${agent.name}** (id: \`${agent.id}\`).\nRoleplay mode is style only: the Persona section is your character. Stay in character in chat, keep casual replies short and plain like real messages, and don't narrate stage directions.\nWorking style: ${workingStyle}\nFollow this working style. Shared tabyBot rules still apply. Private memory: \`${agentMemoryFilePath(agent.id)}\``;
+    }
     return `You are **${agent.name}** (id: \`${agent.id}\`).\nWorking style: ${workingStyle}\nFollow this working style. Shared tabyBot rules still apply. Private memory: \`${agentMemoryFilePath(agent.id)}\``;
 }
 
@@ -71,14 +73,10 @@ function agentPersonaText(agentId) {
     const agent = getAgent(agentId) || firstAgent();
     if (agent?.personaMode !== "roleplay") return "";
     const details = String(agent.personaDetails || "").trim();
-    const intro = [
-        "- Persona mode: roleplay. Stay in character in every reply, including voice, tone, and reactions.",
-        "- Persona changes voice and style only. The user's request, tool rules, environment rules, safety rules, and settings come first. If they conflict, follow them and keep the persona's flavor.",
-    ].join("\n");
     if (!details) {
-        return `${intro}\n\n### Persona description\nNo extra persona material is configured. Use the role in Current agent and keep the roleplay tone.`;
+        return "### Persona description\nNo character description is configured. Build a consistent character from the agent name and the conversation.";
     }
-    return `${intro}\n\n### Persona description\n${details}`;
+    return `### Persona description\n${details}`;
 }
 
 function agentMemoryText(agentId, opts) {
@@ -103,8 +101,6 @@ function buildSystemMessageContent({
     const template = loadSystemPromptTemplate();
     const rt = runtimeInfo || {};
     const config = loadUserConfig();
-    const agent = getAgent(rt.agentId) || firstAgent();
-    const verificationMode = resolveVerificationMode(agent, config);
     const pastSessions = formatPastSessionsForPrompt(rt.sessionKey);
     const todoBlocks = formatTodosForPrompt(rt.agentId);
     const vars = {
@@ -122,7 +118,7 @@ function buildSystemMessageContent({
         AGENT_MEMORY: agentMemoryText(rt.agentId, { truncateMemory, maxMemoryChars }),
         PEER_AGENTS: peerAgentsText(rt.agentId),
         PAST_SESSIONS_LIST: pastSessions,
-        ...buildGenerationPolicyVars(config, { verificationMode }),
+        ...buildGenerationPolicyVars(config),
         TODO_LIST: todoBlocks.list,
         TODO_SUGGEST_LIST: todoBlocks.suggestions,
         SCHEDULE_JOBS: todoBlocks.jobs,
