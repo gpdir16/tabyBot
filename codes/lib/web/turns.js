@@ -145,6 +145,7 @@ function saveChatTurn(sessionKey, result, { turnId, messageId, displayText, atta
         appendChatTurn(sessionKey, stored, {
             turnId,
             stats: result.stats,
+            verification: result.verification,
             deliveredAttachments: delivered,
             baseMessages,
         });
@@ -412,6 +413,7 @@ export async function runTurn({
             attachments: result.deliveredAttachments || [],
             error: null,
             silent: isSilentReply(result),
+            verification: result.verification || null,
             elapsedMs: Date.now() - startedAt,
         });
         return result;

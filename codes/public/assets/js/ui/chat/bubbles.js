@@ -266,6 +266,26 @@
         return T.h("div", { class: "msg-speaker" }, [face, T.h("span", { class: "msg-speaker-name", text: name })]);
     }
 
+    function buildVerificationBadge(verification) {
+        if (!verification || !["passed", "failed", "error"].includes(verification.status)) return null;
+        const passed = verification.status === "passed";
+        const error = verification.status === "error";
+        const label = t(passed ? "verificationPassed" : error ? "verificationError" : "verificationFailed");
+        const mark = T.h("span", { class: "verify-label" }, [T.icon(passed ? "check" : "warn", "icon-sm"), T.h("span", { text: label })]);
+        if (passed || error) return T.h("div", { class: `verify ${verification.status}` }, [mark]);
+        const details = T.h("details", { class: "verify failed" }, [T.h("summary", { class: "verify-sum" }, [mark])]);
+        const issues = (Array.isArray(verification.issues) ? verification.issues : []).filter((issue) => issue?.summary);
+        if (issues.length)
+            details.append(
+                T.h(
+                    "ul",
+                    { class: "verify-issues" },
+                    issues.map((issue) => T.h("li", { text: issue.summary })),
+                ),
+            );
+        return details;
+    }
+
     function buildAssistant(text, opt) {
         const o = opt || {};
         const bubble = T.h("div", { class: "bubble" });
@@ -280,6 +300,8 @@
         if (o.speaker) stack.prepend(buildSpeakerLabel(o.speaker, o.speakerName));
         const atts = buildMessageAttachments(o.attachments);
         if (atts) stack.append(atts);
+        const verify = buildVerificationBadge(o.verification);
+        if (verify) stack.append(verify);
         C.placeTime(C.msgTimeEl(o.at), stack, bubble);
         return T.h("div", { class: "msg-row assistant" }, [stack]);
     }

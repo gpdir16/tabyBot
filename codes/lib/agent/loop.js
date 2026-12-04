@@ -12,6 +12,7 @@ import { firstAgentId, firstAgent, getAgent } from "../agents-store.js";
 import { buildPendingUserMessages, deliveredAttachmentsFromMessages } from "./history/messages.js";
 import { EMPTY_REPLY_HINT, PROGRESS_NUDGE_HINT, QUIET_EMPTY_HINT, SILENT_TO_USER_HINT } from "./session.js";
 import { purgeOnceSecrets } from "./user-ask.js";
+import { resolveVerificationMode, runVerification, sanitizeVerification, shouldVerifyTurn } from "./verification.js";
 
 const SILENT_REPLY_TOKEN = "__SILENT__";
 const TOOL_BUDGET_ERROR = { error: "Tool call budget exceeded for this turn." };
@@ -20,6 +21,7 @@ const USER_STEERED_RESULT = {
     error: "Not run: the user sent a new message. Read it first, then run this again only if it is still needed.",
 };
 const EMPTY_STATS = { toolCallCount: 0, modelCallCount: 0, tokensUsed: 0, contextWindow: 128000 };
+const NON_WORK_TOOLS = new Set(["user_say", "report_progress", "user_ask", "secret_request"]);
 
 function parseToolArgs(raw) {
     try {
@@ -86,9 +88,14 @@ class AgentTurn {
         cacheKey,
         toolTokens,
         automated = false,
+        verificationMode = "off",
     }) {
         this.llm = llm;
         this.cacheKey = cacheKey || null;
+        this.verificationMode = verificationMode;
+        this.verification = null;
+        this.workToolCallCount = 0;
+        this.spokenTexts = [];
         this.inputTokens = 0;
         this.cachedTokens = 0;
         this.messages = messages;
@@ -188,7 +195,12 @@ class AgentTurn {
 
     // 모델 답변을 모은 결과(usage 포함)를 최종 결과로 바꾼다.
     replyResult(reply) {
-        return this.result({ text: reply.silent ? null : reply.text, usage: reply.usage, silent: reply.silent || false });
+        return this.result({
+            text: reply.silent ? null : reply.text,
+            usage: reply.usage,
+            silent: reply.silent || false,
+            ...(this.verification ? { verification: this.verification } : {}),
+        });
     }
 
     checkpoint() {
@@ -203,6 +215,8 @@ class AgentTurn {
         const messages = buildPendingUserMessages(pending);
         if (!messages.length) return false;
         this.messages.push(...messages);
+        this.verification = null;
+        this.spokenTexts = [];
         // 이 시점부터는 모델 입력에 들어간 메시지다. 편집과 취소를 막고 화면의 대기 표시를 내린다.
         const ids = messages.map((message) => message.id).filter(Boolean);
         this.session.markDelivered?.(ids);
@@ -282,6 +296,42 @@ class AgentTurn {
         return null;
     }
 
+    async verifyFinalAnswer(text) {
+        if (!shouldVerifyTurn(this.verificationMode, { workToolCallCount: this.workToolCallCount, finalText: text })) {
+            return { skipped: true };
+        }
+        if (this.stopRequested) return { stopped: true };
+
+        this.setStatus("verifying");
+        const verdict = await runVerification({
+            llm: this.llm,
+            messages: this.messages,
+            finalText: text,
+            language: loadUserConfig().language || "en",
+            signal: this.session?.signal,
+            cacheKey: this.cacheKey,
+        });
+        if (verdict.aborted) return { stopped: true };
+        this.recordUsage(verdict.usage);
+        this.modelCallCount += 1;
+        this.verification = sanitizeVerification({ status: verdict.status, issues: verdict.issues });
+        return { done: true };
+    }
+
+    textToVerify(reply) {
+        if (!reply.silent) return reply.text?.trim() || "";
+        return this.spokenTexts.join("\n\n");
+    }
+
+    async finishVerifiedReply(reply) {
+        const reviewText = this.textToVerify(reply);
+        if (reviewText) {
+            const check = await this.verifyFinalAnswer(reviewText);
+            if (check.stopped) return this.stopped(this.partialText || (reply.silent ? null : reply.text));
+        }
+        return this.replyResult(reply);
+    }
+
     // 도구를 쓰지 않은 답변을 처리한다. 다음 라운드로 이어져야 하면 undefined, 끝이면 결과.
     async finishTextOnlyReply(choice, response) {
         if (choice.content?.trim()) {
@@ -290,9 +340,9 @@ class AgentTurn {
             if (this.injectPendingUserMessages()) return undefined;
             if (isSilentReply(choice.content)) {
                 if (this.rejectSilence()) return undefined;
-                return this.result({ text: null, usage: response.usage, silent: true });
+                return await this.finishVerifiedReply({ text: null, usage: response.usage, silent: true });
             }
-            return this.result({ text: choice.content, usage: response.usage });
+            return await this.finishVerifiedReply({ text: choice.content, usage: response.usage });
         }
 
         if (this.stopRequested) return this.stopped();
@@ -301,7 +351,7 @@ class AgentTurn {
         if (this.stopRequested) return this.stopped(this.partialText || recovered?.text);
         if (recovered) {
             if (this.injectPendingUserMessages()) return undefined;
-            return this.replyResult(recovered);
+            return await this.finishVerifiedReply(recovered);
         }
 
         // 자동 턴(quietEmpty)이어도 끝내 답을 못 받은 것은 침묵이 아니라 실패다. 실패로 알려야 "할 말 없음"과 가려진다.
@@ -345,6 +395,11 @@ class AgentTurn {
                 continue;
             }
             this.toolCallCount += 1;
+            if (!NON_WORK_TOOLS.has(tc.function.name)) this.workToolCallCount += 1;
+            if (tc.function.name === "user_say") {
+                const said = String(parsed.args?.text ?? "").trim();
+                if (said) this.spokenTexts.push(said);
+            }
 
             // 도구 실행 시작/종료를 화면에 흘린다(진행 체크리스트용).
             const toolProgress = (phase) => this.onToolProgress?.({ toolCallId: tc.id, name: tc.function.name, phase, at: new Date().toISOString() });
@@ -442,7 +497,7 @@ class AgentTurn {
                 if (!extra) break;
                 latest = extra;
             }
-            return this.replyResult(latest);
+            return await this.finishVerifiedReply(latest);
         }
 
         return this.result({ text: null, error: "tool_rounds_exceeded" });
@@ -510,6 +565,7 @@ async function runAgentTurn(
     const resolvedAgentId = agentId || firstAgentId();
     // 봇이 고른 모델 프리셋(없으면 기본 프리셋). 프리셋을 고르지 않은 예전 봇은 예전 모델 오버라이드를 쓴다.
     const agent = getAgent(resolvedAgentId) || firstAgent();
+    const verificationMode = resolveVerificationMode(agent, loadUserConfig());
     const agentOverrides = {
         preset: agent?.modelPreset || "",
         model: agent?.model?.trim() || "",
@@ -569,6 +625,7 @@ async function runAgentTurn(
         cacheKey: resolvedSessionKey,
         toolTokens,
         automated,
+        verificationMode,
     });
 
     if (turn.stopRequested) return turn.stopped(null);

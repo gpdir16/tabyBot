@@ -61,6 +61,7 @@ export function loadUserConfig() {
         actionApproval: { payments: "ask", deletion: "ask", outbound: "ask", other: "ask" },
         promptInjectionDefense: true,
         highSecurityMode: false,
+        verificationMode: "off",
     });
 }
 

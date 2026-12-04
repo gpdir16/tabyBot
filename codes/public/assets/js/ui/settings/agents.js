@@ -55,9 +55,11 @@
         invalid_model_preset: "invalidModelPreset",
         too_many: "lastBotTooltip",
         persona_details_too_long: "personaDetailsTooLong",
+        invalid_verification_mode: "invalidVerificationMode",
     };
 
     const DEFAULT_PALETTE = ["#0a84ff", "#5e5ce6", "#bf5af2", "#ff375f", "#ff9f0a", "#32d74b", "#64d2ff"];
+    const VERIFICATION_LABELS = { off: "verificationOff", work: "verificationWork", always: "verificationAlways" };
 
     // 예전 모델 오버라이드를 그대로 두는 선택지(프리셋이 생기기 전에 모델을 따로 고른 에이전트).
     const LEGACY = "__legacy__";
@@ -114,6 +116,7 @@
 
     function buildAdvancedPicker(agent, openScreen) {
         let persona = agent ? agent.persona || "" : "";
+        let verificationMode = agent?.verificationMode || "";
         let revision = 0;
         const row = C.navRow(t("advanced"), "", () => openScreen());
         const touch = () => {
@@ -124,11 +127,16 @@
             row,
             revision: () => revision,
             persona: () => persona,
+            verificationMode: () => verificationMode,
             setPersona(next) {
                 persona = String(next ?? "");
                 touch();
             },
-            values: () => ({ persona }),
+            setVerificationMode(next) {
+                verificationMode = ["off", "work", "always"].includes(next) ? next : "";
+                touch();
+            },
+            values: () => ({ persona, verificationMode }),
         };
     }
 
@@ -144,8 +152,18 @@
         persona.value = picker.persona();
         persona.addEventListener("keydown", (e) => e.stopPropagation());
         persona.addEventListener("input", () => pickerOf()?.setPersona(persona.value));
+
+        const modes = state.state.settings?.verificationModes || ["off", "work", "always"];
+        const verifySelect = C.editorSelect(
+            [{ value: "", label: t("verificationInherit") }, ...modes.map((mode) => ({ value: mode, label: t(VERIFICATION_LABELS[mode]) }))],
+            picker.verificationMode(),
+            t("verification"),
+        );
+        verifySelect.addEventListener("change", () => pickerOf()?.setVerificationMode(verifySelect.value));
+
         const section = T.h("div", { class: "set-section" });
         section.append(C.fieldOf(t("workingStyle"), persona, t("workingStyleDesc")));
+        section.append(C.fieldOf(t("verification"), C.selectWrap(verifySelect), t("verificationAgentDesc")));
         body.append(section);
     }
 

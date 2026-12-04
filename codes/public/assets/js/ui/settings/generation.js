@@ -15,6 +15,7 @@
     };
     const ACTION_MODE_LABELS = { ask: "actionAsk", allow: "actionAllow", deny: "actionDeny" };
     const NSFW_LABELS = { strict: "nsfwStrict", moderate: "nsfwModerate", explicit: "nsfwExplicit" };
+    const VERIFICATION_LABELS = { off: "verificationOff", work: "verificationWork", always: "verificationAlways" };
 
     function desc(textKey) {
         return T.h("div", { class: "set-desc", text: t(textKey) });
@@ -78,6 +79,19 @@
 
         group(sec, "groupActions", "actionApprovalDesc");
         for (const field of ACTION_FIELDS) row(sec, ACTION_LABELS[field], modeSelect(settings, field));
+
+        group(sec, "groupVerification", "verificationDesc");
+        row(
+            sec,
+            "verificationMode",
+            C.settingSelect(
+                (settings.verificationModes || ["off", "work", "always"]).map((v) => ({ value: v, label: t(VERIFICATION_LABELS[v]) })),
+                settings.verificationMode,
+                (v) => C.put({ verificationMode: v }),
+                t("verificationMode"),
+            ),
+            "verificationModeDesc",
+        );
 
         group(sec, "groupSecurity");
         row(

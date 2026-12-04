@@ -9,6 +9,7 @@ import {
 } from "./messages.js";
 import { loadChatHistory, replaceChatHistory } from "./sessions.js";
 import { writePreview } from "./preview.js";
+import { sanitizeVerification } from "../verification.js";
 
 // 사용자 메시지를 대기 턴으로 적는다. 실행이 시작되면 그 실행의 턴이 이 자리를 넘겨받는다.
 // 같은 id가 이미 기록에 있으면(재전송) 다시 적지 않고 false를 돌려준다.
@@ -207,6 +208,7 @@ export function appendChatTurn(chatId, turnMessages, extra = {}) {
 
     const turns = loadChatHistory(chatId);
     const stats = sanitizeTurnStats(extra.stats);
+    const verification = sanitizeVerification(extra.verification);
     const recovery = Array.isArray(extra.baseMessages);
     const storedMessages = turnMessages.map(cloneStoredMessage);
     const messages = recovery ? [...extra.baseMessages.map(cloneStoredMessage), ...storedMessages] : storedMessages;
@@ -220,6 +222,7 @@ export function appendChatTurn(chatId, turnMessages, extra = {}) {
             at: new Date().toISOString(),
             messages,
             ...(stats ? { stats } : {}),
+            ...(verification ? { verification } : {}),
             ...(attachments.length ? { attachments } : {}),
         },
         { turnId: extra.turnId || null, recovery },

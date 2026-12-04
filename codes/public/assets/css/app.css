@@ -978,6 +978,42 @@ kbd {
     color: var(--text-tertiary);
     opacity: 1;
 }
+.verify {
+    margin: 1px 0 0 4px;
+    font-size: var(--fs-xs);
+    color: var(--text-secondary);
+}
+.verify-sum,
+.verify-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+.verify-sum {
+    cursor: pointer;
+    list-style: none;
+}
+.verify-sum::-webkit-details-marker {
+    display: none;
+}
+.verify .icon {
+    width: 14px;
+    height: 14px;
+}
+.verify.failed .verify-label {
+    color: var(--danger);
+}
+.verify.error .verify-label {
+    color: var(--text-tertiary);
+}
+.verify-issues {
+    margin: 4px 0 0;
+    padding-left: 18px;
+    color: var(--text-secondary);
+}
+.verify-issues li {
+    margin-top: 2px;
+}
 /* 내가 보낸 말풍선은 강조색, 시각은 반투명 흰색 */
 .msg-row.user .bubble {
     background: var(--accent);

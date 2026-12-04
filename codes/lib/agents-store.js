@@ -19,6 +19,7 @@ const MAX_MODEL = 128;
 const MAX_ID = 24;
 
 const MAX_PERSONA_DETAILS = 8000;
+const AGENT_VERIFICATION_MODES = new Set(["off", "work", "always"]);
 
 function newUuid() {
     return crypto.randomUUID();
@@ -238,6 +239,15 @@ function normalizePersonaDetails(value) {
     return { details: trimmed };
 }
 
+function normalizeAgentVerificationMode(value) {
+    const v = String(value || "")
+        .trim()
+        .toLowerCase();
+    if (!v) return { mode: "" };
+    if (!AGENT_VERIFICATION_MODES.has(v)) return { error: "invalid_verification_mode" };
+    return { mode: v };
+}
+
 function applyPersonaPatch(agent, patch) {
     let mode;
     let details;
@@ -326,7 +336,18 @@ function canAddAgent() {
     return listAgents().length < MAX_AGENTS;
 }
 
-export function addAgent({ name, persona, personaMode, personaDetails, modelPreset, model, thinkingLevel, color, backgroundTasks }) {
+export function addAgent({
+    name,
+    persona,
+    personaMode,
+    personaDetails,
+    verificationMode,
+    modelPreset,
+    model,
+    thinkingLevel,
+    color,
+    backgroundTasks,
+}) {
     const named = normalizeAgentName(name);
     if (named.error) return named;
     const person = normalizeAgentPersona(persona);
@@ -358,6 +379,9 @@ export function addAgent({ name, persona, personaMode, personaDetails, modelPres
         createdAt: new Date().toISOString(),
     };
     if (backgroundTasks === false) agent.backgroundTasks = false;
+    const verification = normalizeAgentVerificationMode(verificationMode);
+    if (verification.error) return verification;
+    if (verification.mode) agent.verificationMode = verification.mode;
     const personaPatch = applyPersonaPatch(agent, { personaMode, personaDetails });
     if (personaPatch.error) return personaPatch;
     store.agents.push(agent);
@@ -383,6 +407,12 @@ export function updateAgent(id, patch) {
     }
     const personaPatch = applyPersonaPatch(current, patch);
     if (personaPatch.error) return personaPatch;
+    if (patch.verificationMode !== undefined) {
+        const verification = normalizeAgentVerificationMode(patch.verificationMode);
+        if (verification.error) return verification;
+        if (verification.mode) current.verificationMode = verification.mode;
+        else delete current.verificationMode;
+    }
     if (patch.model !== undefined) {
         const mod = normalizeAgentModel(patch.model);
         if (mod.error) return mod;

@@ -186,6 +186,7 @@
                 msg.error != null ? msg.error : null,
                 msg.attachments || [],
                 Boolean(msg.silent),
+                msg.verification || null,
             );
             if (msg.error && msg.error !== "stopped_by_user" && !msg.automated) {
                 // 에이전트가 답하지 못했다. 지나가는 표시로는 놓치기 쉬워 경고창으로 알린다.

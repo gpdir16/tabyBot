@@ -396,6 +396,7 @@ function activityTurnSummary(turn) {
         at: turn?.at || null,
         status: turn?.status || null,
         stats: turn?.stats || null,
+        verification: turn?.verification || null,
         scheduled: Boolean(firstUser && isScheduledTurnText(firstUser.content)),
     };
 }
@@ -695,7 +696,7 @@ export function getTurnDetail(id, index, { raw: rawMode = false } = {}) {
         if (m?.role === "user") pushUserItems(items, m);
         else if (m?.role === "assistant") pushAssistantItems(items, m, results);
     }
-    return { at: source.at || null, status: source.status || null, stats: source.stats || null, items };
+    return { at: source.at || null, status: source.status || null, stats: source.stats || null, verification: source.verification || null, items };
 }
 
 export function toDisplayTurns(rawTurns) {

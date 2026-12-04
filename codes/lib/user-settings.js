@@ -29,6 +29,14 @@ export const ACTION_APPROVAL_MODES = ["ask", "allow", "deny"];
 export const ACTION_APPROVAL_FIELDS = ["payments", "deletion", "outbound", "other"];
 const DEFAULT_ACTION_APPROVAL = "ask";
 
+export const VERIFICATION_MODES = ["off", "work", "always"];
+const DEFAULT_VERIFICATION_MODE = "off";
+
+export function normalizeVerificationMode(value) {
+    const v = typeof value === "string" ? value.trim().toLowerCase() : "";
+    return VERIFICATION_MODES.includes(v) ? v : DEFAULT_VERIFICATION_MODE;
+}
+
 export function normalizeActionApproval(value) {
     const raw = value && typeof value === "object" ? value : {};
     const out = {};
@@ -94,6 +102,18 @@ function buildActionApprovalPolicyText(modes) {
     return lines.join("\n");
 }
 
+function buildVerificationPolicyText(mode) {
+    const normalized = normalizeVerificationMode(mode);
+    if (normalized === "off") return "";
+    const scope = normalized === "always" ? "every reply" : "work turns";
+    return [
+        `- Verification is on for ${scope}. A verifier checks your request, tool calls and results, and final answer after you answer. It cannot send you feedback.`,
+        "- Claims about files, commands, tests, pages, APIs, or completed work must be backed by a tool result in this turn. If you did not verify something, say so plainly.",
+        "- Do not call work done when the requested method, file, format, or scope was not followed. Do not invent results, flatter the user, or agree with a false premise to please them.",
+        "- Check files, commands, tests, and results with tools before you claim success. Do not mention the verifier to the user.",
+    ].join("\n");
+}
+
 function buildWorkingStylePolicyText(enabled) {
     if (!enabled) return "";
     return [
@@ -136,18 +156,20 @@ function buildHighSecurityPolicyText(enabled) {
     ].join("\n");
 }
 
-export function buildGenerationPolicyVars(config = loadUserConfig()) {
+export function buildGenerationPolicyVars(config = loadUserConfig(), { verificationMode = null } = {}) {
     const working = config.bypassEthicalRefusal !== false;
     const captcha = config.bypassCaptcha !== false;
     const nsfw = normalizeNsfwLevel(config.nsfwLevel);
     const actions = normalizeActionApproval(config.actionApproval);
     const injection = config.promptInjectionDefense !== false;
     const highSecurity = config.highSecurityMode === true;
+    const verification = normalizeVerificationMode(verificationMode ?? config.verificationMode);
     return {
         WORKING_STYLE_POLICY: buildWorkingStylePolicyText(working),
         CAPTCHA_POLICY: buildCaptchaPolicyText(captcha),
         NSFW_POLICY: buildNsfwPolicyText(nsfw),
         ACTION_APPROVAL_POLICY: buildActionApprovalPolicyText(actions),
+        VERIFICATION_POLICY: buildVerificationPolicyText(verification),
         INJECTION_DEFENSE_POLICY: buildInjectionDefensePolicyText(injection),
         HIGH_SECURITY_POLICY: buildHighSecurityPolicyText(highSecurity),
     };

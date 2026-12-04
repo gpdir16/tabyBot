@@ -26,10 +26,12 @@ import {
     ACTION_APPROVAL_MODES,
     CONTEXT_TRIGGER_PRESETS,
     NSFW_LEVELS,
+    VERIFICATION_MODES,
     getCompressOnModelChange,
     getContextTriggerPercent,
     normalizeActionApproval,
     normalizeNsfwLevel,
+    normalizeVerificationMode,
 } from "../../user-settings.js";
 import { compressBotSessions } from "../../agent/summarize.js";
 import { loadChatHistory, replaceChatHistoryAfterCompression } from "../../agent/chat-history.js";
@@ -68,6 +70,7 @@ export function publicAgent(a) {
         persona: a.persona,
         personaMode: a.personaMode === "roleplay" ? "roleplay" : "default",
         personaDetails: a.personaDetails || "",
+        verificationMode: VERIFICATION_MODES.includes(a.verificationMode) ? a.verificationMode : "",
         modelPreset: a.modelPreset || "",
         model: a.model || "",
         thinkingLevel: a.thinkingLevel || "",
@@ -366,6 +369,8 @@ function buildSettingsPayload() {
         bypassCaptcha: config.bypassCaptcha !== false,
         promptInjectionDefense: config.promptInjectionDefense !== false,
         highSecurityMode: config.highSecurityMode === true,
+        verificationMode: normalizeVerificationMode(config.verificationMode),
+        verificationModes: VERIFICATION_MODES,
         contextTriggerPercent: getContextTriggerPercent(config),
         contextTriggerOptions: CONTEXT_TRIGGER_PRESETS,
         retryCountOptions: RETRY_COUNT_OPTIONS,
@@ -451,6 +456,10 @@ function applyGeneralFields(config, patch) {
     if (patch.actionApproval !== undefined) {
         if (typeof patch.actionApproval !== "object" || Array.isArray(patch.actionApproval)) return "invalid_action_approval";
         config.actionApproval = normalizeActionApproval({ ...config.actionApproval, ...patch.actionApproval });
+    }
+    if (patch.verificationMode !== undefined) {
+        if (!VERIFICATION_MODES.includes(patch.verificationMode)) return "invalid_verification_mode";
+        config.verificationMode = patch.verificationMode;
     }
     if (patch.cacheKeepAlive !== undefined) applyCacheKeepAlive(config, patch);
     return null;

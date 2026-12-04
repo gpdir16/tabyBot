@@ -174,6 +174,7 @@
             at: turn.at,
             status: turn.status || null,
             stats: turn.stats || null,
+            verification: turn.verification || null,
             attachments: turn.attachments || [],
             // 그룹 대화방: 이 턴을 말한 에이전트 uuid(사용자 턴은 없다).
             speaker: typeof turn.speaker === "string" ? turn.speaker : null,
@@ -951,22 +952,29 @@
 
     // 정본을 읽지 못했을 때, 라이브로 보여 준 발화를 로컬 턴으로 남긴다.
     // 같은 발화가 이미 마지막 메시지면 다시 넣지 않는다.
-    function promoteSpokenToTurn(c, spoken, { stats, attachments }) {
+    function promoteSpokenToTurn(c, spoken, { stats, attachments, verification }) {
         if (!spoken.length && !attachments.length) return;
         const lastMsg = lastMessageOf(c);
         const tail = spoken.length ? spoken[spoken.length - 1].content : null;
         const already = tail != null && lastMsg?.role === "assistant" && lastMsg.content === tail;
         if (already) return;
-        c.turns.push({ at: new Date().toISOString(), status: null, messages: spoken, stats: stats || null, attachments });
+        c.turns.push({
+            at: new Date().toISOString(),
+            status: null,
+            messages: spoken,
+            stats: stats || null,
+            ...(verification ? { verification } : {}),
+            attachments,
+        });
     }
 
     // 정본 읽기 실패 폴백: 라이브 내용을 로컬 턴으로 승격한다.
-    function promoteLiveToTurn(c, { intermediate, text, fallback, silent, stats, attachments }) {
+    function promoteLiveToTurn(c, { intermediate, text, fallback, silent, stats, attachments, verification }) {
         const asAssistant = (content) => ({ role: "assistant", content });
         if (silent) {
             // 침묵 마커는 마지막 답변 한 개만 숨긴다. 이미 보여준 중간 발화는
             // 회수하지 않고 그대로 메신저 기록에 남긴다.
-            if (intermediate.length) promoteSpokenToTurn(c, intermediate.map(asAssistant), { stats, attachments });
+            if (intermediate.length) promoteSpokenToTurn(c, intermediate.map(asAssistant), { stats, attachments, verification });
             return;
         }
         // 라이브가 없거나 SSE text가 비어도, 스트림에 쌓인 본문이 있으면 턴으로 남긴다.
@@ -974,10 +982,10 @@
         const rawFinal = String(text || fallback || "");
         const finalText = isSilentMarkedText(rawFinal) ? "" : rawFinal;
         const spoken = [...intermediate.map(asAssistant), ...(finalText ? [asAssistant(finalText)] : [])];
-        promoteSpokenToTurn(c, spoken, { stats, attachments });
+        promoteSpokenToTurn(c, spoken, { stats, attachments, verification });
     }
 
-    function applyTurnDone(id, text, stats, error, attachments = [], silent = false) {
+    function applyTurnDone(id, text, stats, error, attachments = [], silent = false, verification = null) {
         const c = C.conv(id);
         if (!c) return;
         const hadLive = !!c.live;
@@ -988,7 +996,7 @@
         const intermediate = (liveSnap ? liveSnap.intermediate : []).filter((t) => !isSilentMarkedText(t));
         void (async () => {
             const ok = await refreshTurnsQuietly(id);
-            if (!ok) promoteLiveToTurn(c, { intermediate, text, fallback, silent, stats, attachments });
+            if (!ok) promoteLiveToTurn(c, { intermediate, text, fallback, silent, stats, attachments, verification });
             else {
                 // 서버 정본에는 user_say로 보낸 중간 발화가 들어 있지 않다.
                 // 새로 읽어온 기록에 그 발화가 없으면 라이브에서만 보이던 말이 사라지므로 로컬 기록에 남긴다.
@@ -1003,7 +1011,7 @@
                     promoteSpokenToTurn(
                         c,
                         missing.map((content) => ({ role: "assistant", content })),
-                        { stats, attachments },
+                        { stats, attachments, verification },
                     );
                     C.emit("turns", { id });
                 }

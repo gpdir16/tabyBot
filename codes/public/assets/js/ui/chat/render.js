@@ -171,6 +171,7 @@
             } else {
                 el = C.buildAssistant(f.m.content || "", {
                     stats: lastOfTurn.get(f.turn) === i ? f.stats : null,
+                    verification: lastOfTurn.get(f.turn) === i ? f.turn.verification : null,
                     attachments: f.attachments,
                     at: msgAt,
                     speaker: label,
@@ -284,6 +285,7 @@
         generating: "generating",
         thinking: "thinking",
         tools: "runningTool",
+        verifying: "verifying",
         compressing: "compressing",
         self_improving: "selfImproving",
         searching: "searching",

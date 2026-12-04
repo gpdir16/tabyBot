@@ -15,6 +15,7 @@ import { buildEnvironmentPromptVars, buildFilesystemPromptBlock, buildRuntimeInf
 import { formatPastSessionsForPrompt, turnToMessages, cloneStoredMessage } from "./chat-history.js";
 import { isStandalonePendingTurn } from "./history/messages.js";
 import { pickVolatileVars, resolvePromptState } from "./prompt-state.js";
+import { resolveVerificationMode } from "./verification.js";
 const SYSTEM_PATH = path.join(CODES_DIR, "lib", "prompts", "system.txt");
 
 export function countTokens(text) {
@@ -102,6 +103,8 @@ function buildSystemMessageContent({
     const template = loadSystemPromptTemplate();
     const rt = runtimeInfo || {};
     const config = loadUserConfig();
+    const agent = getAgent(rt.agentId) || firstAgent();
+    const verificationMode = resolveVerificationMode(agent, config);
     const pastSessions = formatPastSessionsForPrompt(rt.sessionKey);
     const todoBlocks = formatTodosForPrompt(rt.agentId);
     const vars = {
@@ -119,7 +122,7 @@ function buildSystemMessageContent({
         AGENT_MEMORY: agentMemoryText(rt.agentId, { truncateMemory, maxMemoryChars }),
         PEER_AGENTS: peerAgentsText(rt.agentId),
         PAST_SESSIONS_LIST: pastSessions,
-        ...buildGenerationPolicyVars(config),
+        ...buildGenerationPolicyVars(config, { verificationMode }),
         TODO_LIST: todoBlocks.list,
         TODO_SUGGEST_LIST: todoBlocks.suggestions,
         SCHEDULE_JOBS: todoBlocks.jobs,
