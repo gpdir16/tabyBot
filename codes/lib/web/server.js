@@ -25,7 +25,7 @@ const PUBLIC_DIR = path.join(CODES_DIR, "public");
 const AUTH = {
     enabled: () => accountAuth.hasAccount(),
     verify: (token) => Boolean(accountAuth.resolveSession(token)),
-    publicPaths: ["/api/account/state", "/api/account/login", "/api/account/setup"],
+    publicPaths: ["/api/account/state", "/api/account/login", "/api/account/login/2fa", "/api/account/setup"],
 };
 // 도커 안에서는 항상 8999로 듣는다. 호스트 포트는 compose 매핑이 담당한다
 // (TABYBOT_PORT를 컨테이너에 주입하면 커스텀 포트에서 매핑이 깨진다).

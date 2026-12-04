@@ -28,6 +28,12 @@
         if (code === "username_too_long") return t("authUsernameLong");
         if (code === "password_too_short") return t("authPasswordShort");
         if (code === "account_exists") return t("authAccountExists");
+        if (code === "invalid_code") return t("auth2faInvalid");
+        if (code === "code_reused") return t("auth2faReused");
+        if (code === "flow_expired") return t("auth2faExpired");
+        if (code === "setup_expired") return t("auth2faSetupExpired");
+        if (code === "totp_enabled") return t("authTotpAlreadyOn");
+        if (code === "totp_disabled") return t("authTotpAlreadyOff");
         return T.api.errorText(err, t("authFailed"));
     }
 
@@ -173,14 +179,92 @@
             submitBtn.disabled = true;
             try {
                 const r = isSetup ? await T.api.accountSetup({ username: u, password: p }) : await T.api.accountLogin({ username: u, password: p });
-                T.api.setToken(r.token);
-                T.notifications?.syncAuth?.();
-                C.dismiss();
-                if (onSuccess) onSuccess();
+                if (r.twoFactorRequired) {
+                    showTwoFactor(r);
+                    return;
+                }
+                finishLogin(r);
             } catch (err) {
                 busy = false;
                 submitBtn.disabled = false;
                 errLine.textContent = authErrorText(err);
+            }
+        }
+
+        function finishLogin(r) {
+            T.api.setToken(r.token);
+            T.notifications?.syncAuth?.();
+            C.dismiss();
+            if (onSuccess) onSuccess();
+        }
+
+        // 비밀번호가 맞으면 서버는 세션 대신 2단계 인증 flow를 준다.
+        function showTwoFactor(challenge) {
+            const errLine2 = T.h("p", { class: "onb-error", role: "alert" });
+            const code = T.h("input", {
+                class: "input onb-auth-input",
+                type: "text",
+                name: "code",
+                inputmode: "numeric",
+                autocomplete: "one-time-code",
+                placeholder: t("auth2faCode"),
+                "aria-label": t("auth2faCode"),
+                spellcheck: "false",
+                required: true,
+            });
+            code.addEventListener("keydown", (e) => e.stopPropagation());
+            const verifyBtn = T.h("button", { class: "btn primary", type: "submit", text: t("auth2faVerify") });
+            const backBtn = T.h("button", {
+                class: "btn ghost",
+                type: "button",
+                text: t("auth2faBack"),
+                onclick: () => showAuth("login", onSuccess),
+            });
+            const form = T.h(
+                "form",
+                {
+                    class: "onb-auth",
+                    novalidate: true,
+                    onsubmit(e) {
+                        e.preventDefault();
+                        submitCode();
+                    },
+                },
+                [
+                    T.h("h1", { id: "onbTitle", class: "onb-title", text: t("auth2faTitle") }),
+                    T.h("p", { class: "onb-desc", text: t("auth2faDesc") }),
+                    code,
+                    errLine2,
+                    verifyBtn,
+                    backBtn,
+                ],
+            );
+            page.replaceChildren(T.h("div", { class: "onb-wrap" }, [form]));
+            setTimeout(() => code.focus(), 50);
+
+            let busy2 = false;
+            function setBusy(value) {
+                busy2 = value;
+                verifyBtn.disabled = value;
+                backBtn.disabled = value;
+            }
+
+            async function submitCode() {
+                if (busy2) return;
+                const value = code.value.trim();
+                errLine2.textContent = "";
+                if (!value) {
+                    errLine2.textContent = t("authRequired");
+                    code.focus();
+                    return;
+                }
+                setBusy(true);
+                try {
+                    finishLogin(await T.api.accountTwoFactor({ flow: challenge.flow, code: value }));
+                } catch (err) {
+                    setBusy(false);
+                    errLine2.textContent = authErrorText(err);
+                }
             }
         }
     }

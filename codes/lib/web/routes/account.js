@@ -49,6 +49,12 @@ function clientKey(req) {
     return (localProxy && xff) || remote || "unknown";
 }
 
+function respond(ctx, result) {
+    if (!result.error) return ctx.json200(result);
+    const status = result.error === "unauthorized" || result.error === "no_account" ? 401 : 400;
+    return ctx.sendJson(status, { error: result.error });
+}
+
 function registerLoginRoutes(router) {
     // state/login/setup은 publicPaths로 인증 없이 열린다. 클라이언트가
     // 로그인/계정 생성/앱 진입 중 어떤 화면을 띄울지 이 응답으로 결정한다.
@@ -62,6 +68,7 @@ function registerLoginRoutes(router) {
             username: info?.username || null,
             createdAt: info?.createdAt || null,
             sessionCount: info?.sessions ?? null,
+            twoFactor: info?.twoFactor || null,
         });
     });
 
@@ -81,6 +88,23 @@ function registerLoginRoutes(router) {
             ctx.res.setHeader("Retry-After", String(result.retryAfter));
             return ctx.sendJson(429, { error: "too_many_attempts", retryAfter: result.retryAfter });
         }
+        if (result.error) return ctx.json400(result.error);
+        if (result.twoFactorRequired) {
+            return ctx.json200({
+                ok: true,
+                twoFactorRequired: true,
+                flow: result.flow,
+                username: result.username,
+                expiresAt: result.expiresAt,
+            });
+        }
+        ctx.json200({ ok: true, username: result.account.username, ...result.session });
+    });
+
+    // 비밀번호가 맞은 뒤 인증 앱 코드를 확인하고 세션을 만든다.
+    router.add("POST", "/api/account/login/2fa", async (ctx) => {
+        const body = await ctx.json();
+        const result = await accountAuth.completeTwoFactor({ flow: body.flow, code: body.code });
         if (result.error) return ctx.json400(result.error);
         ctx.json200({ ok: true, username: result.account.username, ...result.session });
     });
@@ -110,6 +134,23 @@ function registerLoginRoutes(router) {
         // 이 기기는 응답을 받은 뒤 다시 구독한다.
         if (typeof body.password === "string" && body.password.length > 0) removeAllSubscriptions();
         ctx.json200({ ok: true, account: result.account });
+    });
+
+    // 인증 앱 등록: 현재 비밀번호를 확인하고 새 비밀을 만든다. 아직 켜지지는 않는다.
+    router.add("POST", "/api/account/2fa/totp/start", async (ctx) => {
+        const body = await ctx.json();
+        respond(ctx, accountAuth.startTotpSetup({ password: body.password, session: accountAuth.resolveSession(ctx.token) }));
+    });
+
+    // 인증 앱 코드를 한 번 확인한 뒤 2단계 인증을 켠다.
+    router.add("POST", "/api/account/2fa/totp/enable", async (ctx) => {
+        const body = await ctx.json();
+        respond(ctx, accountAuth.enableTotp({ code: body.code, session: accountAuth.resolveSession(ctx.token), keepToken: ctx.token }));
+    });
+
+    router.add("POST", "/api/account/2fa/totp/disable", async (ctx) => {
+        const body = await ctx.json();
+        respond(ctx, accountAuth.disableTotp({ password: body.password }));
     });
 }
 

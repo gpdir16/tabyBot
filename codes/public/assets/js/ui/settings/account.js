@@ -74,6 +74,7 @@
         }
         if (typeof acct.sessionCount === "number") sec.append(C.valueRow(t("authSessions"), t("authSessionCount", { n: acct.sessionCount })));
         sec.append(C.navRow(t("authPassword"), "••••••••", edit("password")));
+        sec.append(C.navRow(t("securityTotp"), acct.twoFactor?.totp ? t("securityOn") : t("securityOff"), () => win.open("s.totp")));
 
         // 확인을 받고 서버 세션을 끊은 뒤 이 브라우저의 로그인 상태를 정리한다.
         const signOutRow = ({ label, title, text, confirmLabel = label }, call) => {

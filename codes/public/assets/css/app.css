@@ -8271,3 +8271,23 @@ body.viewer-open {
 .hdr-avatar.hdr-info:focus-visible {
     border-radius: 50%;
 }
+
+/* 2단계 인증 설정: QR 코드와 비밀키 */
+.qr-box {
+    display: flex;
+    justify-content: center;
+    width: max-content;
+    margin: 0 auto;
+    padding: var(--sp-3);
+    background: #fff;
+    border-radius: 12px;
+}
+.qr-box .qr-svg {
+    display: block;
+    width: 180px;
+    height: 180px;
+}
+.secret-value {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing: 0.06em;
+}
