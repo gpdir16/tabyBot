@@ -137,10 +137,14 @@ export function formatLines(entries, maxChars = CATCH_UP_MAX_CHARS) {
     for (let i = entries.length - 1; i >= 0; i -= 1) {
         const e = entries[i];
         const files = (e.files || []).filter(Boolean);
-        const line = `${e.who}: ${quoteBody(e.text)}${files.length ? ` [attached: ${files.join(", ")}]` : ""}`;
-        if (out.length && used + line.length > maxChars) {
-            out.unshift(`(${i + 1} earlier message${i ? "s" : ""} omitted)`);
-            return out;
+        let line = `${e.who}: ${quoteBody(e.text)}${files.length ? ` [attached: ${files.join(", ")}]` : ""}`;
+        if (used + line.length > maxChars) {
+            if (out.length) {
+                out.unshift(`(${i + 1} earlier message${i ? "s" : ""} omitted)`);
+                return out;
+            }
+            // 첫 줄부터 예산을 넘으면 통째로 버리지 않고 예산에 맞춰 자른다.
+            line = maxChars > 1 ? `${line.slice(0, maxChars - 1)}…` : line.slice(0, maxChars);
         }
         out.unshift(line);
         used += line.length + 1;

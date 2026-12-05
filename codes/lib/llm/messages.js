@@ -13,6 +13,11 @@ export function stripReasoning(message) {
     return message;
 }
 
+function contentOf(value, fallback) {
+    if (typeof value === "string" || Array.isArray(value)) return value;
+    return fallback;
+}
+
 export function assistantMessageToPlain(message) {
     if (!message) {
         return { role: "assistant", content: "" };
@@ -21,7 +26,7 @@ export function assistantMessageToPlain(message) {
     if (!message.tool_calls?.length) {
         return {
             role: "assistant",
-            content: message.content ?? "",
+            content: contentOf(message.content, ""),
             ...pickReasoning(message),
         };
     }
@@ -44,7 +49,7 @@ export function assistantMessageToPlain(message) {
 
     return {
         role: "assistant",
-        content: message.content ?? null,
+        content: contentOf(message.content, null),
         tool_calls,
         ...pickReasoning(message),
     };

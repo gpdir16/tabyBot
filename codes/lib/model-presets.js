@@ -87,7 +87,18 @@ function applyRetryCountPatch(preset, value) {
     else preset.retryCount = retryCountOf({ retryCount: value });
 }
 
+function validatePresetPatch(patch, profiles) {
+    if (patch.profile !== undefined && !profiles.includes(String(patch.profile || ""))) return { error: "unknown_profile" };
+    if (patch.model !== undefined && String(patch.model || "").trim().length > MAX_MODEL) return { error: "model_too_long" };
+    if (patch.autoModelCandidates !== undefined && !Array.isArray(patch.autoModelCandidates)) return { error: "invalid_auto_model_candidates" };
+    return null;
+}
+
 export function applyPresetPatch(preset, patch, profiles) {
+    // 먼저 모두 검증한다. 검증에 실패하면 preset을 하나도 바꾸지 않는다.
+    const invalid = validatePresetPatch(patch, profiles);
+    if (invalid) return invalid;
+
     if (patch.name !== undefined) {
         const name = normalizePresetName(patch.name);
         preset.name = name;
@@ -96,7 +107,6 @@ export function applyPresetPatch(preset, patch, profiles) {
     }
     if (patch.profile !== undefined) {
         const uid = String(patch.profile || "");
-        if (!profiles.includes(uid)) return { error: "unknown_profile" };
         if (uid !== preset.profile) {
             preset.profile = uid;
             if (patch.model === undefined) preset.model = "";
@@ -106,7 +116,6 @@ export function applyPresetPatch(preset, patch, profiles) {
     }
     if (patch.model !== undefined) {
         const model = String(patch.model || "").trim();
-        if (model.length > MAX_MODEL) return { error: "model_too_long" };
         if (model !== preset.model && patch.openRouterPin === undefined) delete preset.openRouterPin;
         preset.model = model;
     }
@@ -125,7 +134,6 @@ export function applyPresetPatch(preset, patch, profiles) {
     }
     if (patch.retryCount !== undefined) applyRetryCountPatch(preset, patch.retryCount);
     if (patch.autoModelCandidates !== undefined) {
-        if (!Array.isArray(patch.autoModelCandidates)) return { error: "invalid_auto_model_candidates" };
         const list = [...new Set(patch.autoModelCandidates.map((id) => String(id).trim()).filter(Boolean))].slice(0, MAX_AUTO_MODEL_CANDIDATES);
         if (list.length) preset.autoModelCandidates = list;
         else delete preset.autoModelCandidates;

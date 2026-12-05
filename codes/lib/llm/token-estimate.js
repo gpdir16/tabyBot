@@ -1,8 +1,11 @@
-const WORD_CHAR = 0.24; // 영문자와 숫자는 4~5글자가 토큰 하나
-const SPACE_CHAR = 0.12;
-const PUNCT_CHAR = 0.7;
-const WIDE_CHAR = 0.8; // 한글, 한자, 가나 등 ASCII 밖 글자
-const ASTRAL_CHAR = 1; // 이모지 등 서로게이트 쌍(두 코드 유닛)
+// 가중치를 100배 정수로 두고 마지막에 한 번만 나눈다. 소수를 코드 유닛마다 더하면
+// 부동소수점 오차가 쌓여 25, 50, 200글자 같은 정확한 배수에서 1토큰을 더 센다.
+const WORD_CHAR = 24; // 영문자와 숫자는 4~5글자가 토큰 하나
+const SPACE_CHAR = 12;
+const PUNCT_CHAR = 70;
+const WIDE_CHAR = 80; // 한글, 한자, 가나 등 ASCII 밖 글자
+const ASTRAL_CHAR = 100; // 이모지 등 서로게이트 쌍(두 코드 유닛)
+const SCALE = 100;
 
 export function estimateTextTokens(text) {
     if (!text) return 0;
@@ -15,12 +18,14 @@ export function estimateTextTokens(text) {
             else n += PUNCT_CHAR;
         } else if (c >= 0xd800 && c <= 0xdbff) {
             n += ASTRAL_CHAR;
-            i++;
+            // 짝이 맞는 하위 서로게이트만 건너뛴다. 짝이 없으면 다음 문자는 따로 센다.
+            const next = i + 1 < text.length ? text.charCodeAt(i + 1) : 0;
+            if (next >= 0xdc00 && next <= 0xdfff) i++;
         } else {
             n += WIDE_CHAR;
         }
     }
-    return Math.ceil(n);
+    return Math.ceil(n / SCALE);
 }
 
 const MIN_LEARN_TOKENS = 20_000;

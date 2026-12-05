@@ -90,5 +90,11 @@ export function removeProfile(config, uid) {
     if (profiles.length <= 1) return { error: "last_profile" };
     const wasActive = config.activeProviderProfile === uid;
     profiles.splice(idx, 1);
-    return { nextUid: wasActive ? profiles[Math.min(idx, profiles.length - 1)].uid : null };
+    if (!wasActive) return { nextUid: null };
+    // 지운 프로필이 활성 상태였으면 여기서 바로 다음 프로필로 옮긴다. 그렇지 않으면
+    // activeProviderProfile이 없는 uid를 가리키는 상태가 남는다.
+    const next = profiles[Math.min(idx, profiles.length - 1)];
+    config.activeProviderProfile = next.uid;
+    config.provider = clone(next.provider);
+    return { nextUid: next.uid };
 }
