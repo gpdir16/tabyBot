@@ -116,8 +116,6 @@ export function calledBy(d, uuid) {
     return call ? call.from : null;
 }
 
-/* ── 차례마다 넘기는 블록 ─────────────────────────────────── */
-
 const CONTROL_OPENERS = /^\s*\[(?=(group chat|tabybot|system|scheduled|automatic|recovery|context|summary)\b)/i;
 
 export function quoteBody(text, maxChars = CATCH_UP_MAX_LINE_CHARS) {
@@ -143,7 +141,6 @@ export function formatLines(entries, maxChars = CATCH_UP_MAX_CHARS) {
                 out.unshift(`(${i + 1} earlier message${i ? "s" : ""} omitted)`);
                 return out;
             }
-            // 첫 줄부터 예산을 넘으면 통째로 버리지 않고 예산에 맞춰 자른다.
             line = maxChars > 1 ? `${line.slice(0, maxChars - 1)}…` : line.slice(0, maxChars);
         }
         out.unshift(line);

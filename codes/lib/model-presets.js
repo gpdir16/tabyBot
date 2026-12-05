@@ -95,7 +95,6 @@ function validatePresetPatch(patch, profiles) {
 }
 
 export function applyPresetPatch(preset, patch, profiles) {
-    // 먼저 모두 검증한다. 검증에 실패하면 preset을 하나도 바꾸지 않는다.
     const invalid = validatePresetPatch(patch, profiles);
     if (invalid) return invalid;
 
