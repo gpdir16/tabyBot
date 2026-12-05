@@ -109,8 +109,7 @@ test("sanitizeTextForLlm: 세로줄이 여러 개면 첫 구간만 매칭된다"
 
 test("sanitizeTextForLlm: 라마 채팅 마커를 대괄호로 감싼다", () => {
     assert.equal(sanitizeTextForLlm("[INST]안녕[/INST]"), "[[INST]]안녕[[/INST]]");
-    // <</SYS>>의 두 번째 '<'부터 매칭되므로 앞의 '<'가 남는다. 이 동작을 고정한다.
-    assert.equal(sanitizeTextForLlm("<<SYS>>지시<</SYS>>"), "[<<SYS>>]지시<[</SYS>>]");
+    assert.equal(sanitizeTextForLlm("<<SYS>>지시<</SYS>>"), "[<<SYS>>]지시[<</SYS>>]");
 });
 
 test("sanitizeTextForLlm: 문자열이 아니면 그대로", () => {
@@ -120,19 +119,28 @@ test("sanitizeTextForLlm: 문자열이 아니면 그대로", () => {
     assert.equal(sanitizeTextForLlm(""), "");
 });
 
-test("불변 조건: 특수 토큰 치환은 멱등이다", () => {
-    for (const text of ["<|im_start|>", "<|a|> <|b|>", "평범한 텍스트"]) {
-        assert.equal(sanitizeTextForLlm(sanitizeTextForLlm(text)), sanitizeTextForLlm(text));
+test("불변 조건: sanitizeTextForLlm은 어떤 입력에도 멱등이다", () => {
+    for (const text of [
+        "<|im_start|>",
+        "<|a|> <|b|>",
+        "[INST]",
+        "[/INST]",
+        "<<SYS>>",
+        "<</SYS>>",
+        "[INST]안녕[/INST]",
+        "<<SYS>>지시<</SYS>>",
+        "[[INST]]",
+        "[<<SYS>>]",
+        "평범한 텍스트",
+    ]) {
+        const once = sanitizeTextForLlm(text);
+        assert.equal(sanitizeTextForLlm(once), once, `입력=${JSON.stringify(text)}`);
     }
 });
 
-// 반례: 라마 마커는 대괄호로 감싸기 때문에 두 번 적용하면 괄호가 계속 늘어난다.
-test("반례: sanitizeTextForLlm은 라마 마커에 멱등이 아니다", () => {
-    const once = sanitizeTextForLlm("[INST]");
-    const twice = sanitizeTextForLlm(once);
-    assert.equal(once, "[[INST]]");
-    assert.equal(twice, "[[[INST]]]");
-    assert.notEqual(twice, once);
+test("불변 조건: 라마 마커는 두 번 감싸지 않는다", () => {
+    assert.equal(sanitizeTextForLlm("[[INST]]"), "[[INST]]");
+    assert.equal(sanitizeTextForLlm("[<<SYS>>]"), "[<<SYS>>]");
 });
 
 // ── sanitizeMessagesForApi ────────────────────────────────

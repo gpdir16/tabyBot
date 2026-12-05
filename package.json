@@ -1,7 +1,11 @@
 {
     "name": "tabybot",
+    "version": "1.0.0",
     "description": "Self-improving AI agent",
     "type": "module",
+    "engines": {
+        "node": ">=22"
+    },
     "scripts": {
         "start": "node codes/index.js",
         "test": "node --test test/",

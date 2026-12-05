@@ -18,16 +18,21 @@ Want to skip the explanation and jump straight to installation? Click [here](#qu
 
 ## What it can do
 
-- **Everyday chat.** Get answers in the browser. It accepts text, images, files, and almost any other format.
-- **Inference providers.** Connect OpenAI, OpenRouter, OrcaRouter, Synthetic, Upstage, Ollama (local and Cloud), ZenMux, OpenCode Go, Codex OAuth, Grok OAuth, GitHub Copilot OAuth, Claude OAuth (Pro/Max), or your own API endpoint.
-- **Skills, MCP.** Add the capabilities and tools you want to the agent. Even if you don't install anything yourself, the agent finds and installs what it needs.
-- **Scheduled tasks.** Recurring jobs run on a schedule, report when they finish, and skip when they are not needed.
-- **Todos.** Manages todo lists for both you and the agents. You use it like a regular todo app. Agents watch the list, schedule work, and handle your tasks for you.
-- **Multiple agents.** Create specialist agents for different roles and have them work together.
-- **Run it anywhere.** Run it in a Docker container or on local Node.js. It supports macOS and Linux natively. Windows can work through Docker, but that is not guaranteed.
-- **Self-improvement.** tabyBot learns from how it solved past problems and from your corrections. It also learns what you do regularly and reminds you when you forget.
-- **Secret vault.** Keep passwords and API keys in an encrypted vault. Agents use them without ever seeing the values, and ask you through a masked field when they need a new one.
-- **Cost efficiency.** Keeps the prompt cache warm during short breaks only when that saves money, and shows token usage and cache hit rate by day and model.
+- **Everyday chat:** Get answers in the browser. It accepts text, images, files, and almost any other format.
+- **Spaces:** Chats, Todos, Computer, and Settings each keep their own window and address, so back, refresh, and links stay inside the space.
+- **Inference providers:** Connect OpenAI, OpenRouter, OrcaRouter, Synthetic, Upstage, Ollama (local and Cloud), ZenMux, OpenCode Go, Codex OAuth, Grok OAuth, GitHub Copilot OAuth, Claude OAuth (Pro/Max), or your own API endpoint.
+- **Skills, MCP:** Add the capabilities and tools you want to the agent. Even if you don't install anything yourself, the agent finds and installs what it needs.
+- **Scheduled tasks:** Recurring jobs run on a schedule, report when they finish, and skip when they are not needed.
+- **Todos:** Manages todo lists for both you and the agents. You use it like a regular todo app. Agents watch the list, schedule work, and handle your tasks for you.
+- **Multiple agents:** Create specialist agents for different roles and have them work together.
+- **Computer screen:** Browse and edit files on the machine, watch and drive the browser, and use a terminal from the same page.
+- **Run it anywhere:** Run it in a Docker container or on local Node.js. It supports macOS and Linux natively. Windows can work through Docker, but that is not guaranteed.
+- **Self-improvement:** tabyBot learns from how it solved past problems and from your corrections. It also learns what you do regularly and reminds you when you forget.
+- **Secret vault:** Keep passwords and API keys in an encrypted vault. Agents use them without ever seeing the values, and ask you through a masked field when they need a new one.
+- **Two-step verification:** Sign-in can require a 6-digit code from an authenticator app, so a password alone is not enough.
+- **Generation policy:** Customize convenience and security, including the NSFW level, which actions run without asking, answer verification, prompt injection defense, and high security mode.
+- **Storage:** Shows where disk space goes: conversation history, uploads, browser data, temporary files, and other files.
+- **Cost efficiency:** Keeps the prompt cache warm during short breaks only when that saves money, compacts sessions that sit idle, and shows token usage and cache hit rate by day and model.
 
 ## Differences
 

@@ -57,6 +57,16 @@
         return encodeURIComponent(String(s));
     }
 
+    async function readBody(res) {
+        const txt = await res.text();
+        if (!txt) return null;
+        try {
+            return JSON.parse(txt);
+        } catch (_) {
+            return txt;
+        }
+    }
+
     async function request(path, opt) {
         const o = opt || {};
         const headers = { Accept: "application/json" };
@@ -83,27 +93,11 @@
         if (o.meta) {
             const etag = res.headers.get("etag") || "";
             if (res.status === 304) return { notModified: true, etag };
-            let data = null;
-            const txt = await res.text();
-            if (txt) {
-                try {
-                    data = JSON.parse(txt);
-                } catch (_) {
-                    data = txt;
-                }
-            }
+            const data = await readBody(res);
             if (!res.ok) throw new ApiError(res.status, data);
             return { data, etag };
         }
-        let data = null;
-        const txt = await res.text();
-        if (txt) {
-            try {
-                data = JSON.parse(txt);
-            } catch (_) {
-                data = txt;
-            }
-        }
+        const data = await readBody(res);
         if (!res.ok) throw new ApiError(res.status, data);
         return data;
     }

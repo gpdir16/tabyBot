@@ -505,6 +505,22 @@ export async function runAgent(userMessage, options = {}) {
     }
 }
 
+function agentModelOverrides(agent) {
+    return {
+        preset: agent?.modelPreset || "",
+        model: agent?.model?.trim() || "",
+        thinkingLevel: agent?.thinkingLevel || "",
+    };
+}
+
+async function syncTurnProvider(turn, overrides, activeProviderKey) {
+    const configured = agentProvider(loadUserConfig(), overrides);
+    if (providerKey(configured) === activeProviderKey) return activeProviderKey;
+    turn.llm = await createLlmClient(overrides);
+    for (const message of turn.messages) stripReasoning(message);
+    return providerKey(turn.llm.provider);
+}
+
 async function runAgentTurn(
     userMessage,
     {
@@ -533,11 +549,7 @@ async function runAgentTurn(
     const resolvedAgentId = agentId || firstAgentId();
     const agent = getAgent(resolvedAgentId) || firstAgent();
     const verificationMode = resolveVerificationMode(agent, loadUserConfig());
-    const agentOverrides = {
-        preset: agent?.modelPreset || "",
-        model: agent?.model?.trim() || "",
-        thinkingLevel: agent?.thinkingLevel || "",
-    };
+    const agentOverrides = agentModelOverrides(agent);
     const llm = await createLlmClient(agentOverrides);
     const agentConfig = loadAgentConfig();
     const setStatus = (phase, detail = null) => onStatusPhase?.(phase, detail);
@@ -603,13 +615,8 @@ async function runAgentTurn(
     let visionSupport = Boolean(turn.llm.modelMeta?.supportsVision);
 
     for (let round = 0; round < maxRounds; round++) {
-        const configuredProvider = agentProvider(loadUserConfig(), agentOverrides);
-        if (providerKey(configuredProvider) !== activeProviderKey) {
-            turn.llm = await createLlmClient(agentOverrides);
-            activeProviderKey = providerKey(turn.llm.provider);
-            for (const message of turn.messages) stripReasoning(message);
-            visionSupport = Boolean(turn.llm.modelMeta?.supportsVision);
-        }
+        activeProviderKey = await syncTurnProvider(turn, agentOverrides, activeProviderKey);
+        visionSupport = Boolean(turn.llm.modelMeta?.supportsVision);
         turn.injectPendingUserMessages();
         if (turn.stopRequested) return turn.stopped();
 

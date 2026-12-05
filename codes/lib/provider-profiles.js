@@ -14,10 +14,12 @@ export function normalizeProfileName(name) {
 }
 
 export function uniqueProfileName(profiles, base) {
-    const taken = new Set(profiles.map((p) => p.name));
-    if (!taken.has(base)) return base;
+    const taken = new Set((profiles || []).map((p) => normalizeProfileName(p.name)));
+    const wanted = normalizeProfileName(base);
+    if (!taken.has(wanted)) return wanted;
     for (let n = 2; ; n++) {
-        const name = `${base} ${n}`;
+        const suffix = ` ${n}`;
+        const name = `${wanted.slice(0, MAX_NAME - suffix.length).trimEnd()}${suffix}`;
         if (!taken.has(name)) return name;
     }
 }
@@ -37,18 +39,24 @@ export function ensureProfiles(config, { isCustom, labelOf }) {
         config.activeProviderProfile = profile.uid;
         return true;
     }
+    const seen = new Set();
     for (const p of profiles) {
         if (!p.provider || typeof p.provider !== "object") {
             p.provider = { id: "default", model: "" };
             changed = true;
         }
-        if (!normalizeProfileName(p.name)) {
-            p.name = uniqueProfileName(
-                profiles.filter((o) => o !== p),
-                labelOf(p),
-            );
+        const others = profiles.filter((o) => o !== p);
+        let name = normalizeProfileName(p.name);
+        if (!name) {
+            name = uniqueProfileName(others, labelOf(p));
+        } else if (seen.has(name)) {
+            name = uniqueProfileName(others, name);
+        }
+        if (name !== p.name) {
+            p.name = name;
             changed = true;
         }
+        seen.add(p.name);
     }
     if (!profiles.some((p) => p.uid === config.activeProviderProfile)) {
         config.activeProviderProfile = profiles[0].uid;

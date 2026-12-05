@@ -4,7 +4,7 @@ import { formatStateUpdate } from "../agent/prompt-sections.js";
 
 const ANGLE_SPECIAL_TOKEN = /<\|[^|\n]{1,128}\|>/g;
 
-const LLAMA_CHAT_MARKERS = /\[INST\]|\[\/INST\]|<<SYS>>|<\/SYS>>/g;
+const UNESCAPED_LLAMA_CHAT_MARKERS = /(?<!\[)(?:\[INST\]|\[\/INST\]|<<\/?SYS>>)/g;
 
 export function sanitizeTextForLlm(text) {
     if (typeof text !== "string" || text.length === 0) return text;
@@ -14,7 +14,7 @@ export function sanitizeTextForLlm(text) {
         return `⟨${inner}⟩`;
     });
 
-    out = out.replace(LLAMA_CHAT_MARKERS, (m) => `[${m}]`);
+    out = out.replace(UNESCAPED_LLAMA_CHAT_MARKERS, (m) => `[${m}]`);
     return out;
 }
 

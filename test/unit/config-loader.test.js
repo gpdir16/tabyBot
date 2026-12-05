@@ -44,6 +44,8 @@ const USER_DEFAULTS = {
 
 const ENV_KEYS = ["TABY_HOST", "TABY_KEY", "TABY_EMPTY"];
 
+const envRef = (name) => `\${${name}}`;
+
 // 지정한 환경 변수만 세팅하고, 테스트가 끝나면 원래대로 되돌린다.
 function useEnv(t, patch) {
     const saved = new Map();
@@ -131,18 +133,18 @@ test("characterization: loadProviderConfig는 환경 변수를 재귀적으로 �
     const dir = makeTempDir(t);
     writeJson(dir, "probe.json", {
         id: "probe.json",
-        baseURL: "https://${TABY_HOST}/v1",
-        extraHeaders: { "X-A": "${TABY_HOST}", "X-B": "plain", "X-C": 7 },
-        list: ["${TABY_MISSING}", "x", 3, true, null],
-        nested: { deep: { value: "${TABY_HOST}" } },
+        baseURL: `https://${envRef("TABY_HOST")}/v1`,
+        extraHeaders: { "X-A": envRef("TABY_HOST"), "X-B": "plain", "X-C": 7 },
+        list: [envRef("TABY_MISSING"), "x", 3, true, null],
+        nested: { deep: { value: envRef("TABY_HOST") } },
         plain: "a$TABY_HOSTb",
-        emptyVar: "<${TABY_EMPTY}>",
-        bracketed: "${}",
-        spaced: "[${ TABY_HOST }]",
-        backslash: "\\${TABY_HOST}",
+        emptyVar: `<${envRef("TABY_EMPTY")}>`,
+        bracketed: envRef(""),
+        spaced: `[${envRef(" TABY_HOST ")}]`,
+        backslash: `\\${envRef("TABY_HOST")}`,
         numeric: 1000000,
         flag: false,
-        objectKey: { "${TABY_HOST}": 1 },
+        objectKey: { [envRef("TABY_HOST")]: 1 },
     });
     // providerId는 CONFIG_DIR/provider에 상대 경로로 붙는다. 임시 디렉터리까지 거슬러 올라가 시험용 파일을 읽게 한다.
     const id = path.relative(path.join(CONFIG_DIR, "provider"), path.join(dir, "probe"));
@@ -154,19 +156,24 @@ test("characterization: loadProviderConfig는 환경 변수를 재귀적으로 �
         nested: { deep: { value: "example.test" } },
         plain: "a$TABY_HOSTb",
         emptyVar: "<>",
-        bracketed: "${}",
+        bracketed: envRef(""),
         spaced: "[]",
         backslash: "\\example.test",
         numeric: 1000000,
         flag: false,
-        objectKey: { "${TABY_HOST}": 1 },
+        objectKey: { [envRef("TABY_HOST")]: 1 },
     });
 });
 
 test("characterization: 알 수 없는 이름은 빈 문자열로, 중괄호 없는 $NAME은 그대로 둔다", (t) => {
     useEnv(t, { TABY_KEY: "secret" });
     const dir = makeTempDir(t);
-    writeJson(dir, "probe.json", { a: "${TABY_UNKNOWN}", b: "$TABY_KEY", c: "${TABY_KEY}${TABY_KEY}", d: "${TABY_KEY:-기본값}" });
+    writeJson(dir, "probe.json", {
+        a: envRef("TABY_UNKNOWN"),
+        b: "$TABY_KEY",
+        c: `${envRef("TABY_KEY")}${envRef("TABY_KEY")}`,
+        d: envRef("TABY_KEY:-기본값"),
+    });
     const id = path.relative(path.join(CONFIG_DIR, "provider"), path.join(dir, "probe"));
     assert.deepEqual(loadProviderConfig(id), { a: "", b: "$TABY_KEY", c: "secretsecret", d: "" });
 });
@@ -243,14 +250,14 @@ test("getProfileProvider: baseURL 재정의는 공백을 지우고 끝 슬래시
     assert.equal(getProfileProvider({ provider: { id: "claude" } }).baseURL, "");
 });
 
-test("getProfileProvider: apiKey의 ${ENV}를 치환한다", (t) => {
+test("getProfileProvider: apiKey의 환경 변수 자리를 치환한다", (t) => {
     useEnv(t, { TABY_KEY: "secret-123", TABY_EMPTY: "" });
     const apiKeyOf = (apiKey) => getProfileProvider({ provider: { id: "default", apiKey } }).apiKey;
-    assert.equal(apiKeyOf("${TABY_KEY}"), "secret-123");
-    assert.equal(apiKeyOf("${TABY_MISSING}"), "");
-    assert.equal(apiKeyOf("pre-${TABY_KEY}-post"), "pre-secret-123-post");
-    assert.equal(apiKeyOf("${TABY_KEY}${TABY_KEY}"), "secret-123secret-123");
-    assert.equal(apiKeyOf("<${TABY_EMPTY}>"), "<>");
+    assert.equal(apiKeyOf(envRef("TABY_KEY")), "secret-123");
+    assert.equal(apiKeyOf(envRef("TABY_MISSING")), "");
+    assert.equal(apiKeyOf(`pre-${envRef("TABY_KEY")}-post`), "pre-secret-123-post");
+    assert.equal(apiKeyOf(`${envRef("TABY_KEY")}${envRef("TABY_KEY")}`), "secret-123secret-123");
+    assert.equal(apiKeyOf(`<${envRef("TABY_EMPTY")}>`), "<>");
     // 중괄호가 없는 $NAME은 치환하지 않는다.
     assert.equal(apiKeyOf("$TABY_KEY"), "$TABY_KEY");
     assert.equal(apiKeyOf("plain"), "plain");
@@ -467,7 +474,7 @@ test("getMergedProvider: contextTriggerPercent와 retryCount를 정규화한다"
 
 test("불변 조건: getMergedProvider는 설정을 수정하지 않는다", () => {
     const userConfig = {
-        provider: { id: "default", apiKey: "${TABY_KEY}" },
+        provider: { id: "default", apiKey: envRef("TABY_KEY") },
         activeProviderProfile: "a",
         defaultModelPreset: "x",
         modelPresets: [{ uid: "x", profile: "a", model: "m", autoModelCandidates: ["a"] }],

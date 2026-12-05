@@ -79,15 +79,48 @@
         void T.turnPages?.clearAll?.();
     }
 
-    function restoreSnapshot() {
-        let snap = null;
-        let cached = null;
+    function readStoredSnapshot() {
         try {
-            snap = JSON.parse(localStorage.getItem(SNAP_KEY) || "null");
-            cached = JSON.parse(localStorage.getItem(SNAP_TURNS_KEY) || localStorage.getItem(SNAP_TURNS_OLD_KEY) || "null");
+            return {
+                snap: JSON.parse(localStorage.getItem(SNAP_KEY) || "null"),
+                cached: JSON.parse(localStorage.getItem(SNAP_TURNS_KEY) || localStorage.getItem(SNAP_TURNS_OLD_KEY) || "null"),
+            };
         } catch (_) {
-            return false;
+            return null;
         }
+    }
+
+    function cachedTurnEntries(cached) {
+        if ((cached?.version === 3 || cached?.version === 2) && cached.conversations && typeof cached.conversations === "object") {
+            return Object.entries(cached.conversations);
+        }
+        return cached?.id && Array.isArray(cached.turns) ? [[cached.id, { turns: cached.turns }]] : [];
+    }
+
+    function restoreConversationTurns(id, raw) {
+        const turns = Array.isArray(raw) ? raw : raw?.turns;
+        const newer = Array.isArray(raw) ? 0 : Number(raw?.newer) || 0;
+        if (!Array.isArray(turns) || !turns.length || newer > 0 || !C.chatByUuid(id)) return;
+        const c = C.conv(id);
+        c.turns = turns;
+        c.turnsSig = JSON.stringify({ newer: 0, turns });
+        c.loaded = true;
+        c.windowed = true;
+        c.turnsNewer = 0;
+        c.hasOlder = !Array.isArray(raw) && raw?.hasOlder === true;
+        if (!Array.isArray(raw) && raw?.hasOlder === undefined && turns.length >= SNAP_TURNS_MAX) c.hasOlder = true;
+        c.windowReplaced = false;
+        c.latestKey = turns.length ? C.turnKeyOf(turns[turns.length - 1]) : "";
+        c.newerGap = false;
+        c.turnStart = 0;
+        c.etag = Array.isArray(raw) ? "" : raw?.etag || "";
+        c.fetchedAt = 0;
+    }
+
+    function restoreSnapshot() {
+        const stored = readStoredSnapshot();
+        if (!stored) return false;
+        const { snap, cached } = stored;
         if (!snap?.bootstrap || !Array.isArray(snap.agents) || !snap.agents.length) return false;
         C.state.bootstrap = snap.bootstrap;
         C.emit("bootstrap");
@@ -96,31 +129,7 @@
         const conversations = Array.isArray(snap.conversations) ? snap.conversations : [];
         C.replaceConversations(conversations.map(({ running: _running, runningAutomated: _automated, ...meta }) => meta));
         if (snap.todos) C.setTodos(snap.todos);
-        const entries =
-            (cached?.version === 3 || cached?.version === 2) && cached.conversations && typeof cached.conversations === "object"
-                ? Object.entries(cached.conversations)
-                : cached?.id && Array.isArray(cached.turns)
-                  ? [[cached.id, { turns: cached.turns }]]
-                  : [];
-        for (const [id, raw] of entries) {
-            const turns = Array.isArray(raw) ? raw : raw?.turns;
-            const newer = Array.isArray(raw) ? 0 : Number(raw?.newer) || 0;
-            if (!Array.isArray(turns) || !turns.length || newer > 0 || !C.chatByUuid(id)) continue;
-            const c = C.conv(id);
-            c.turns = turns;
-            c.turnsSig = JSON.stringify({ newer: 0, turns });
-            c.loaded = true;
-            c.windowed = true;
-            c.turnsNewer = 0;
-            c.hasOlder = !Array.isArray(raw) && raw?.hasOlder === true;
-            if (!Array.isArray(raw) && raw?.hasOlder === undefined && turns.length >= SNAP_TURNS_MAX) c.hasOlder = true;
-            c.windowReplaced = false;
-            c.latestKey = turns.length ? C.turnKeyOf(turns[turns.length - 1]) : "";
-            c.newerGap = false;
-            c.turnStart = 0;
-            c.etag = Array.isArray(raw) ? "" : raw?.etag || "";
-            c.fetchedAt = 0; // 열 때 서버 정본으로 재검증하되, 화면은 로컬로 먼저 그린다
-        }
+        for (const [id, raw] of cachedTurnEntries(cached)) restoreConversationTurns(id, raw);
         return true;
     }
 

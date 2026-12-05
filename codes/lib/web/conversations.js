@@ -223,6 +223,100 @@ function prependUnique(older, newer) {
     return out.length ? [...out, ...newer] : newer;
 }
 
+function safeLoadChatHistory(id) {
+    try {
+        return loadChatHistory(id);
+    } catch {
+        return [];
+    }
+}
+
+function latestDisplaySlice(list, size) {
+    let amount = Math.min(list.length, LATEST_TAIL_RAW);
+    for (;;) {
+        const slice = list.slice(list.length - amount);
+        const out = toDisplayTurns(slice);
+        if (out.length >= size || amount >= list.length) return { display: out, tailLength: amount };
+        amount = Math.min(list.length, amount * 4);
+    }
+}
+
+function loadAllTurns(id, sessions) {
+    let raw = [];
+    let used = 0;
+    if (sessions.length) {
+        for (const session of sessions) {
+            raw = prependUnique(readSessionTurns(session.absolutePath), raw);
+            used += 1;
+        }
+    } else {
+        raw = safeLoadChatHistory(id);
+    }
+    return { raw, used, display: toDisplayTurns(raw), tailLength: raw.length };
+}
+
+function loadTailTurns(id, sessions, { size, skip, need }) {
+    if (!sessions.length) {
+        const raw = safeLoadChatHistory(id);
+        if (skip !== 0) return { raw, used: 0, display: toDisplayTurns(raw), tailLength: raw.length };
+        const tail = latestDisplaySlice(raw, size);
+        return { raw, used: 0, display: tail.display, tailLength: tail.tailLength };
+    }
+    let raw = [];
+    let used = 0;
+    let display = [];
+    let tailLength = 0;
+    for (const session of sessions) {
+        raw = prependUnique(readSessionTurns(session.absolutePath), raw);
+        used += 1;
+        if (skip === 0) {
+            const tail = latestDisplaySlice(raw, size);
+            display = tail.display;
+            tailLength = tail.tailLength;
+        } else {
+            display = toDisplayTurns(raw);
+            tailLength = raw.length;
+        }
+        if (display.length >= need) break;
+    }
+    return { raw, used, display, tailLength };
+}
+
+function windowBounds({ available, size, skip, aroundIndex }) {
+    if (aroundIndex != null) {
+        const start = Math.max(0, Math.min(aroundIndex - Math.floor(size * 0.75), available - size));
+        return { start, end: Math.min(available, start + size) };
+    }
+    const end = Math.max(0, available - skip);
+    return { start: Math.max(0, end - size), end };
+}
+
+function fileStamp(filePath) {
+    try {
+        const st = fs.statSync(filePath);
+        return [st.mtimeMs, st.size];
+    } catch {
+        return null;
+    }
+}
+
+function windowFingerprint({ id, size, skip, aroundIndex, used, sessions, meta, pending }) {
+    return JSON.stringify({
+        id,
+        limit: size,
+        before: skip,
+        around: aroundIndex,
+        used,
+        sessions: sessions.slice(0, used).map((s) => [s.id, ...(fileStamp(s.absolutePath) || [0, 0])]),
+        manifest: fileStamp(path.join(conversationDir(id), "manifest.json")),
+        running: meta.running,
+        runningAutomated: meta.runningAutomated,
+        unread: meta.unread,
+        updatedAt: meta.updatedAt,
+        pending: pending.map((p) => [p.id, p.delivered, p.text, p.at]),
+    });
+}
+
 export function getConversationWindow(id, { limit = 40, before = 0, around = null } = {}) {
     if (!isValidId(id)) return null;
     const meta = getConversationMeta(id);
@@ -230,116 +324,16 @@ export function getConversationWindow(id, { limit = 40, before = 0, around = nul
     const size = Math.min(100, Math.max(1, Math.floor(Number(limit) || 40)));
     const skip = Math.max(0, Math.floor(Number(before) || 0));
     const need = skip + size;
-
     const sessions = sessionFilesNewestFirst(id);
-    let raw = [];
-    let display = [];
-    let tailLength = 0;
-    let used = 0;
-
     const aroundIndex = around == null || around === "" ? null : Math.max(0, Math.floor(Number(around) || 0));
-    if (aroundIndex != null) {
-        if (sessions.length) {
-            for (const session of sessions) {
-                raw = prependUnique(readSessionTurns(session.absolutePath), raw);
-                used += 1;
-            }
-        } else {
-            try {
-                raw = loadChatHistory(id);
-            } catch {
-                raw = [];
-            }
-        }
-        display = toDisplayTurns(raw);
-        tailLength = raw.length;
-    }
-
-    const latestDisplay = (list) => {
-        let amount = Math.min(list.length, LATEST_TAIL_RAW);
-        for (;;) {
-            const slice = list.slice(list.length - amount);
-            const out = toDisplayTurns(slice);
-            if (out.length >= size || amount >= list.length) return { display: out, tailLength: amount };
-            amount = Math.min(list.length, amount * 4);
-        }
-    };
-
-    if (aroundIndex == null) {
-        if (sessions.length) {
-            for (const session of sessions) {
-                raw = prependUnique(readSessionTurns(session.absolutePath), raw);
-                used += 1;
-                if (skip === 0) {
-                    const tail = latestDisplay(raw);
-                    display = tail.display;
-                    tailLength = tail.tailLength;
-                } else {
-                    display = toDisplayTurns(raw);
-                    tailLength = raw.length;
-                }
-                if (display.length >= need) break;
-            }
-        } else {
-            try {
-                raw = loadChatHistory(id);
-            } catch {
-                raw = [];
-            }
-            if (skip === 0) {
-                const tail = latestDisplay(raw);
-                display = tail.display;
-                tailLength = tail.tailLength;
-            } else {
-                display = toDisplayTurns(raw);
-                tailLength = raw.length;
-            }
-        }
-    }
+    const { raw, used, display, tailLength } = aroundIndex != null ? loadAllTurns(id, sessions) : loadTailTurns(id, sessions, { size, skip, need });
 
     const available = display.length;
-    let start;
-    let end;
-    if (aroundIndex != null) {
-        start = Math.max(0, Math.min(aroundIndex - Math.floor(size * 0.75), available - size));
-        end = Math.min(available, start + size);
-    } else {
-        end = Math.max(0, available - skip);
-        start = Math.max(0, end - size);
-    }
+    const { start, end } = windowBounds({ available, size, skip, aroundIndex });
     const turns = display.slice(start, end);
     const hasOlder = aroundIndex != null ? start > 0 : start > 0 || used < sessions.length || (skip === 0 && tailLength < raw.length);
     const pending = pendingMessagesOf(id);
-
-    const manifestFile = path.join(conversationDir(id), "manifest.json");
-    let manifestStat = null;
-    try {
-        const st = fs.statSync(manifestFile);
-        manifestStat = [st.mtimeMs, st.size];
-    } catch {
-        manifestStat = null;
-    }
-    const fingerprint = JSON.stringify({
-        id,
-        limit: size,
-        before: skip,
-        around: aroundIndex,
-        used,
-        sessions: sessions.slice(0, used).map((s) => {
-            try {
-                const st = fs.statSync(s.absolutePath);
-                return [s.id, st.mtimeMs, st.size];
-            } catch {
-                return [s.id, 0, 0];
-            }
-        }),
-        manifest: manifestStat,
-        running: meta.running,
-        runningAutomated: meta.runningAutomated,
-        unread: meta.unread,
-        updatedAt: meta.updatedAt,
-        pending: pending.map((p) => [p.id, p.delivered, p.text, p.at]),
-    });
+    const fingerprint = windowFingerprint({ id, size, skip, aroundIndex, used, sessions, meta, pending });
     const etag = crypto.createHash("sha1").update(fingerprint).digest("base64url").slice(0, 20);
 
     return {

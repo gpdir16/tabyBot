@@ -471,27 +471,31 @@
         if (typeof r.running === "boolean") c.running = r.running;
     }
 
+    function applyNewerWindow(c, id, r, etag, requestedAt, incoming) {
+        const newest = incoming[incoming.length - 1];
+        if (newest && c.latestKey) {
+            const at = incoming.findIndex((turn) => turnKeyOf(turn) === c.latestKey);
+            if (at >= 0) c.turnsNewer += incoming.length - 1 - at;
+            else c.newerGap = true;
+        }
+        if (newest) c.latestKey = turnKeyOf(newest);
+        let changed = false;
+        if (syncPending(c, r?.pendingMessages, incoming)) changed = true;
+        if (settleLive(c, id, r || {}, incoming, requestedAt)) changed = true;
+        c.loaded = true;
+        c.fetchedAt = Date.now();
+        if (etag) c.etag = etag;
+        if (c.hasOlder) startOlderPrefetch(id);
+        if (changed) C.emit("pending", { id });
+    }
+
     function applyLatest(id, r, etag, requestedAt) {
         const c = C.conv(id);
         applyMeta(c, r);
         const incoming = (Array.isArray(r?.turns) ? r.turns : []).map(normalizeTurn);
 
         if (c.turnsNewer > 0) {
-            const newest = incoming[incoming.length - 1];
-            if (newest && c.latestKey) {
-                const at = incoming.findIndex((turn) => turnKeyOf(turn) === c.latestKey);
-                if (at >= 0) c.turnsNewer += incoming.length - 1 - at;
-                else c.newerGap = true; // 40턴 넘게 쌓여 최신 구간만으로는 거리를 알 수 없다
-            }
-            if (newest) c.latestKey = turnKeyOf(newest);
-            let changed = false;
-            if (syncPending(c, r?.pendingMessages, incoming)) changed = true;
-            if (settleLive(c, id, r || {}, incoming, requestedAt)) changed = true;
-            c.loaded = true;
-            c.fetchedAt = Date.now();
-            if (etag) c.etag = etag;
-            if (c.hasOlder) startOlderPrefetch(id);
-            if (changed) C.emit("pending", { id });
+            applyNewerWindow(c, id, r, etag, requestedAt, incoming);
             return false;
         }
 

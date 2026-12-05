@@ -30,6 +30,19 @@ test("uniqueProfileName: 겹치면 2, 3을 붙인다", () => {
     assert.equal(uniqueProfileName([{ name: "main 2" }], "main"), "main");
 });
 
+test("uniqueProfileName: 공백만 다른 이름도 같은 이름으로 본다", () => {
+    assert.equal(uniqueProfileName([{ name: "  main  " }], "main"), "main 2");
+    assert.equal(uniqueProfileName([{ name: "main" }], "  main  "), "main 2");
+});
+
+test("uniqueProfileName: 붙인 이름도 60자를 넘지 않는다", () => {
+    const long = "가".repeat(60);
+    const name = uniqueProfileName([{ name: long }], long);
+    assert.equal(name.length, 60);
+    assert.equal(name.endsWith(" 2"), true);
+    assert.equal(normalizeProfileName(name), name);
+});
+
 test("ensureProfiles: 빈 설정이면 initial 프로필을 만들고 활성화한다", () => {
     const config = { provider: { id: "default", model: "m" } };
     assert.equal(ensureProfiles(config, HELPERS), true);
@@ -124,19 +137,39 @@ test("불변 조건: ensureProfiles 후 활성 프로필이 항상 존재한다"
     }
 });
 
-// 반례: 이미 중복된 이름이 저장되어 있으면 ensureProfiles는 중복을 고치지 않는다.
-// (이름이 빈 항목만 채우기 때문)
-test("반례: 기존 중복 이름은 ensureProfiles가 고치지 않는다", () => {
+test("불변 조건: ensureProfiles는 저장된 중복 이름을 고친다", () => {
     const config = {
         providerProfiles: [
             { uid: "a", name: "같은이름", provider: { id: "x" } },
             { uid: "b", name: "같은이름", provider: { id: "y" } },
+            { uid: "c", name: "같은이름 2", provider: { id: "z" } },
+        ],
+        activeProviderProfile: "a",
+    };
+    assert.equal(ensureProfiles(config, HELPERS), true);
+    assert.deepEqual(
+        config.providerProfiles.map((p) => p.name),
+        ["같은이름", "같은이름 3", "같은이름 2"],
+    );
+    const snapshot = JSON.parse(JSON.stringify(config));
+    assert.equal(ensureProfiles(config, HELPERS), false);
+    assert.deepEqual(config, snapshot);
+});
+
+test("불변 조건: ensureProfiles 후 프로필 이름은 모두 다르다", () => {
+    const config = {
+        providerProfiles: [
+            { uid: "a", name: "", provider: { id: "openai" } },
+            { uid: "b", name: "", provider: { id: "openai" } },
+            { uid: "c", name: "dup", provider: { id: "openai" } },
+            { uid: "d", name: "dup", provider: { id: "openai" } },
         ],
         activeProviderProfile: "a",
     };
     ensureProfiles(config, HELPERS);
-    assert.equal(config.providerProfiles[0].name, "같은이름");
-    assert.equal(config.providerProfiles[1].name, "같은이름", "중복이 그대로 남는다");
+    const names = config.providerProfiles.map((p) => p.name);
+    assert.equal(new Set(names).size, names.length, `이름=${JSON.stringify(names)}`);
+    assert.deepEqual(names, ["openai", "openai 2", "dup", "dup 2"]);
 });
 
 test("activeProfile: 없으면 null", () => {

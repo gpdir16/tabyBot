@@ -16,23 +16,36 @@ function coversAllSections(vars) {
     return Boolean(vars) && typeof vars === "object" && VOLATILE_PROMPT_SECTIONS.every(({ key }) => typeof vars[key] === "string");
 }
 
+const sessionBases = new Map();
+
+function savedBase(filePath, sessionId) {
+    const saved = readJsonFile(filePath, null);
+    if (saved?.sessionId === sessionId && typeof saved.id === "string" && coversAllSections(saved.vars)) return saved;
+    return null;
+}
+
+export function baseForSession(sessionId, filePath, currentVars) {
+    if (!sessionId || !filePath) return null;
+    const cached = sessionBases.get(filePath);
+    if (cached?.sessionId === sessionId) return cached;
+    const saved = savedBase(filePath, sessionId);
+    const base = saved || { sessionId, id: crypto.randomUUID(), at: new Date().toISOString(), vars: pickVolatileVars(currentVars) };
+    sessionBases.set(filePath, base);
+    if (!saved) {
+        try {
+            writeJsonAtomic(filePath, base);
+        } catch (err) {
+            console.warn(`tabyBot: prompt base save failed: ${err?.message || err}`);
+        }
+    }
+    return base;
+}
+
 function loadOrCreateBase(chatId, currentVars) {
     const root = conversationDir(chatId);
     const sessionId = loadManifest(chatId)?.activeSessionId;
     if (!root || !sessionId) return null;
-    const filePath = path.join(root, BASE_FILE);
-    const saved = readJsonFile(filePath, null);
-    if (saved?.sessionId === sessionId && typeof saved.id === "string" && coversAllSections(saved.vars)) {
-        return saved;
-    }
-    const base = { sessionId, id: crypto.randomUUID(), at: new Date().toISOString(), vars: pickVolatileVars(currentVars) };
-    try {
-        writeJsonAtomic(filePath, base);
-    } catch (err) {
-        console.warn(`tabyBot: prompt base save failed: ${err?.message || err}`);
-        return null;
-    }
-    return base;
+    return baseForSession(sessionId, path.join(root, BASE_FILE), currentVars);
 }
 
 function knownVars(base, historyMessages) {
