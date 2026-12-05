@@ -423,22 +423,22 @@ class AgentTurn {
         return undefined;
     }
 
-    async callModel({ tools, toolsEnabled }) {
+    async callModel({ tools, toolChoice }) {
         this.setStatus("thinking");
         this.modelCallCount += 1;
         const sentLength = this.messages.length;
         try {
             const response = await this.llm.complete({
                 messages: this.messages,
-                tools: toolsEnabled ? tools : undefined,
-                tool_choice: toolsEnabled ? "auto" : "none",
+                tools,
+                tool_choice: toolChoice,
                 stream: Boolean(this.onTextDelta),
                 onTextDelta: this.streamDelta(),
                 signal: this.session?.signal,
                 cacheKey: this.cacheKey,
             });
             this.recordUsage(response.usage);
-            this.learnUsage(response.usage, sentLength, toolsEnabled ? this.toolTokens : 0);
+            this.learnUsage(response.usage, sentLength, this.toolTokens);
             return { response };
         } catch (err) {
             if (isStoppedError(err, this.session)) {
@@ -613,9 +613,9 @@ async function runAgentTurn(
         turn.injectPendingUserMessages();
         if (turn.stopRequested) return turn.stopped();
 
-        const toolsEnabled = turn.toolCallCount < maxToolCalls;
+        const toolChoice = turn.toolCallCount < maxToolCalls ? "auto" : "none";
 
-        const { response, stopped: stoppedResult } = await turn.callModel({ tools, toolsEnabled });
+        const { response, stopped: stoppedResult } = await turn.callModel({ tools, toolChoice });
         if (stoppedResult) return stoppedResult;
 
         if (turn.stopRequested) return turn.stopped();

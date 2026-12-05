@@ -30,7 +30,6 @@ export function loadAgentConfig() {
         maxToolCallsPerTurn: 300,
         maxEmptyReplyRetries: 8,
         contextCompressTriggerPercent: 75,
-        contextKeepRecentPercent: 20,
         contextThresholdPercent: 90,
     });
 }
@@ -125,6 +124,7 @@ export function getMergedProvider(userConfig, presetUid = "") {
         autoModelCandidates: Array.isArray(preset.autoModelCandidates) ? preset.autoModelCandidates.map(String).filter(Boolean) : [],
         openRouterPins: pin ? { [model]: pin } : {},
         contextTriggerPercent: Number(preset.contextTriggerPercent) || 0,
+        contextTriggerTokens: Number(preset.contextTriggerTokens) || 0,
         retryCount: retryCountOf(preset),
     };
 }

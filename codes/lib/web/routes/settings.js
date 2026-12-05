@@ -33,6 +33,7 @@ import {
     normalizeVerificationMode,
 } from "../../user-settings.js";
 import { compressBotSessions } from "../../agent/summarize.js";
+import { DEFAULT_CONTEXT_TRIGGER_TOKENS } from "../../agent/context.js";
 import { loadChatHistory, replaceChatHistoryAfterCompression } from "../../agent/chat-history.js";
 import { isAgentSessionRunning } from "../../agent/session.js";
 import { stopConversation } from "../turns.js";
@@ -231,6 +232,7 @@ function publicPresets(config) {
             openRouterPin: providerId === "openrouter" ? p.openRouterPin || "" : "",
             autoModelCandidates: Array.isArray(p.autoModelCandidates) ? p.autoModelCandidates : [],
             contextTriggerPercent: Number(p.contextTriggerPercent) || 0,
+            contextTriggerTokens: Number(p.contextTriggerTokens) || 0,
             retryCount: retryCountOf(p),
             isDefault: p.uid === def.uid,
             cacheKeepAlive: merged ? cacheKeepAliveSummary(merged, config) : null,
@@ -344,6 +346,7 @@ function buildSettingsPayload() {
         verificationModes: VERIFICATION_MODES,
         contextTriggerPercent: getContextTriggerPercent(config),
         contextTriggerOptions: CONTEXT_TRIGGER_PRESETS,
+        contextTriggerTokensDefault: DEFAULT_CONTEXT_TRIGGER_TOKENS,
         retryCountOptions: RETRY_COUNT_OPTIONS,
         compressOnModelChange: getCompressOnModelChange(config),
         sessionsCompressing: sessionCompressInFlight,

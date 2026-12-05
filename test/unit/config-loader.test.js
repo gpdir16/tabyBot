@@ -24,7 +24,6 @@ const AGENT_DEFAULTS = {
     maxToolCallsPerTurn: 300,
     maxEmptyReplyRetries: 8,
     contextCompressTriggerPercent: 75,
-    contextKeepRecentPercent: 20,
     contextThresholdPercent: 90,
 };
 const USER_DEFAULTS = {
@@ -359,6 +358,7 @@ test("characterization: getMergedProvider는 프리셋과 프로필을 하나로
         autoModelCandidates: ["a", "3"],
         openRouterPins: {},
         contextTriggerPercent: 50,
+        contextTriggerTokens: 0,
         retryCount: 5,
     });
 });
@@ -398,6 +398,7 @@ test("getMergedProvider: 설정이 없어도 기본 제공자로 동작한다", 
         autoModelCandidates: [],
         openRouterPins: {},
         contextTriggerPercent: 0,
+        contextTriggerTokens: 0,
         retryCount: 1,
     });
 });

@@ -876,8 +876,10 @@
         presetName: "名前",
         presetDefaultBadge: "既定",
         presetIsDefault: "既定のプリセットです。プリセットを選んでいないエージェントはこれを使います。",
-        presetCtxDefault: "既定 ({pct}%)",
-        presetCtxDesc: "このプリセットを使う会話がモデルのコンテキストウィンドウのこの割合に達すると、古いやり取りを要約に圧縮します。",
+        presetCtxDefault: "既定",
+        presetCtxFixed: "固定 {n}",
+        presetCtxDesc:
+            "パーセントはモデルのコンテキストウィンドウの割合で圧縮時期を決めます。固定は指定したトークン数でそのまま圧縮します。既定はウィンドウの {pct}% と {n} の小さい方です。",
         retryOnError: "エラー時の再試行",
         retryCountTimes: "{n}回",
         retryCountOff: "使用しない",

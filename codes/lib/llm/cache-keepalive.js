@@ -364,6 +364,16 @@ export function cacheKeepAliveSummary(provider, config = loadUserConfig()) {
 
 const entries = new Map();
 let queue = Promise.resolve();
+let keepAliveIdleHandler = null;
+let noKeepAliveHandler = null;
+
+export function setKeepAliveIdleHandler(handler) {
+    keepAliveIdleHandler = typeof handler === "function" ? handler : null;
+}
+
+export function setNoKeepAliveHandler(handler) {
+    noKeepAliveHandler = typeof handler === "function" ? handler : null;
+}
 
 function enqueue(task) {
     const run = queue.then(task, task);
@@ -438,6 +448,7 @@ async function fire(entry) {
     if (entries.get(entry.key) !== entry) return;
     if (!worthPinging(entry)) {
         drop(entry);
+        keepAliveIdleHandler?.(entry.key);
         return;
     }
     const abort = new AbortController();
@@ -507,7 +518,7 @@ function beginCall(key, now) {
 function finishCall({ key, client, profile, args, response, startedAt, prev }) {
     const usage = response?.usage || null;
     const stat = modelStat(client.provider, profile);
-    const toolsSent = Boolean(args.tools?.length && (args.tool_choice ?? "auto") !== "none");
+    const toolsSent = Boolean(args.tools?.length);
     const shapeChanged = Boolean(prev) && toolsSent !== Boolean(prev.toolsSent);
     learn(stat, { gap: prev && !shapeChanged ? startedAt - prev.touchedAt : null, usage, shapeChanged });
     const message = response?.choices?.[0]?.message;
@@ -538,7 +549,17 @@ function finishCall({ key, client, profile, args, response, startedAt, prev }) {
 
 export function withCacheKeepAlive(client) {
     const profile = profileOf(client.provider);
-    if (!profile || typeof client.ping !== "function") return client;
+    if (!profile || typeof client.ping !== "function") {
+        const complete = client.complete;
+        return {
+            ...client,
+            async complete(args) {
+                const response = await complete(args);
+                if (args?.cacheKey) noKeepAliveHandler?.(String(args.cacheKey));
+                return response;
+            },
+        };
+    }
     const complete = client.complete;
     return {
         ...client,

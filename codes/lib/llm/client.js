@@ -119,7 +119,7 @@ async function buildLlmClient(overrides) {
 
     if (provider.type === "github-copilot-oauth") {
         const modelMeta = await ensureModelMeta(provider);
-        return {
+        return withCacheKeepAlive({
             provider,
             modelMeta,
             complete({ messages, tools, tool_choice, stream, onTextDelta, signal }) {
@@ -137,7 +137,7 @@ async function buildLlmClient(overrides) {
                     attempts,
                 });
             },
-        };
+        });
     }
 
     if (provider.type === "claude-agent-sdk") {

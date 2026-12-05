@@ -17,8 +17,11 @@ import {
 import { listAgents, getAgentByUuid } from "../agents-store.js";
 import { listMemberSessionKeys, sessionOwnerUuid } from "../groups-store.js";
 import { isAgentSessionRunning } from "./session.js";
+import { getAllToolDefinitions } from "./tool-registry.js";
 import { createLlmClient } from "../llm/client.js";
 import { tokenScale } from "../llm/token-estimate.js";
+
+const IDLE_COMPRESS_TRIGGER_TOKENS = 100_000;
 
 const COMPRESS_SYSTEM = `You compress chat transcripts for long-term context storage.
 
@@ -238,7 +241,7 @@ async function applyIntelligentCompression(
     attachments = [],
     { signal, runtimeInfo = {}, chatId = null, archiveReason = "context_compression", excludeMessageIds = [] } = {},
 ) {
-    const recentBudget = getKeepRecentTokenBudget(modelMeta);
+    const recentBudget = getKeepRecentTokenBudget(modelMeta, llm.provider);
     const { oldItems, recentItems } = splitHistoryForCompression(fullHistory, userMessage, recentBudget / tokenScale(modelMeta?.model));
 
     if (!oldItems.length) {
@@ -353,6 +356,36 @@ async function compressSessionHistory(llm, chatId) {
     return compressed !== null;
 }
 
+function agentOverrides(agent) {
+    return { preset: agent?.modelPreset || "", model: agent?.model?.trim() || "", thinkingLevel: agent?.thinkingLevel || "" };
+}
+
+function agentFor(chatId) {
+    return getAgentByUuid(sessionOwnerUuid(chatId));
+}
+
+export async function compressIdleSession(chatId) {
+    if (!sessionNeedsCompression(chatId)) return false;
+    const agent = agentFor(chatId);
+    const llm = await createLlmClient(agentOverrides(agent));
+    const history = loadChatHistory(chatId);
+    const tools = await getAllToolDefinitions();
+    const messages = buildInitialMessages(null, {
+        history,
+        modelMeta: llm.modelMeta,
+        promptStateChatId: chatId,
+        runtimeInfo: { model: llm.provider.model, sessionKey: chatId, channel: "web", agentId: agent?.id },
+    });
+    const tokens = countRequestTokens(messages, { model: llm.modelMeta?.model, toolTokens: countTokens(tools) });
+    if (tokens <= IDLE_COMPRESS_TRIGGER_TOKENS) return false;
+    console.log(`tabyBot: idle context compression for ${chatId} (${tokens} tokens)`);
+    const compressed = await applyIntelligentCompression(llm, null, history, llm.modelMeta, [], {
+        chatId,
+        archiveReason: "idle_compression",
+    });
+    return compressed !== null;
+}
+
 export async function compressBotSessions(chatIds = null, onProgress = null) {
     const ids =
         Array.isArray(chatIds) && chatIds.length
@@ -371,12 +404,9 @@ export async function compressBotSessions(chatIds = null, onProgress = null) {
     onProgress?.(done, candidates.length);
     const clients = new Map();
     const clientFor = async (chatId) => {
-        const agent = getAgentByUuid(sessionOwnerUuid(chatId));
-        const preset = agent?.modelPreset || "";
-        const model = agent?.model?.trim() || "";
-        const thinkingLevel = agent?.thinkingLevel || "";
-        const key = `${preset}|${model}|${thinkingLevel}`;
-        if (!clients.has(key)) clients.set(key, await createLlmClient({ preset, model, thinkingLevel }));
+        const overrides = agentOverrides(agentFor(chatId));
+        const key = JSON.stringify(overrides);
+        if (!clients.has(key)) clients.set(key, await createLlmClient(overrides));
         return clients.get(key);
     };
     for (const chatId of candidates) {

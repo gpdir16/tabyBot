@@ -87,6 +87,21 @@ function applyRetryCountPatch(preset, value) {
     else preset.retryCount = retryCountOf({ retryCount: value });
 }
 
+function applyContextTriggerPatch(preset, patch) {
+    const tokens = Math.round(Number(patch.contextTriggerTokens));
+    const percent = Math.round(Number(patch.contextTriggerPercent));
+    if (Number.isFinite(tokens) && tokens > 0) {
+        preset.contextTriggerTokens = tokens;
+        delete preset.contextTriggerPercent;
+    } else if (Number.isFinite(percent) && percent > 0) {
+        preset.contextTriggerPercent = clampContextTriggerPercent(percent);
+        delete preset.contextTriggerTokens;
+    } else {
+        delete preset.contextTriggerTokens;
+        delete preset.contextTriggerPercent;
+    }
+}
+
 function validatePresetPatch(patch, profiles) {
     if (patch.profile !== undefined && !profiles.includes(String(patch.profile || ""))) return { error: "unknown_profile" };
     if (patch.model !== undefined && String(patch.model || "").trim().length > MAX_MODEL) return { error: "model_too_long" };
@@ -126,10 +141,8 @@ export function applyPresetPatch(preset, patch, profiles) {
         if (tag) preset.openRouterPin = tag;
         else delete preset.openRouterPin;
     }
-    if (patch.contextTriggerPercent !== undefined) {
-        const n = Math.round(Number(patch.contextTriggerPercent));
-        if (Number.isFinite(n) && n > 0) preset.contextTriggerPercent = clampContextTriggerPercent(n);
-        else delete preset.contextTriggerPercent;
+    if (patch.contextTriggerPercent !== undefined || patch.contextTriggerTokens !== undefined) {
+        applyContextTriggerPatch(preset, patch);
     }
     if (patch.retryCount !== undefined) applyRetryCountPatch(preset, patch.retryCount);
     if (patch.autoModelCandidates !== undefined) {

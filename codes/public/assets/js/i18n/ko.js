@@ -873,8 +873,10 @@
         presetName: "이름",
         presetDefaultBadge: "기본",
         presetIsDefault: "기본 프리셋입니다. 프리셋을 고르지 않은 에이전트는 이 프리셋으로 답합니다.",
-        presetCtxDefault: "기본값 ({pct}%)",
-        presetCtxDesc: "이 프리셋을 쓰는 대화가 모델 컨텍스트 창의 이 비율만큼 차면 오래된 대화를 요약으로 압축합니다.",
+        presetCtxDefault: "기본값",
+        presetCtxFixed: "고정 {n}",
+        presetCtxDesc:
+            "퍼센트는 모델 컨텍스트 창의 비율로 압축 시점을 정합니다. 고정은 정한 토큰 수에서 그대로 압축합니다. 기본값은 창의 {pct}%와 {n} 중 작은 값입니다.",
         retryOnError: "오류 시 재시도",
         retryCountTimes: "{n}회",
         retryCountOff: "사용 안 함",

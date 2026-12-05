@@ -45,7 +45,7 @@ function buildParams({ model, messages, tools, tool_choice, thinkingLevel, think
 
     if (providerRouting) params.provider = providerRouting;
 
-    if (tools?.length && tool_choice !== "none") {
+    if (tools?.length) {
         params.tools = tools;
         params.tool_choice = tool_choice ?? "auto";
     }

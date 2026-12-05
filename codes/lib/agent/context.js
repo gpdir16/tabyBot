@@ -174,17 +174,33 @@ export function getContextWindow(modelMeta) {
     return modelMeta?.contextWindow || 128000;
 }
 
+export const DEFAULT_CONTEXT_TRIGGER_TOKENS = 500_000;
+const KEEP_RECENT_TOKENS = 30_000;
+
+export function resolveCompressTriggerTokens({ contextWindow, percent, mode = "default", fixedTokens = DEFAULT_CONTEXT_TRIGGER_TOKENS }) {
+    const percentTokens = Math.floor((contextWindow * percent) / 100);
+    if (mode === "percent") return percentTokens;
+    if (mode === "fixed") return fixedTokens;
+    return Math.min(percentTokens, fixedTokens);
+}
+
 export function getCompressTriggerTokens(modelMeta, provider = null) {
     const agent = loadAgentConfig();
     const global = normalizeContextTriggerPercent(loadUserConfig().contextTriggerPercent, agent.contextCompressTriggerPercent ?? 75);
     const pct = normalizeContextTriggerPercent(provider?.contextTriggerPercent, global);
-    return Math.floor((getContextWindow(modelMeta) * pct) / 100);
+    const presetPercent = Number(provider?.contextTriggerPercent) || 0;
+    const fixedTokens = Number(provider?.contextTriggerTokens) || 0;
+    const mode = fixedTokens > 0 ? "fixed" : presetPercent > 0 ? "percent" : "default";
+    return resolveCompressTriggerTokens({
+        contextWindow: getContextWindow(modelMeta),
+        percent: pct,
+        mode,
+        fixedTokens: fixedTokens || DEFAULT_CONTEXT_TRIGGER_TOKENS,
+    });
 }
 
-export function getKeepRecentTokenBudget(modelMeta) {
-    const agent = loadAgentConfig();
-    const pct = agent.contextKeepRecentPercent ?? 20;
-    return Math.floor((getContextWindow(modelMeta) * pct) / 100);
+export function getKeepRecentTokenBudget(modelMeta, provider = null) {
+    return Math.min(KEEP_RECENT_TOKENS, Math.floor(getCompressTriggerTokens(modelMeta, provider) / 2));
 }
 
 export function getContextLimit(modelMeta) {

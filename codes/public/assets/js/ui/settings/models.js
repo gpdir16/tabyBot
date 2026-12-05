@@ -142,8 +142,42 @@
         return Array.isArray(list) && list.length ? list : [50, 60, 70, 75, 80, 85, 90];
     }
 
-    function ctxLabel(pct) {
-        return pct ? `${pct}%` : t("presetCtxDefault", { pct: globalCtxPercent() });
+    const CTX_TOKEN_OPTIONS = [100_000, 150_000, 200_000, 300_000];
+
+    function ctxDefaultTokens() {
+        return Number(settings().contextTriggerTokensDefault) || 500_000;
+    }
+
+    function ctxTokenLabel(tokens) {
+        return t("presetCtxFixed", { n: `${Math.round(tokens / 1000)}K` });
+    }
+
+    function ctxLabel(draft) {
+        if (Number(draft.contextTriggerTokens) > 0) return ctxTokenLabel(Number(draft.contextTriggerTokens));
+        if (Number(draft.contextTriggerPercent) > 0) return `${draft.contextTriggerPercent}%`;
+        return t("presetCtxDefault");
+    }
+
+    function contextWindowOf(profile, modelId) {
+        return Number(modelsOf(profile).models.find((m) => m.id === modelId)?.contextWindow) || 0;
+    }
+
+    function ctxTokens(profile, modelId, pct) {
+        const size = contextWindowOf(profile, modelId);
+        return size ? `~${Math.round((size * pct) / 100).toLocaleString()}` : "";
+    }
+
+    function ctxDefaultSub(profile, modelId) {
+        const size = contextWindowOf(profile, modelId);
+        if (!size) return "";
+        const pct = Math.round((size * globalCtxPercent()) / 100);
+        return `~${Math.min(ctxDefaultTokens(), pct).toLocaleString()}`;
+    }
+
+    function ctxFixedTokens(profile, modelId, tokens) {
+        const size = contextWindowOf(profile, modelId);
+        if (!size) return "";
+        return `~${Number(tokens).toLocaleString()}`;
     }
 
     function retryOptions() {
@@ -153,11 +187,6 @@
 
     function retryLabel(n) {
         return Number(n) > 0 ? t("retryCountTimes", { n }) : t("retryCountOff");
-    }
-
-    function ctxTokens(profile, modelId, pct) {
-        const size = Number(modelsOf(profile).models.find((m) => m.id === modelId)?.contextWindow) || 0;
-        return size ? `~${Math.round((size * pct) / 100).toLocaleString()}` : "";
     }
 
     function presetSummary(preset) {
@@ -297,6 +326,7 @@
             openRouterPin: preset?.openRouterPin || "",
             autoModelCandidates: preset?.autoModelCandidates ? [...preset.autoModelCandidates] : [],
             contextTriggerPercent: Number(preset?.contextTriggerPercent) || 0,
+            contextTriggerTokens: Number(preset?.contextTriggerTokens) || 0,
             retryCount: Number.isFinite(Number(preset?.retryCount)) ? Number(preset.retryCount) : 1,
         };
     }
@@ -360,7 +390,7 @@
             }
             sec.append(C.navRow(t("thinkingLevel"), thinkingLabel(profile?.id, draft.thinkingLevel), pick("thinking")));
         }
-        sec.append(C.navRow(t("ctxFillLimit"), ctxLabel(draft.contextTriggerPercent), pick("ctx")));
+        sec.append(C.navRow(t("ctxFillLimit"), ctxLabel(draft), pick("ctx")));
         sec.append(C.navRow(t("retryOnError"), retryLabel(draft.retryCount), pick("retry")));
 
         if (profile?.id === "github-copilot" && draft.model === "auto") autoCandidateRows(sec, profile, draft);
@@ -493,23 +523,29 @@
             return;
         }
         if (p.what === "ctx") {
+            const currentTokens = Number(draft.contextTriggerTokens) || 0;
+            const currentPercent = Number(draft.contextTriggerPercent) || 0;
+            const pct = globalCtxPercent();
             const items = [
-                { value: "0", label: ctxLabel(0), sub: ctxTokens(profile, draft.model, globalCtxPercent()) },
-                ...ctxOptions().map((n) => ({ value: String(n), label: `${n}%`, sub: ctxTokens(profile, draft.model, n) })),
+                { value: "default", label: t("presetCtxDefault"), sub: ctxDefaultSub(profile, draft.model) },
+                ...ctxOptions().map((n) => ({ value: `pct:${n}`, label: `${n}%`, sub: ctxTokens(profile, draft.model, n) })),
+                ...CTX_TOKEN_OPTIONS.map((n) => ({ value: `tokens:${n}`, label: ctxTokenLabel(n), sub: ctxFixedTokens(profile, draft.model, n) })),
             ];
             sec.append(
                 searchList({
                     items,
-                    current: String(draft.contextTriggerPercent || 0),
+                    current: currentTokens > 0 ? `tokens:${currentTokens}` : currentPercent > 0 ? `pct:${currentPercent}` : "default",
                     placeholder: t("ctxFillLimit"),
                     search: false,
                     emptyText: "-",
                     onPick(v) {
-                        draft.contextTriggerPercent = Number(v) || 0;
+                        const [kind, value] = String(v).split(":");
+                        draft.contextTriggerPercent = kind === "pct" ? Number(value) || 0 : 0;
+                        draft.contextTriggerTokens = kind === "tokens" ? Number(value) || 0 : 0;
                         done();
                     },
                 }),
-                T.h("div", { class: "set-desc", text: t("presetCtxDesc") }),
+                T.h("div", { class: "set-desc", text: t("presetCtxDesc", { pct, n: `${Math.round(ctxDefaultTokens() / 1000)}K` }) }),
             );
             return;
         }

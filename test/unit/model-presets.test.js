@@ -185,6 +185,21 @@ test("applyPresetPatch: contextTriggerPercent와 retryCount 정규화", () => {
     assert.equal("retryCount" in preset, false);
 });
 
+test("applyPresetPatch: 고정 토큰과 퍼센트는 하나만 남는다", () => {
+    const preset = { uid: "p", contextTriggerPercent: 70 };
+    applyPresetPatch(preset, { contextTriggerPercent: 0, contextTriggerTokens: 150_000 }, []);
+    assert.equal(preset.contextTriggerTokens, 150_000);
+    assert.equal("contextTriggerPercent" in preset, false);
+
+    applyPresetPatch(preset, { contextTriggerPercent: 70, contextTriggerTokens: 0 }, []);
+    assert.equal(preset.contextTriggerPercent, 70);
+    assert.equal("contextTriggerTokens" in preset, false);
+
+    applyPresetPatch(preset, { contextTriggerPercent: 0, contextTriggerTokens: 0 }, []);
+    assert.equal("contextTriggerPercent" in preset, false);
+    assert.equal("contextTriggerTokens" in preset, false);
+});
+
 test("applyPresetPatch: thinkingLevel은 16자로 자른다", () => {
     const preset = { uid: "p" };
     applyPresetPatch(preset, { thinkingLevel: "x".repeat(40) }, []);

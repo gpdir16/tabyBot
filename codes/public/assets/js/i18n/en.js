@@ -874,9 +874,10 @@
         presetName: "Name",
         presetDefaultBadge: "Default",
         presetIsDefault: "This is the default preset. Agents that don't pick a preset use this one.",
-        presetCtxDefault: "Default ({pct}%)",
+        presetCtxDefault: "Default",
+        presetCtxFixed: "Fixed {n}",
         presetCtxDesc:
-            "When a conversation using this preset fills the model's context window to this level, tabyBot compresses older turns into a summary.",
+            "Percent sets the compression point as a share of the model's context window. Fixed uses exactly the token count you pick. The default is the smaller of {pct}% of the window and {n}.",
         retryOnError: "Retry on error",
         retryCountTimes: "{n}×",
         retryCountOff: "Off",

@@ -7,6 +7,7 @@ import { startTodoScheduler } from "./lib/todos/scheduler.js";
 import { startUpdateScheduler } from "./lib/update/scheduler.js";
 import { startDreamingScheduler } from "./lib/dreaming/scheduler.js";
 import { startProactiveScheduler } from "./lib/proactive.js";
+import { startIdleCompaction } from "./lib/agent/idle-compaction.js";
 import { isDockerRuntime } from "./lib/runtime.js";
 import { ensureSession, DISPLAY } from "./lib/computer/display.js";
 import { prepareAllProfiles, shutdownComputer } from "./lib/web/computer.js";
@@ -52,6 +53,7 @@ async function main() {
     startUpdateScheduler();
     startDreamingScheduler();
     startProactiveScheduler();
+    startIdleCompaction();
 }
 
 main().catch((err) => {

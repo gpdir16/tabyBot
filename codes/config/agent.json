@@ -4,7 +4,6 @@
     "maxToolCallsPerTurn": 300,
     "maxEmptyReplyRetries": 8,
     "contextCompressTriggerPercent": 75,
-    "contextKeepRecentPercent": 20,
     "contextThresholdPercent": 90,
     "terminalEnabled": true,
     "terminalTimeoutMs": 120000,
