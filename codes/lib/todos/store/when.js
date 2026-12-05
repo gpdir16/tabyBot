@@ -1,4 +1,3 @@
-// 할 일의 일정(1회/크론/주기) 해석과 다음 실행 시각 계산.
 import { computeNextRun, defaultTimeZone, describeSchedule, isValidTimeZone, parseAt, parseCron, parseEvery } from "../../scheduling/time.js";
 
 function scheduleShape(item) {
@@ -40,7 +39,6 @@ export function isPeriodDone(item) {
 
 const NO_SCHEDULE_ERROR = "Provide exactly one of cron, every, or at.";
 
-// 입력과 기존 값에서 크론/주기/일회 값을 읽는다. 일정을 명시하지 않았으면 기존 종류의 값을 이어받는다.
 function readScheduleValues(input, fallback) {
     const clear = input.kind === "none" || input.clearWhen === true;
     const explicit = input.cron != null || input.every != null || input.at != null || clear;
@@ -51,7 +49,6 @@ function readScheduleValues(input, fallback) {
     return { clear, cron: pick("cron", "cron"), every: pick("every", "every"), at: pick("at", "at") };
 }
 
-// 일정 값이 하나도 없을 때: 일정 해제로 보거나, 잘못된 입력이면 오류.
 function resolveWithoutSchedule(input, { clear, timezone, mode }) {
     if (input.kind && input.kind !== "none" && !clear) return { error: `kind "${input.kind}" needs a matching schedule value` };
     const blankOnly = ["cron", "every", "at"].some((k) => input[k] != null && !String(input[k]).trim());
@@ -69,7 +66,6 @@ function resolveCronWhen(cron, timezone) {
 function resolveEveryWhen(every, timezone, fallback, mode) {
     const parsed = parseEvery(every);
     if (parsed.error) return { error: parsed.error };
-    // 주기가 그대로면 이미 잡힌 다음 실행 시각을 유지한다(수정할 때마다 시계가 다시 시작되지 않게).
     const unchanged = (mode === "update" || mode === "reopen" || mode === "apply") && fallback.kind === "every" && fallback.every === parsed.label;
     if (unchanged && fallback.nextRunAt) {
         return { kind: "every", cron: "", every: parsed.label, at: "", timezone, nextRunAt: fallback.nextRunAt };
@@ -79,7 +75,6 @@ function resolveEveryWhen(every, timezone, fallback, mode) {
     return { kind: "every", cron: "", every: parsed.label, at: "", timezone, nextRunAt: next?.toISOString() || null };
 }
 
-// 이미 지난 시각의 일회 일정에 다음 실행 시각을 정한다. 호출 맥락(mode)마다 처리가 다르다.
 function nextRunForPastAt({ at, parsed, input, fallback, mode, sameTz }) {
     const newTime = input.at != null && at !== String(fallback.at || "");
     if (newTime) {
@@ -112,8 +107,6 @@ function resolveAtWhen(at, timezone, input, fallback, mode) {
     return { kind: "at", cron: "", every: "", at, timezone, nextRunAt: next?.toISOString() || null };
 }
 
-// 입력(input)과 기존 값(fallback)을 합쳐 확정된 일정({kind, cron, every, at, timezone, nextRunAt})을 만든다.
-// mode: create | update | reopen | apply. 오류면 { error }.
 export function resolveWhen(input = {}, fallback = {}, mode = "create") {
     const timezone = String(input.timezone || fallback.timezone || defaultTimeZone()).trim() || defaultTimeZone();
     if (!isValidTimeZone(timezone)) return { error: `invalid timezone: ${timezone}` };

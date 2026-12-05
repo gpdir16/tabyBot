@@ -1,8 +1,4 @@
-/* tabyBot 웹 클라이언트: 창. 설정, 할 일 상세, 대화 정보가 모두 같은 창이다.
-
-   창 종류는 define(kind, factory)로 등록한다. id는 "kind" 또는 "kind:arg"다.
-   factory(arg, data)는 화면 { title(), build(body, win), cls?, on?, gone?(), beforeClose?(win), dirty?() }을 돌려준다(못 열면 null).
-   열린 창은 주소의 ?w=<id>,<id> 하나에 담기므로 새로 고쳐도 같다. */
+/* 창 종류는 define(kind, factory)로 등록한다. id는 "kind" 또는 "kind:arg"다. */
 ((T) => {
     "use strict";
 
@@ -46,7 +42,6 @@
         return out;
     }
 
-    // URLSearchParams는 %2C를 쉼표로 풀어 버려 쓰지 않는다.
     function rawParam(search) {
         const m = /[?&]w=([^&#]*)/.exec(search || "");
         return m ? m[1] : "";
@@ -99,7 +94,6 @@
         else T.util.replaceUrl(here(), history.state);
     }
 
-    // 모바일로 새 폭이 좁아졌을 때 뒤로 가기가 창을 하나씩 닫도록 기록 칸을 채운다.
     function stackHistory() {
         const ids = stackOf().map((w) => w.id);
         const d = history.state?.tbWin ? Math.min(Number(history.state.depth) || 0, ids.length) : 0;
@@ -358,8 +352,6 @@
             });
             return;
         }
-        // 창이 넘치면 맨 왼쪽 창이 자리를 비켜 준다. 설 스페이스에서는 왼쪽으로 밀려 나가고,
-        // 한 장만 띄우는 스페이스에서는 제자리에 그대로 남아 새 창이 그 위로 들어온다.
         const main = !!T.spaces?.hasMain?.(win.space);
         const keep = main ? 1 : 2;
         const leaving = animIn ? list.slice(0, Math.max(0, list.length - keep)) : [];
@@ -470,7 +462,6 @@
         requestAnimationFrame(() => document.body.classList.remove("mobile-route-sync"));
     }
 
-    // 브라우저의 부드러운 스크롤은 그사이 포커스가 옮겨지거나 창을 다시 그리면 멈추므로 직접 움직인다.
     let revealRaf = 0;
     function reveal(win) {
         const el = win?.el;
@@ -529,7 +520,6 @@
         }
         const space = T.spaces?.space?.() || "chat";
         const list = stackOf(space);
-        // 설정처럼 창을 둘까지 띄우는 스페이스에서 어디서 열었는지 모를 때는 기본 화면을 부모로 본다.
         const from = winOf(o.from) || (!isMobile() && !T.spaces?.hasMain?.(space) && list.length > 1 ? list[0] : null);
         if (from && !isMobile() && from.space === space && childrenOf(from).length) {
             void replaceChild(from, id, o);
@@ -549,9 +539,6 @@
         return win;
     }
 
-    // 부모 창에서 다른 창을 열면 그 창의 기존 자식은 닫고 새 자식만 남긴다.
-    // 저장하지 않은 자식이 있으면 한 번만 물어보고, 고친 것을 저장하는 창이면 저장까지 끝낸 뒤 바꾼다.
-    // 새 자식이 먼저 그 자리에 들어간 뒤, 나가는 자식이 그 위에서 오른쪽으로 빠져 새 자식이 드러난다.
     async function replaceChild(from, id, o) {
         const stale = childrenOf(from).reverse();
         if (!(await confirmDiscard(stale))) return null;
@@ -566,7 +553,6 @@
         return win;
     }
 
-    // 나가는 창을 스택에서 빼고 제자리에 남겨 둔다. 자리는 새 창이 바로 차지한다.
     function detach(win, keep) {
         const el = win.el;
         const list = stackOf(win.space);
@@ -583,7 +569,6 @@
         keep.push(el);
     }
 
-    // 창을 제자리에 그대로 둔 채 흐름에서만 빼둔다. 뒤에 오는 창은 그 자리로 들어온다.
     function lift(el) {
         const rect = el.getBoundingClientRect();
         const left = el.offsetLeft;
@@ -640,7 +625,6 @@
             if (!stackOf(win.space).includes(win)) return true;
             for (const w of down) if (w.screen.beforeClose && !(await w.screen.beforeClose(w))) return false;
         }
-        // 자식은 부모 없이 남지 않는다. 닫히는 부모와 같은 순간에 사라진다.
         for (const w of childrenOf(win)) await close(w, { force: true, instant: true, fromPop: true });
         const list = stackOf(win.space);
         const wasTop = list[list.length - 1] === win;

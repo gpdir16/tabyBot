@@ -1,6 +1,3 @@
-// report_progress 도구: 여러 단계를 거치는 작업에서 모델이 스스로 단계를 선언하고 완료를 알린다.
-// 모델이 전체 체크리스트를 통째로 보낸다(상태 교체 방식) — 화면은 그것을 실제 N/M 진행바와
-// 체크리스트로 그린다. 빠른 한 단계 답변에는 쓰지 않는다(시스템 프롬프트의 안내 참고).
 import { emit } from "../web/bus.js";
 
 const PROGRESS_DESCRIPTION = [
@@ -52,7 +49,6 @@ export function executeProgressTool(args, ctx) {
         if (!title) return { error: "every step needs a title" };
         steps.push({ title, done: s?.done === true });
     }
-    // 라이브 화면의 체크리스트로 즉시 전달한다.
     if (ctx?.sessionKey) {
         emit({ type: "progress", conversationId: ctx.sessionKey, steps });
     }

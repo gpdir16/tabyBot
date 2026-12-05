@@ -8,20 +8,20 @@ const BASE_URL = "https://cli-chat-proxy.grok.com/v1";
 
 const OUTDATED_CLIENT = /update|upgrade|outdated|version/i;
 
-async function buildAuthHeaders(accessToken, options) {
+async function buildAuthHeaders(accessToken) {
     // CLI 프록시는 Grok CLI 식별 헤더가 없으면 미권한 API 클라이언트로 취급
     return {
         Authorization: `Bearer ${accessToken}`,
         "x-xai-token-auth": "xai-grok-cli",
         "x-grok-client-identifier": "grok-shell",
-        "x-grok-client-version": await getClientVersion(options),
+        "x-grok-client-version": await getClientVersion(),
         "User-Agent": "xai-grok-cli",
     };
 }
 
-async function buildHeaders(accessToken, options) {
+async function buildHeaders(accessToken) {
     return {
-        ...(await buildAuthHeaders(accessToken, options)),
+        ...(await buildAuthHeaders(accessToken)),
         "Content-Type": "application/json",
         Accept: "text/event-stream",
     };
@@ -56,8 +56,6 @@ export async function grokComplete({
     const headers = { ...(await buildHeaders(accessToken)), ...convHeader(cacheKey) };
     const payload = buildPayload({ model, messages, tools, tool_choice, thinkingLevel, thinkingParam });
 
-    // 스트리밍 중에도 function_call 이벤트를 조립할 수 있으므로 툴 라운드에서도 스트리밍한다.
-    // 비활성화하면 중간 라운드 텍스트가 프론트엔드에 도달하지 않는다.
     const useStream = Boolean(stream && onTextDelta);
     const requestOptions = { method: "POST", headers, signal };
 
@@ -93,7 +91,6 @@ async function fetchGrokResponses(headers, body, requestOptions, { allowRefresh 
             return fetchGrokResponses(retryHeaders, body, { ...requestOptions, headers: retryHeaders }, { allowRefresh: false });
         }
     }
-    // 버전이 낡았다는 거절이면 최신 버전을 다시 읽어 한 번만 재시도함
     if (res.status >= 400 && res.status < 500 && res.status !== 401 && allowRefresh && OUTDATED_CLIENT.test(errBody)) {
         const before = headers["x-grok-client-version"];
         const version = await getClientVersion({ force: true });
@@ -105,7 +102,6 @@ async function fetchGrokResponses(headers, body, requestOptions, { allowRefresh 
     throw new Error(`Grok API error: ${res.status} ${errBody}`);
 }
 
-// 캐시 유지 핑. 같은 요청을 스트리밍으로 보내고 모델이 출력을 시작하면 바로 끊는다.
 export async function grokPing({ model, messages, tools, tool_choice, signal, thinkingLevel, thinkingParam = "reasoning", cacheKey }) {
     const { accessToken } = await getAuth();
     const headers = { ...(await buildHeaders(accessToken)), ...convHeader(cacheKey) };

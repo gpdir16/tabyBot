@@ -1,9 +1,7 @@
-// 시크릿 금고 관리 API. 값은 쓰기만 가능하고 어떤 응답에도 내려가지 않는다. 시크릿은 id(UUID)로 가리킨다.
 import { SecretError, createSecret, deleteSecret, listSecrets, updateSecret } from "../../secrets/store.js";
 
 const secretsPayload = () => ({ secrets: listSecrets() });
 
-// SecretError는 코드로 400/404를 돌려주고, 그 밖의 오류는 위로 올린다.
 function respondOnSecretError(ctx, fn) {
     try {
         fn();
@@ -14,7 +12,6 @@ function respondOnSecretError(ctx, fn) {
     ctx.json200(secretsPayload());
 }
 
-// 비어 있는 값은 "바꾸지 않음"이다.
 const optionalText = (v) => (typeof v === "string" && v !== "" ? v : undefined);
 
 export function registerSecretsRoutes(router) {

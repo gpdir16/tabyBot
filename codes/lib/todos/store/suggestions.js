@@ -1,10 +1,7 @@
-// 에이전트 제안(추가/수정/삭제)의 접수·승인·거절과 할 일 넘기기(제안·수락), 담당 해제.
 import { getAgent } from "../../agents-store.js";
 import { isValidTimeZone } from "../../scheduling/time.js";
 import { MAX_PROMPT, MAX_REASON, MAX_SUGGESTIONS, MAX_TITLE, SUGGEST_KINDS, clip, newId, readStore, writeStore } from "./persist.js";
 import { addTodo, getTodo, publicSuggestion, publicTodo, updateTodo, voidRun } from "./items.js";
-
-// ── 에이전트 제안(추가/수정/삭제)의 접수·승인·거절. ──
 
 export function addSuggestion(input = {}) {
     const store = readStore();
@@ -152,8 +149,6 @@ export function rejectSuggestion(id) {
     writeStore(store);
     return { rejected: true };
 }
-
-// ── 할 일 넘기기(제안·수락)와 담당 해제, 에이전트 삭제 시 정리. ──
 
 export function offerHandoff(todoId, { agentId, reason, prompt } = {}) {
     const store = readStore();

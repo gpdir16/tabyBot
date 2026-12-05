@@ -1,5 +1,3 @@
-/* tabyBot 웹 클라이언트: 설정 > 효율적인 운영 탭("s.efficiency"). 요금과 사용량을 아끼는 기능을 모은다.
-   탭 창에는 최근 7일 지표와 두 창으로 들어가는 행만 둔다: 사용 통계("s.stats"), 프롬프트 캐시 유지("s.cache:<프리셋 uid>"). */
 ((T) => {
     "use strict";
 
@@ -8,23 +6,18 @@
     const { state } = T;
     const t = (k, v) => T.i18n.t(k, v);
 
-    const locale = () => ({ ko: "ko-KR", ja: "ja-JP" })[T.i18n.getLang()] || "en-US";
-
-    // 토큰 수를 "1.2만", "34K"처럼 짧게.
     function compact(n) {
-        return new Intl.NumberFormat(locale(), { notation: "compact", maximumFractionDigits: 1 }).format(n);
+        return new Intl.NumberFormat(T.time.locale(), { notation: "compact", maximumFractionDigits: 1 }).format(n);
     }
 
     const percent = (part, whole) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : "-");
 
-    // 길이를 "5분", "1.5시간"처럼.
     function durationText(ms) {
         const minutes = Math.round(ms / 60000);
         if (minutes < 60) return t("cacheKeepAliveMinutes", { n: minutes });
         return t("cacheKeepAliveHours", { n: Math.round((minutes / 60) * 10) / 10 });
     }
 
-    // 최근 n일의 날짜별 합계와 모델별 합계.
     function usageOf(days, n) {
         const recent = (days || []).slice(-n);
         const sum = () => ({ calls: 0, input: 0, cached: 0, written: 0, output: 0, pings: 0, pingInput: 0 });
@@ -64,7 +57,6 @@
             ]),
             C.navRow(t("usageStatsMore"), "", () => win.open("s.stats")),
         );
-        // 캐시 유지는 프리셋마다 따로 정한다. 프리셋이 여럿이면 프리셋마다 한 행씩 두고, 누르면 그 프리셋의 창이 열린다.
         const list = Array.isArray(s.modelPresets) ? s.modelPresets : [];
         if (list.length > 1) {
             sec.append(
@@ -93,11 +85,9 @@
         ]);
     }
 
-    // ── 사용 통계 창 ──
-
     T.windows.define("s.stats", (arg) => {
         if (arg != null) return null;
-        let range = 7; // 보는 기간(일)
+        let range = 7;
         return {
             title: () => t("usageStats"),
             on: ["settings"],
@@ -138,15 +128,14 @@
 
         sec.append(
             C.fieldLabel(t("usageTotals")),
-            C.valueRow(t("usageCalls"), t("usageTimes", { n: total.calls.toLocaleString(locale()) })),
+            C.valueRow(t("usageCalls"), t("usageTimes", { n: total.calls.toLocaleString(T.time.locale()) })),
             C.valueRow(t("usageInput"), compact(total.input)),
             C.valueRow(t("usageCached"), `${compact(total.cached)} (${percent(total.cached, total.input)})`),
         );
         if (total.written) sec.append(C.valueRow(t("usageWritten"), compact(total.written)));
         sec.append(C.valueRow(t("usageOutput"), compact(total.output)));
-        if (total.pings) sec.append(C.valueRow(t("usagePings"), t("usageTimes", { n: total.pings.toLocaleString(locale()) })));
+        if (total.pings) sec.append(C.valueRow(t("usagePings"), t("usageTimes", { n: total.pings.toLocaleString(T.time.locale()) })));
 
-        // 모델 이름이 길어 한 줄에 다 들어가지 않으므로 모델과 프로바이더를 두 줄로 나눈다.
         const modelRow = (id, m) => {
             const [pid, ...rest] = id.split("|");
             const provider = s.providers?.find((p) => p.id === pid)?.label || pid;
@@ -171,10 +160,9 @@
         sec.append(T.h("div", { class: "set-desc", text: t("usageNote") }));
     }
 
-    // 날짜별 입력 토큰 막대. 캐시에서 읽은 부분과 새로 처리한 부분을 나눠 칠한다.
     function chart(daily) {
         const max = Math.max(1, ...daily.map((d) => d.input));
-        const fmt = new Intl.DateTimeFormat(locale(), { month: "numeric", day: "numeric", timeZone: "UTC" });
+        const fmt = new Intl.DateTimeFormat(T.time.locale(), { month: "numeric", day: "numeric", timeZone: "UTC" });
         const dateText = (date) => fmt.format(new Date(`${date}T00:00:00Z`));
         const bars = daily.map((d) => {
             const fresh = d.input - d.cached;
@@ -202,20 +190,15 @@
         ]);
     }
 
-    // ── 프롬프트 캐시 유지 창 ──
-
-    // 캐시 유지는 모델 프리셋마다 따로 정한다. "s.cache:<uid>"는 그 프리셋, 프리셋이 없으면(예전 설정) "s.cache"는 전체 설정이다.
     T.windows.define("s.cache", (uid) => {
         const presetOf = (s) => (uid ? (s.modelPresets || []).find((p) => p.uid === uid) || null : null);
         return {
-            // 프리셋이 여럿이면 프리셋 이름을 제목으로 쓴다.
             title() {
                 const s = state.state.settings;
                 const preset = s && s.modelPresets?.length > 1 ? presetOf(s) : null;
                 return preset ? C.modelPresetName(preset) : t("cacheKeepAlive");
             },
             on: ["settings"],
-            // 다른 기기에서 프리셋이 지워졌다.
             gone: () => Boolean(uid && state.state.settings && !presetOf(state.state.settings)),
             build(body, win) {
                 const s = state.state.settings;
@@ -233,7 +216,6 @@
     function cacheView(sec, s, preset, win) {
         sec.append(T.h("div", { class: "set-desc", text: t("cacheKeepAliveDesc") }));
         const ka = preset ? preset.cacheKeepAlive : s.cacheKeepAlive;
-        // 요청 수로 과금되거나 로컬에서 도는 프로바이더는 캐시를 살려 둬도 아끼는 것이 없다.
         if (!ka) {
             sec.append(T.h("div", { class: "set-desc", text: t("cacheKeepAliveUnsupported") }));
             return;
@@ -242,7 +224,6 @@
         if (ka.mode === "auto" && ka.pattern) patternRows(sec, ka.pattern);
     }
 
-    // 캐시 유지 설정: 모드(자동, 사용자 지정, 끔), 사용자 지정 값, 자동일 때의 예상.
     function cacheKeepAliveRows(sec, ka, presetUid, win) {
         const save = (value) => C.put({ cacheKeepAlive: value, ...(presetUid ? { cacheKeepAlivePreset: presetUid } : {}) }).then(() => win.rebuild());
         const custom = (patch) => save({ mode: "custom", ttlMinutes: ka.ttlMinutes || 60, keepHours: ka.keepHours || 3, ...patch });
@@ -295,7 +276,6 @@
             );
             return;
         }
-        // 저장 응답이 오기 전(설정을 먼저 반영한 상태)에는 요약이 없다.
         if (!ka.pattern) return;
         sec.append(
             C.valueRow(t("cacheKeepAliveTtl"), durationText(ka.ttlMs)),
@@ -306,7 +286,6 @@
         );
     }
 
-    // 사용 패턴: 무엇으로 이뤄졌는지와, 쉬었다 돌아오기까지 걸린 시간의 분포.
     function patternRows(sec, pattern) {
         sec.append(
             T.h("hr", { class: "divider" }),

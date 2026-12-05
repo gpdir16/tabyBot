@@ -94,7 +94,6 @@
         return str;
     }
 
-    // 서버 시간대. 시간대가 없는 일정은 이 시간대로 읽고 쓴다.
     function serverTz() {
         return T.time.zone();
     }
@@ -174,7 +173,6 @@
         return toLocalInput(item.at);
     }
 
-    // tz의 오늘 기본 시각: 18시, 이미 지났으면 한 시간 뒤(자정을 넘기면 23:59).
     function todayDefault(tz) {
         const zone = tz || serverTz();
         const now = new Date();
@@ -197,7 +195,6 @@
         return T.time.dayDiff(d, new Date(), tz || serverTz());
     }
 
-    // tz: 서버 시간대와 다른 시간대를 가진 일정. 없으면 서버 시간대로 쓰고 오늘, 내일, 어제를 붙인다.
     function formatDay(iso, tz) {
         const d = new Date(iso);
         if (Number.isNaN(d.getTime())) return "";

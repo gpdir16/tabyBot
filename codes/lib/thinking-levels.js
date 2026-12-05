@@ -6,7 +6,7 @@ const LABELS = {
     ja: { off: "オフ", none: "なし", minimal: "最小", low: "低", medium: "中", high: "高", xhigh: "超高", max: "最大" },
 };
 
-function getProviderThinking(providerId) {
+export function getProviderThinkingMeta(providerId) {
     try {
         const p = loadProviderConfig(providerId);
         const levels = Array.isArray(p.thinkingLevels) ? p.thinkingLevels.map(String) : [];
@@ -33,7 +33,7 @@ export function normalizeThinkingLevel(value, providerIdOrMeta) {
     } else if (providerIdOrMeta && typeof providerIdOrMeta === "object") {
         pid = providerIdOrMeta.providerId || "default";
     }
-    const meta = getProviderThinking(pid);
+    const meta = getProviderThinkingMeta(pid);
     const v = String(value ?? "")
         .toLowerCase()
         .trim();
@@ -41,12 +41,4 @@ export function normalizeThinkingLevel(value, providerIdOrMeta) {
     if (!meta.levels.length) return v;
     if (meta.levels.includes(v)) return v;
     return meta.defaultLevel;
-}
-
-export function getProviderThinkingMeta(providerId) {
-    return getProviderThinking(providerId);
-}
-
-export function getCachedProviderThinkingMeta(providerId, _model) {
-    return getProviderThinking(providerId);
 }

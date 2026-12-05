@@ -15,7 +15,6 @@ function applyManagedInstallPaths(home) {
     for (const [key, value] of Object.entries(managedInstallPathEnv(home))) {
         process.env[key] = value;
     }
-    // Host-managed installs always run Node locally; .env TABYBOT_MODE is for install.sh routing.
     process.env.TABYBOT_MODE = "local";
 }
 

@@ -1,16 +1,10 @@
-// Docker 이미지 빌드 때 camoufox.cfg 끝에 camoufox-tabs.cfg(새 페이지를 탭으로 여는 패치)를 붙인다.
-// 사용법: node patch-camoufox-tabs.mjs <camoufox 설치 폴더>
-//
-// 패치는 juggler의 TargetRegistry.js 함수를 바꿔 끼운다. Camoufox를 올리면서 그 코드 모양이 바뀌면
-// 패치는 브라우저 안에서 조용히 실패하고 다시 페이지마다 창이 뜨므로, 붙이기 전에 기대는 코드가 그대로인지
-// omni.ja에서 직접 읽어 확인하고 다르면 빌드를 멈춘다.
+// Camoufox 릴리스가 바뀌어 juggler 코드 모양이 달라지면 패치가 브라우저 안에서 조용히 실패하고 페이지마다 창이 다시 뜬다.
+// 그래서 붙이기 전에 omni.ja에서 기대하는 코드를 확인하고 다르면 빌드를 멈춘다.
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 
 const ENTRY = "modules/juggler/TargetRegistry.js";
-// 패치가 부르거나 바꿔 끼우는 코드. 브라우저 릴리스가 CAMOFOX_BROWSER_RELEASE로 고정돼 있으므로
-// 고정된 버전의 코드 모양만 확인한다. 다른 버전이 들어오면 빌드를 멈춘다.
 const EXPECTED = [
     "export class TargetRegistry",
     "export class PageTarget",
@@ -32,7 +26,6 @@ function fail(reason) {
 const [installDir] = process.argv.slice(2);
 if (!installDir) fail("usage: patch-camoufox-tabs.mjs <camoufox dir>");
 
-// omni.ja는 zip이다. 항목 하나만 읽으면 되므로 로컬 헤더를 이름으로 찾는다.
 function readJarEntry(file, name) {
     const buf = fs.readFileSync(file);
     const nameBuf = Buffer.from(name);

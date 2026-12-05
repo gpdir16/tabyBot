@@ -1,5 +1,3 @@
-// 단일 계정 인증: user/auth.json에 계정(scrypt 해시)과 세션을 영속화한다.
-// 세션 토큰은 sha256으로 해시해 저장한다. 파일이 유출돼도 원본 토큰은 모른다.
 import crypto from "node:crypto";
 import path from "node:path";
 import { USER_DIR } from "../paths.js";
@@ -8,8 +6,8 @@ import { DEFAULT_DIGITS, DEFAULT_PERIOD, generateSecret, otpauthUri, verifyTotp 
 
 const AUTH_FILE = path.join(USER_DIR, "auth.json");
 
-const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30일
-const SESSION_REFRESH_MS = SESSION_TTL_MS / 2; // 절반 이하로 남으면 롤링 연장
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const SESSION_REFRESH_MS = SESSION_TTL_MS / 2;
 const MAX_SESSIONS = 50;
 const TWO_FA_FLOW_TTL_MS = 5 * 60 * 1000;
 const PENDING_TOTP_TTL_MS = 10 * 60 * 1000;
@@ -20,9 +18,6 @@ const USERNAME_MAX = 64;
 const PASSWORD_MIN = 4;
 const PASSWORD_MAX = 256;
 
-// 로그인 스로틀(인메모리, IP 키별): 실패가 쌓일수록 실패 응답을 지연하고
-// 동시 진행 로그인 수를 제한한다. 잠금은 없다. 성공은 항상 즉시 통과하므로
-// 제3자가 부정 시도로 계정 주인의 접속을 막을 수 없다.
 const LOGIN_WINDOW_MS = 10 * 60 * 1000;
 const LOGIN_MAX_INFLIGHT = 3;
 const LOGIN_DELAY_STEP_MS = 2000;
@@ -33,11 +28,8 @@ const SCRYPT_R = 8;
 const SCRYPT_P = 1;
 
 let store = null;
-// key(보통 클라이언트 IP) → { fails: 실패 시각[], inflight: 진행 중 로그인 수 }
 const attempts = new Map();
-// 세션 id → { secret, username, expiresAt }. 인증 앱 등록을 마치기 전의 임시 비밀.
 const pendingTotp = new Map();
-// 로그인 flow → 비밀번호 확인 뒤 2단계 인증을 기다리는 상태.
 const twoFaFlows = new Map();
 
 function load() {
@@ -111,7 +103,6 @@ function twoFactorSummary(account) {
     return { enabled, totp: enabled };
 }
 
-// password === undefined면 비밀번호 규칙은 건너뛴다(이름만 바꿀 때).
 function validate(username, password) {
     if (!username) return "username_required";
     if (username.length > USERNAME_MAX) return "username_too_long";
@@ -135,8 +126,6 @@ export function createAccount({ username, password } = {}) {
     return { account: accountInfo() };
 }
 
-// 현재 비밀번호 확인 후 이름/비밀번호를 갱신한다. 비밀번호를 바꾸면
-// 현재 세션(keepToken)만 남기고 나머지를 전부 폐기한다.
 export function updateAccount({ currentPassword, username, password, keepToken } = {}) {
     const s = load();
     if (!s.account) return { error: "no_account" };
@@ -206,7 +195,6 @@ export function revokeSession(token) {
     notifyRevoked();
 }
 
-// 이 기기를 포함해 모든 세션을 끊는다.
 export function revokeAllSessions() {
     const s = load();
     if (s.sessions.length) {
@@ -216,7 +204,6 @@ export function revokeAllSessions() {
     notifyRevoked();
 }
 
-// 세션이 끊길 때 열려 있는 실시간 연결(SSE, 웹소켓)을 정리하도록 알린다.
 const revokedListeners = new Set();
 
 export function onSessionsRevoked(fn) {
@@ -238,8 +225,6 @@ const ATTEMPTS_MAX_KEYS = 10_000;
 function attemptEntry(key) {
     let a = attempts.get(key);
     if (a) return a;
-    // 많은 출발지가 한 번씩만 건드려도 Map이 영원히 커지지 않게
-    // 새 키를 만들 때 상한을 넘으면 유휴 항목을 쓸어낸다.
     if (attempts.size >= ATTEMPTS_MAX_KEYS) {
         const cutoff = Date.now() - LOGIN_WINDOW_MS;
         for (const [k, v] of attempts) {
@@ -258,8 +243,6 @@ export async function login({ key = "", username, password } = {}) {
     const a = attemptEntry(k);
     const now = Date.now();
     while (a.fails.length && a.fails[0] <= now - LOGIN_WINDOW_MS) a.fails.shift();
-    // 같은 출발지가 슬롯을 독점하지 못하게 한다. 지연 중에도 슬롯을 잡으므로
-    // 이 상한이 브루트포스의 실질 처리량을 정한다.
     if (a.inflight >= LOGIN_MAX_INFLIGHT) return { error: "too_many_attempts", retryAfter: 10 };
     a.inflight++;
     try {
@@ -328,13 +311,11 @@ function consumeTotp(account, code) {
         period: totp.period || DEFAULT_PERIOD,
     });
     if (step == null) return { ok: false };
-    // 같은 코드(같은 시간 단계)의 재사용을 막는다.
     if (Number.isFinite(totp.lastStep) && step <= totp.lastStep) return { ok: false, reused: true };
     totp.lastStep = step;
     return { ok: true };
 }
 
-// 로그인 두 번째 단계. 비밀번호가 맞은 뒤 발급한 flow와 인증 앱 코드를 받는다.
 export async function completeTwoFactor({ flow, code } = {}) {
     const now = Date.now();
     sweepTwoFaFlows(now);
@@ -346,7 +327,6 @@ export async function completeTwoFactor({ flow, code } = {}) {
     }
     f.attempts = (f.attempts || 0) + 1;
     const account = load().account;
-    // 인증 앱을 다시 등록해 비밀이 바뀌면 이전 흐름으로는 로그인할 수 없다.
     if (!account || account.username !== f.username || (account.totp?.enabledAt || null) !== f.totpAt) {
         twoFaFlows.delete(f.id);
         return { error: "flow_expired" };
@@ -358,11 +338,9 @@ export async function completeTwoFactor({ flow, code } = {}) {
         return { error: result.reused ? "code_reused" : "invalid_code" };
     }
     twoFaFlows.delete(f.id);
-    // consumeTotp가 바꾼 lastStep은 createSession의 persist로 함께 저장된다.
     return { account: accountInfo(), session: createSession() };
 }
 
-// 로그인한 상태에서 인증 앱을 등록한다. 아직 2단계 인증은 꺼져 있다.
 export function startTotpSetup({ password, session } = {}) {
     const a = load().account;
     if (!a) return { error: "no_account" };
@@ -371,7 +349,6 @@ export function startTotpSetup({ password, session } = {}) {
     if (a.totp) return { error: "totp_enabled" };
     const now = Date.now();
     sweepPendingTotp(now);
-    // 같은 세션에서 등록을 다시 열어도 이미 보여 준 비밀을 그대로 쓴다.
     const existing = pendingTotp.get(session.id);
     if (existing && existing.expiresAt > now && existing.username === a.username) {
         return {
@@ -393,7 +370,6 @@ export function startTotpSetup({ password, session } = {}) {
     };
 }
 
-// 등록 중인 비밀과 코드를 확인해 2단계 인증을 켠다.
 export function enableTotp({ code, session, keepToken = "" } = {}) {
     const a = load().account;
     if (!a) return { error: "no_account" };
@@ -411,12 +387,8 @@ export function enableTotp({ code, session, keepToken = "" } = {}) {
         period: DEFAULT_PERIOD,
         algorithm: "SHA1",
         enabledAt: iso(Date.now()),
-        // 등록에 쓴 코드를 로그인할 때 한 번 더 쓸 수 있게 남겨 둔다.
-        // 등록 직후 같은 코드로 로그인하려다 거절되는 혼동을 막는다.
         lastStep: step - 1,
     };
-    // 2단계 인증 전에 만든 세션이 남아 있으면 2단계 인증을 건너뛴 채 계속 쓸 수 있다.
-    // 지금 세션만 남기고 나머지는 끊는다.
     const keep = keepToken ? sessionId(keepToken) : "";
     const s = load();
     const before = s.sessions.length;
@@ -427,7 +399,6 @@ export function enableTotp({ code, session, keepToken = "" } = {}) {
     return { twoFactor: twoFactorSummary(a) };
 }
 
-// 비밀번호를 확인하고 2단계 인증을 끈다.
 export function disableTotp({ password } = {}) {
     const a = load().account;
     if (!a) return { error: "no_account" };

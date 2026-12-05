@@ -1,5 +1,3 @@
-// 의존성 없는 최소 WebSocket(RFC 6455) 서버.
-// 컴퓨터 화면 스트림/PTY 터미널 같은 양방향 채널을 http 서버의 upgrade로 제공한다.
 import crypto from "node:crypto";
 import { presentedToken } from "./http/auth.js";
 
@@ -13,22 +11,19 @@ function acceptKey(key) {
         .digest("base64");
 }
 
-// 클라이언트 프레임은 반드시 마스크된다. 조각난 메시지는 버퍼에 합쳐 완성 시 emit한다.
 class WsConn {
     constructor(req, socket) {
         this.req = req;
         this.socket = socket;
         this.buf = Buffer.alloc(0);
-        this.frags = null; // { opcode, parts: Buffer[], size }
-        this.handlers = new Map(); // event → Set<fn>
+        this.frags = null;
+        this.handlers = new Map();
         this.closed = false;
 
         socket.on("data", (chunk) => this.#feed(chunk));
         socket.on("error", () => this.#teardown());
         socket.on("close", () => this.#teardown());
         socket.on("end", () => this.#teardown());
-        // 프록시(Cloudflare 터널 등)는 유휴 연결을 ~100초에 끊는다.
-        // ping으로 트래픽을 유지하고 죽은 소켓도 조기에 정리한다.
         this.pingTimer = setInterval(() => this.#ping(), 25000);
         this.pingTimer.unref?.();
     }
@@ -39,8 +34,6 @@ class WsConn {
     }
 
     on(event, fn) {
-        // 이벤트당 여러 리스너를 허용한다. 나중에 등록한 핸들러가
-        // 앞의 것을 덮어쓰지 않게 Set으로 모은다.
         let set = this.handlers.get(event);
         if (!set) {
             set = new Set();
@@ -62,8 +55,6 @@ class WsConn {
         }
     }
 
-    // 버퍼 맨 앞의 프레임 하나를 읽는다. 아직 다 오지 않았으면 null. 너무 크면 { tooBig: true }.
-    // end는 이 프레임이 끝나는 버퍼 위치.
     #readFrame() {
         const b = this.buf;
         if (b.length < 2) return null;
@@ -101,7 +92,6 @@ class WsConn {
         this.#emit("message", opcode === 0x1 ? payload.toString("utf8") : payload, opcode === 0x2);
     }
 
-    // 프레임 하나를 처리한다. 계속 읽어도 되면 true, 연결을 닫았으면 false.
     #handleFrame({ fin, opcode, payload }) {
         if (opcode === 0x8) {
             this.close();
@@ -119,7 +109,6 @@ class WsConn {
             this.#emitMessage(opcode, payload);
             return true;
         }
-        // 조각난 메시지: 마지막 조각(fin)이 올 때까지 모은다.
         if (!this.frags) this.frags = { opcode, parts: [], size: 0 };
         this.frags.parts.push(payload);
         this.frags.size += payload.length;
@@ -211,7 +200,6 @@ class WsConn {
     }
 }
 
-// auth: { enabled() → 세션 요구 여부, verify(token) → 세션 유효 여부 }
 function authorized(url, req, auth) {
     if (!auth || typeof auth.enabled !== "function" || !auth.enabled()) return true;
     if (typeof auth.verify !== "function") return false;
@@ -219,10 +207,9 @@ function authorized(url, req, auth) {
     return presented ? auth.verify(presented) : false;
 }
 
-// 경로 접두사 → 핸들러(conn, req, url). 매칭 안 되면 소켓을 닫는다.
 export function createWsServer({ auth = {} } = {}) {
     const routes = [];
-    const open = new Map(); // 연결 → 연결할 때 낸 세션 토큰
+    const open = new Map();
 
     function add(pathPrefix, handler) {
         routes.push({ pathPrefix, handler });
@@ -253,12 +240,10 @@ export function createWsServer({ auth = {} } = {}) {
         const conn = new WsConn(req, socket);
         open.set(conn, presentedToken(url, req));
         conn.on("close", () => open.delete(conn));
-        // 업그레이드 헤더 뒤에 딸려 온 바이트(head)는 스트림 앞으로 되돌려 data 이벤트로 파싱한다.
         if (head?.length) socket.unshift(head);
         hit.handler(conn, req, url);
     }
 
-    // 끊긴 세션으로 열려 있던 연결을 닫는다(로그아웃한 기기가 화면, 터미널을 계속 쓰지 않게).
     function dropRevoked() {
         if (!auth || typeof auth.enabled !== "function" || !auth.enabled()) return;
         for (const [conn, token] of [...open]) if (!token || !auth.verify(token)) conn.close(1008);

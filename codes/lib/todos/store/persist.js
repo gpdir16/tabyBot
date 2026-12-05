@@ -1,4 +1,3 @@
-// 할 일 저장소의 기반: 한도·허용 값, todos.json 읽기/쓰기와 손상 복구, 구버전(에이전트별 todos.json) 이전.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -6,8 +5,6 @@ import { agentHomeDir, listAgents } from "../../agents-store.js";
 import { defaultTimeZone } from "../../scheduling/time.js";
 import { USER_DIR } from "../../paths.js";
 import { writeJsonAtomic } from "../../atomic-file.js";
-
-// ── 할 일 저장소가 공유하는 한도, 허용 값, 문자열 정리. ──
 
 export const MAX_ITEMS = 80;
 export const MAX_RUNS = 20;
@@ -22,15 +19,12 @@ export function newId() {
     return crypto.randomBytes(6).toString("hex");
 }
 
-// 값을 문자열로 바꿔 앞뒤 공백(보이지 않는 문자 포함)을 지우고 max자로 자른다. 객체는 빈 문자열.
 export function clip(value, max) {
     if (value != null && typeof value === "object") return "";
     return String(value ?? "")
         .replace(/^[\s\u200B-\u200D\u2060\uFEFF\u00AD]+|[\s\u200B-\u200D\u2060\uFEFF\u00AD]+$/g, "")
         .slice(0, max);
 }
-
-// ── 구버전(에이전트별 todos.json)의 할 일을 통합 저장소 모양으로 옮긴다. ──
 
 function legacySuggestion(row, agent) {
     return {
@@ -100,8 +94,6 @@ function migrateLegacy() {
     return { items, suggestions };
 }
 
-// ── 할 일 저장 파일(todos.json) 읽기/쓰기와 손상 복구. ──
-
 const STORE_PATH = path.join(USER_DIR, "todos.json");
 
 function defaultStore() {
@@ -110,8 +102,6 @@ function defaultStore() {
 
 export let lastRecovery = null;
 
-// 깨진 스토어 파일을 매 읽기(1초 tick)마다 새 .bak로 복사하지 않게
-// 프로세스 수명 동안 한 번만 백업한다.
 let corruptBackupPath = null;
 
 export function readStore() {

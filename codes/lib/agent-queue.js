@@ -1,6 +1,5 @@
 import { beginAgentSession, endAgentSession } from "./agent/session.js";
 
-// 세션 키마다 따로 돈다. 같은 방에서만 직렬, 다른 토픽은 동시에 진행.
 const lanes = new Map();
 
 function laneKey(opts = {}) {

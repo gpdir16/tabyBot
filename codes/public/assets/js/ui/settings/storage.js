@@ -1,6 +1,4 @@
-/* tabyBot 웹 클라이언트: 설정 > 저장공간 탭("s.storage").
-   서버 디스크를 항목별로 보여 주고, 에이전트가 함께 쓰는 브라우저 데이터와 이 브라우저의 로컬 캐시를 관리한다.
-   파일(업로드·보낸 파일 포함)은 지우지 않는다. 지우는 것은 브라우저 데이터와 로컬 캐시뿐이고, 둘 다 확인을 받는다. */
+/* tabyBot 웹 클라이언트: 설정 > 저장공간 탭. */
 ((T) => {
     "use strict";
 
@@ -9,7 +7,6 @@
     const t = (k, v) => T.i18n.t(k, v);
     const size = (bytes) => T.util.formatSize(bytes || 0) || "0 B";
 
-    // 서버가 돌려주는 항목 키 → 화면 라벨.
     const ITEM_LABELS = {
         session: "storageSession",
         uploads: "storageUploads",
@@ -18,7 +15,6 @@
         files: "storageOther",
     };
 
-    // 이 브라우저에만 있는 캐시(스냅샷·턴 페이지). 로그인 토큰과 화면 설정은 건드리지 않는다.
     const SNAPSHOT_KEYS = ["tabybot.snapshot.v1", "tabybot.snapshot.turns.v3", "tabybot.snapshot.turns.v2"];
 
     function snapshotBytes() {
@@ -34,13 +30,10 @@
         return total;
     }
 
-    // 값 행들을 담은 그룹. 서버 응답을 기다렸다가 그리므로 창의 groupRows가 묶어 주지 못한다.
     function group(rows) {
         return T.h("div", { class: "set-group" }, rows);
     }
 
-    // 저장공간 화면: 서버 디스크를 항목별로 보여 주고, 이 브라우저의 로컬 캐시를 다룬다.
-    // 브라우저 데이터는 디스크 목록의 한 행이고, 누르면 별도 화면("s.storage:browser")에서 다룬다.
     function buildStorage(body, win) {
         const root = T.h("div", { class: "set-section" });
         body.append(root);
@@ -70,7 +63,6 @@
             };
         }
 
-        // 로컬 캐시만 지운다. 다음 실행 때 서버에서 다시 받아 그린다.
         async function clearLocal() {
             if (!(await T.confirm({ title: t("storageClearCache"), text: t("storageClearCacheDesc"), confirmLabel: t("browserClear") }))) return;
             T.state.clearSnapshot();
@@ -92,7 +84,6 @@
                 );
             }
             const rows = data.items.map((item) => {
-                // 브라우저 데이터는 크기만 보여 주고, 자세한 관리(탭, 로그인, 다운로드)는 하위 화면에서 한다.
                 if (item.key === "camofox") {
                     return C.navRow(t(ITEM_LABELS.camofox), size(item.size), () => win.open("s.storage:browser"));
                 }
@@ -129,8 +120,6 @@
         void load();
     }
 
-    // 브라우저 데이터 화면("s.storage:browser"): 프로필, 실행 상태, 탭 수, 용량, 정리 동작.
-    // 에이전트들이 함께 쓰는 브라우저라 로그인과 쿠키를 지우면 모두 다시 로그인해야 한다.
     function buildBrowserData(body) {
         const root = T.h("div", { class: "set-section" });
         body.append(root);
@@ -149,7 +138,6 @@
             render();
         }
 
-        // target: tabs | downloads | profile | all
         async function clear(target, ask) {
             if (ask && !(await T.confirm({ title: t(ask.title), text: t(ask.text), confirmLabel: t(ask.confirm || "browserClear"), danger: true })))
                 return;
@@ -162,7 +150,6 @@
             render();
         }
 
-        // 탭 수와 실행 여부만 몇 초마다 다시 읽는다. GUI로 탭을 닫거나 창을 닫아도 바로 반영된다.
         async function refreshLive() {
             if (!root.isConnected || !data?.browser) return;
             try {
@@ -240,7 +227,6 @@
 
     C.defineTab("storage", {
         build: buildStorage,
-        // 브라우저 데이터 창("s.storage:browser"). 저장공간 화면의 한 행에서만 연다.
         item(arg) {
             if (arg !== "browser") return null;
             return { title: () => t("storageBrowserData"), build: buildBrowserData };

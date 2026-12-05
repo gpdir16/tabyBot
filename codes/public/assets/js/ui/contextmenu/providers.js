@@ -1,4 +1,3 @@
-/* tabyBot 웹 클라이언트: 입력·링크·이미지·메시지별 메뉴 제공자. */
 ((T) => {
     "use strict";
 
@@ -6,7 +5,6 @@
     const C = T.ctxCtx;
     const t = (k, v) => T.i18n.t(k, v);
 
-    /* ── 공통 제공자: 입력 필드 / 선택 / 링크 / 이미지 / 메시지 ── */
     function editableEl(target) {
         const el = target?.closest?.(C.EDITABLE);
         if (!el || el.disabled) return null;
@@ -104,7 +102,6 @@
         const src = img.currentSrc || img.src;
         if (!src) return;
         if (T.viewer) {
-            // 확장자가 없는 blob/쿼리 URL도 있으므로 image로 강제한다.
             T.viewer.open({ name: img.alt || t("file"), mime: "image/*", url: src });
             return;
         }
@@ -115,9 +112,6 @@
         }
     }
 
-    // 터치 기기에서는 메시지 본문을 길게 눌러도 글자가 선택되지 않는다(메뉴가 뜬다).
-    // "텍스트 선택"을 고르면 그 메시지만 선택 가능해지고 전체가 선택된 채로 시작한다.
-    // 선택이 풀리면 원래대로 돌아간다.
     C.selectingRow = null;
 
     function startTextSelection(row, textEl) {
@@ -145,7 +139,6 @@
             items.push({ label: t("openImage"), icon: "eye", onSelect: () => openImage(img) });
         }
         const textEl = row.querySelector(".bubble-text, .md");
-        // 코드 블록의 머리(언어 이름·복사 버튼)와 글 끝에 붙은 시각은 글이 아니므로 빼고 읽는다.
         const plain = textEl?.cloneNode(true);
         for (const n of plain?.querySelectorAll(".codeblock-head, .msg-time") ?? []) n.remove();
         const text = String(plain?.textContent || "");
@@ -158,17 +151,14 @@
         return { items, source: target.closest(".bubble, .thumb, .file-attachment") || row.querySelector(".bubble") };
     }
 
-    // 대상에 맞는 메뉴를 고른다. 없으면 null.
     function resolve(target, touch) {
         if (!(target instanceof Element)) return null;
         const ed = editableEl(target);
         if (ed) return { items: editableItems(ed) };
 
-        // 마우스로 글자를 끌어 선택한 상태의 우클릭은 복사만 보여 준다.
         const sel = String(window.getSelection()?.toString() || "");
         if (sel && !touch) return { items: [{ label: t("copy"), icon: "copy", onSelect: () => void T.copyText(sel) }] };
 
-        // attach로 메뉴를 붙인 가장 가까운 조상.
         for (let el = target; el && el !== document.body; el = el.parentElement) {
             const own = C.attached.get(el);
             if (!own) continue;

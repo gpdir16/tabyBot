@@ -428,7 +428,6 @@ export async function restoreItems(ids) {
     return { restored, errors, ...trashSummary() };
 }
 
-// rename은 대상을 덮어쓰므로 복사한 뒤 원본을 지운다.
 function moveNoClobber(src, dest) {
     if (fs.existsSync(dest)) throw opError("target_exists");
     fs.cpSync(src, dest, { recursive: true, force: false, errorOnExist: true, preserveTimestamps: true, verbatimSymlinks: true });

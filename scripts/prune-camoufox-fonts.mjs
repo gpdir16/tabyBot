@@ -1,12 +1,5 @@
-// Docker 이미지 빌드 때 Camoufox 번들 폰트 중 리눅스 지문이 쓰지 않는 파일을 지운다.
-// 사용법: node prune-camoufox-fonts.mjs <camoufox 설치 폴더> <camoufox-js 폴더>
-//
-// Camoufox는 OS 위장용으로 윈도우, 맥, 리눅스 폰트를 2GB 넘게 싣고 다닌다. 지문 OS가 리눅스면
-// fonts/groups.json의 readBy.lin 그룹만 읽고, 그중에서도 camoufox-js 허용 목록(mappings/fonts.config.js의 lin)에
-// 든 패밀리만 페이지에 보인다. 허용 목록 밖의 폰트는 글자 대체에도 쓰이지 않는다(전체, 리눅스 그룹만,
-// 허용 목록만 남긴 세 경우의 화면이 픽셀 단위로 같았다). camofox-browser는 CAMOFOX_OS가 없으면
-// 호스트 OS(도커에서는 리눅스)로 지문을 만들므로 이미지에는 리눅스 허용 폰트만 남긴다.
-// 목록이나 fc-scan을 못 쓰면 아무것도 지우지 않는다.
+// Camoufox는 OS 위장용으로 윈도우, 맥, 리눅스 폰트를 2GB 넘게 싣는다. 지문 OS가 리눅스면 readBy.lin 그룹과 camoufox-js 허용 목록만 페이지에 보인다.
+// 전체, 리눅스 그룹만, 허용 목록만 남긴 세 경우의 화면이 픽셀 단위로 같아서 나머지를 지운다.
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -27,8 +20,8 @@ let allowed;
 try {
     groups = JSON.parse(fs.readFileSync(path.join(fontsDir, "groups.json"), "utf8"));
     const config = await import(pathToFileURL(path.join(camoufoxJsDir, "dist", "mappings", "fonts.config.js")).href);
-    // 허용 목록은 언어별 선택지일 뿐, fontconfig의 기본·대체 글꼴까지는 담고 있지 않다.
-    // 이들을 같이 남기지 않으면 sans-serif가 엉뚱한 언어 글꼴로 잡혀 라틴 확장자와 한글이 깨진다.
+    // 허용 목록은 언어별 선택지일 뿐, fontconfig 기본 글꼴과 대체 글꼴은 담고 있지 않다.
+    // 같이 남기지 않으면 sans-serif가 엉뚱한 언어 글꼴로 잡혀 라틴 문자와 한글이 깨진다.
     const required = [
         "Noto Sans",
         "Noto Serif",
@@ -50,8 +43,7 @@ try {
         "Noto Serif CJK HK",
     ];
     allowed = new Set([...(config.default?.lin || []), ...required]);
-    // Camoufox도 실행 시 같은 기본 글꼴을 허용해야 한다. 파일만 남기고 이 목록을
-    // 그대로 두면 내부 화이트리스트가 기본·대체 글꼴을 다시 차단한다.
+    // Camoufox 내부 화이트리스트도 같은 글꼴을 허용해야 한다. 파일만 남기면 기본 글꼴과 대체 글꼴이 다시 차단된다.
     const missing = required.filter((name) => !(config.default?.lin || []).includes(name));
     if (missing.length) {
         const configFile = path.join(camoufoxJsDir, "dist", "mappings", "fonts.config.js");
@@ -82,7 +74,7 @@ function walk(dir) {
     });
 }
 
-// 먼저 지울 목록을 다 만든 뒤 지운다. 도중에 fc-scan이 실패하면 아무것도 지우지 않은 채 끝난다.
+// fc-scan이 도중에 실패하면 아무것도 지우지 않도록 지울 목록을 먼저 다 만든 뒤 지운다.
 const drop = [];
 const keep = [];
 try {

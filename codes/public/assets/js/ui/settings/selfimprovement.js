@@ -1,4 +1,3 @@
-/* tabyBot 웹 클라이언트: 설정 > 자기 개선 탭. */
 ((T) => {
     "use strict";
 
@@ -22,7 +21,6 @@
         const sec = T.h("div", { class: "set-section" });
         sec.append(T.h("div", { class: "set-warn", text: t("siUsageWarn") }));
 
-        // 자동 체크인
         sec.append(C.fieldLabel(t("siProactive")));
         sec.append(T.h("div", { class: "set-desc", text: t("siProactiveDesc") }));
         sec.append(
@@ -96,7 +94,6 @@
 
         sec.append(T.h("hr", { class: "divider" }));
 
-        // 드림 스윕
         sec.append(C.fieldLabel(t("siDreaming")));
         sec.append(T.h("div", { class: "set-desc", text: t("siDreamingDesc") }));
         sec.append(
@@ -127,7 +124,6 @@
 
         sec.append(T.h("hr", { class: "divider" }));
 
-        // 세션 리뷰
         sec.append(C.fieldLabel(t("siReview")));
         sec.append(T.h("div", { class: "set-desc", text: t("siReviewDesc") }));
         sec.append(

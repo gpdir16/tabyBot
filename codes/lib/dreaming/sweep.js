@@ -16,7 +16,6 @@ const MEMORY_INPUT_CAP = 40000;
 const AGENT_MEMORY_INPUT_CAP = 20000;
 const MAX_SESSION_FILES = 200;
 
-// 백그라운드 작업을 끈 에이전트는 대화를 읽지도, 메모리를 고치지도 않는다.
 function sweptAgents() {
     return listAgents().filter(agentBackgroundEnabled);
 }
@@ -30,7 +29,6 @@ function readText(filePath, cap) {
     }
 }
 
-// Light phase: state.ingested의 {mtime, lines, done} 포인터 이후 새 줄만 수집한다.
 function collectCandidates(state) {
     const candidates = [];
     let scannedFiles = 0;
@@ -41,7 +39,6 @@ function collectCandidates(state) {
         const manifest = readJsonFile(path.join(root, "manifest.json"));
         if (!manifest?.sessions?.length) continue;
 
-        // 캡에 걸릴 때를 대비해 최신 세션부터 본다.
         const entries = [...manifest.sessions].sort((a, b) => String(b.startedAt || "").localeCompare(String(a.startedAt || "")));
         for (const entry of entries.slice(0, MAX_SESSION_FILES)) {
             const filePath = path.join(root, entry.file);
@@ -295,8 +292,6 @@ const ROUTINE_WATCH_STALE_MS = 14 * 24 * 3600 * 1000;
 const ROUTINE_PROMOTE_DAYS = 3;
 const ROUTINE_PROMOTE_CAP = 2;
 
-// 관찰된 루틴 신호를 스윕 간에 누적한다. LLM은 신호만 보내고,
-// 날짜 수 세기와 승격은 코드가 한다. 뇌는 판단, 손은 적용.
 function accumulateRoutines(routines, state, { backupDir, diary = [] } = {}) {
     state.routineWatch = state.routineWatch || {};
     const now = Date.now();
@@ -326,8 +321,6 @@ function accumulateRoutines(routines, state, { backupDir, diary = [] } = {}) {
         if (entry.days.length < ROUTINE_PROMOTE_DAYS) continue;
 
         const memText = readText(agentMemoryPath(target), AGENT_MEMORY_INPUT_CAP).toLowerCase();
-        // 루틴 문구는 "<활동>, usually around <시각> local" 형식이다. 예전에 기록된 항목은
-        // "<활동> — usually around …"처럼 줄표로 나뉘어 있으므로 두 형식을 모두 읽는다.
         const activity = entry.text
             .split(/\s+—\s+|,\s+usually around\b/)[0]
             .replace(/^[-*]\s+/, "")
@@ -408,7 +401,6 @@ export async function runDreamSweep({ trigger = "cron" } = {}) {
         });
         decision = parseDecision(response.choices?.[0]?.message?.content);
     } catch (err) {
-        // ingested 포인터를 저장하지 않는다. 다음 스윕이 같은 후보를 다시 본다.
         diary.push(`- Consolidation call failed: ${err?.message || err}. Will retry next sweep.`);
         appendDreamDiary(diary.join("\n"));
         console.error("tabyBot: dream sweep consolidation failed:", err?.message || err);

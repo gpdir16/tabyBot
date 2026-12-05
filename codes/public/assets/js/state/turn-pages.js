@@ -1,6 +1,4 @@
-/* tabyBot 웹 클라이언트: 이전 대화 구간을 IndexedDB에 보관한다.
-   백그라운드에서 오래된 구간을 계속 받아 두고, 위로 올릴 때 네트워크를 기다리지 않는다.
-   메모리에는 가까운 몇 구간만 두고 전체는 여기에 쌓아 아이폰 메모리를 지킨다. */
+/* tabyBot 웹 클라이언트: 이전 대화 구간을 IndexedDB에 보관한다. */
 ((T) => {
     "use strict";
 
@@ -73,7 +71,6 @@
         });
     }
 
-    // 최신 턴이 바뀌면 예전 세대의 구간은 위치가 어긋난다. 그 세대만 지운다.
     async function cleanup(convId, gen) {
         const db = await openDb();
         if (!db) return;
@@ -120,7 +117,6 @@
         });
     }
 
-    // 설정 > 저장공간: 보관 중인 구갂 수(바이트는 브라우저 저장소 사용량에 포함된다).
     async function count() {
         const db = await openDb();
         if (!db) return 0;

@@ -1,15 +1,12 @@
 import { loadUserConfig } from "./config-loader.js";
-export { normalizeThinkingLevel, getCachedProviderThinkingMeta } from "./thinking-levels.js";
+import { clampContextTriggerPercent } from "./model-presets.js";
 
-// null = follow agent.json updateCheck.enabled
 export function getUserUpdateCheckEnabled(config = loadUserConfig()) {
     if (config.updateCheckEnabled === false) return false;
     if (config.updateCheckEnabled === true) return true;
     return null;
 }
 
-// 사용자 할 일(직접 할 일) 기능 전체 스위치. 끄면 UI 목록·에이전트 도구·스케줄러 알림까지 모두 끈다.
-// 자동화(봇 소유 잡)는 이 설정과 무관하게 계속 돌아간다.
 export function getUserTodosEnabled(config = loadUserConfig()) {
     return config.userTodosEnabled !== false;
 }
@@ -47,23 +44,19 @@ export function normalizeActionApproval(value) {
     return out;
 }
 
-// 컨텍스트 윈도우의 몇 %가 찼을 때 오래된 대화를 요약으로 압축할지. 모델 프리셋마다 고르고(선택지는 아래 목록),
-// 실제 값은 10–95 범위로 정규화한다. config.contextTriggerPercent는 예전 전역 설정으로, 프리셋이 비었을 때의 기본값이다.
 export const CONTEXT_TRIGGER_PRESETS = [50, 60, 70, 75, 80, 85, 90];
 const DEFAULT_CONTEXT_TRIGGER_PERCENT = 75;
 
 export function normalizeContextTriggerPercent(value, fallback = DEFAULT_CONTEXT_TRIGGER_PERCENT) {
     const n = Number(value);
     if (!Number.isFinite(n) || n <= 0) return fallback;
-    return Math.min(95, Math.max(10, Math.round(n)));
+    return clampContextTriggerPercent(n);
 }
 
 export function getContextTriggerPercent(config = loadUserConfig()) {
     return normalizeContextTriggerPercent(config.contextTriggerPercent);
 }
 
-// 모델이 바뀔 때 모든 봇의 세션 압축 여부를 물어볼지. 확인 시에만 압축해
-// 이전 모델의 원문 맥락이 새 모델로 넘어가는 컨텍스트 오염을 막는다.
 export function getCompressOnModelChange(config = loadUserConfig()) {
     return config.compressOnModelChange === true;
 }

@@ -1,4 +1,3 @@
-/* tabyBot 웹 클라이언트: 원격 화면 스트림과 터치·마우스 입력. */
 ((T) => {
     "use strict";
 
@@ -6,7 +5,6 @@
     const C = T.computerCtx;
     const t = (k, p) => T.i18n.t(k, p);
 
-    // 화면 스트림 상태
     C.screenWs = null;
 
     let screenDims = { w: 1280, h: 800 };
@@ -21,7 +19,6 @@
 
     let frameRaf = 0;
 
-    // 화면 조작 모드: "trackpad"(맥북 트랙패드식 상대 커서) | "direct"(직접 터치)
     C.touchMode = "trackpad";
     try {
         C.touchMode = localStorage.getItem("cp.touchMode") === "direct" ? "direct" : "trackpad";
@@ -29,13 +26,12 @@
         // 저장소를 쓸 수 없는 환경(사생활 보호 모드 등)에서는 저장하지 않고 넘어간다
     }
 
-    const cursor = { x: 640, y: 400 }; // 원격 좌표의 가상 커서
+    const cursor = { x: 640, y: 400 };
 
-    const zoom = { s: 1, tx: 0, ty: 0 }; // 캔버스 로컬 확대(원격 전송 아님)
+    const zoom = { s: 1, tx: 0, ty: 0 };
 
     let screenRetry = 0;
 
-    // 키보드 입력을 xdotool로 보낸다. 인쇄 가능 문자는 type, 특수키는 key(+수정자).
     const KEYMAP = {
         Enter: "Return",
         Backspace: "BackSpace",
@@ -69,9 +65,7 @@
         renderCursor();
     }
 
-    /* ── 로컬 핀치줌(원격 전송 아님) + 가상 커서 ──────────── */
     function applyZoom(s2, px, py) {
-        // (px,py): 스테이지 기준 좌표의 고정점. 그 지점 아래 원격 픽셀이 움직이지 않게
         const w = C.canvas.clientWidth || 1;
         const h = C.canvas.clientHeight || 1;
         const lx = (px - zoom.tx) / zoom.s;
@@ -79,7 +73,6 @@
         zoom.s = s2;
         zoom.tx = px - lx * s2;
         zoom.ty = py - ly * s2;
-        // 확대된 캔버스가 스테이지를 항상 덮도록 팬을 제한한다
         const sw = C.els.screenStage.clientWidth || w;
         const sh = C.els.screenStage.clientHeight || h;
         zoom.tx = Math.min(0, Math.max(sw - w * s2, zoom.tx));
@@ -101,7 +94,6 @@
         const cr = C.canvas.getBoundingClientRect();
         const sr = C.els.screenStage.getBoundingClientRect();
         const s = Math.min(cr.width / screenDims.w, cr.height / screenDims.h) || 1;
-        // 캔버스는 contain 레터박스: 실제 영상 영역의 오프셋을 더한다
         const x = cr.left - sr.left + (cr.width - screenDims.w * s) / 2 + cursor.x * s;
         const y = cr.top - sr.top + (cr.height - screenDims.h * s) / 2 + cursor.y * s;
         C.els.cursor.style.transform = `translate(${Math.round(x - 1)}px, ${Math.round(y - 1)}px)`;
@@ -116,7 +108,6 @@
         C.screenMsg.classList.add("hidden");
     }
 
-    /* ── 화면 스트림 ──────────────────────────────────────── */
     function connectScreen() {
         if (C.screenWs && C.screenWs.readyState <= WebSocket.OPEN) return;
         showScreenMsg(t("computerConnecting"), false);
@@ -148,7 +139,6 @@
                 }
                 return;
             }
-            // 바이너리 = JPEG 프레임. 디코딩 중에는 최신 프레임으로 교체만 한다.
             framePending = ev.data;
             if (!frameRaf) {
                 frameRaf = requestAnimationFrame(async () => {
@@ -173,7 +163,6 @@
         ws.onclose = () => {
             if (C.screenWs === ws) C.screenWs = null;
             if (!C.isOpen() || C.activeTab !== "screen" || sawError) return;
-            // 페이지가 열린 동안 끊기면 자동 재접속(터널·네트워크 일시 단절 대응).
             const delay = Math.min(5000, 500 * 2 ** screenRetry++);
             showScreenMsg(t("computerDisconnected"), false);
             setTimeout(() => {
@@ -202,7 +191,6 @@
         if (C.screenWs && C.screenWs.readyState === WebSocket.OPEN) C.screenWs.send(JSON.stringify(obj));
     }
 
-    // 화면 제스처(포인터·휠·키보드)는 gestures.js의 엔진이 맡는다. 여기서는 화면 상태를 건넨다.
     function bindScreenInput(el) {
         new C.ScreenGestures(el, {
             dims: () => screenDims,

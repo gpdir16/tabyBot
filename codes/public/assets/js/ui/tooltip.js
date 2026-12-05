@@ -1,5 +1,3 @@
-/* tabyBot 웹 클라이언트: 전역 툴팁.
-   overflow 컨테이너 안에서 의사 요소 툴팁이 잘리지 않도록 fixed 레이어로 표시한다. */
 ((T) => {
     "use strict";
 
@@ -22,7 +20,6 @@
         tooltipEl.textContent = text;
 
         const above = rect.top >= 42;
-        // 툴팁은 left 중심 기준 translate(-50%)이므로 실제 너비의 절반만큼 양쪽 가장자리를 보장한다.
         const half = tooltipEl.offsetWidth / 2;
         const left = Math.min(Math.max(rect.left + rect.width / 2, half + 12), window.innerWidth - half - 12);
         tooltipEl.style.left = `${left}px`;
@@ -47,7 +44,6 @@
     }
 
     function handleOver(event) {
-        // 터치 탭에는 툴팁을 띄우지 않는다 (네이티브 앱에는 호버 툴팁이 없음)
         if (event.pointerType === "touch") return;
         const target = event.target.closest("[data-tip]");
         if (!isTipVisible(target)) {

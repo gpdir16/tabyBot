@@ -6,7 +6,7 @@ import { isSecretStorePath } from "../../secrets/store.js";
 export const MAX_TEXT_BYTES = 1024 * 1024;
 export const MAX_WRITE_BYTES = 2 * 1024 * 1024;
 export const MAX_UPLOAD_BYTES = 1024 * 1024 * 1024;
-export const MAX_NAME_LENGTH = 200;
+const MAX_NAME_LENGTH = 200;
 export const MAX_PATH_LENGTH = 4096;
 export const MAX_RESOLVE_PATHS = 100;
 const MAX_ROWS = 5000;
@@ -76,7 +76,7 @@ export function kindOf(stat) {
     return stat.isDirectory() ? "dir" : stat.isFile() ? "file" : "other";
 }
 
-export function entryOf(dir, name) {
+function entryOf(dir, name) {
     const full = path.join(dir, name);
     const stat = statOrNull(full);
     if (!stat) return null;
@@ -116,7 +116,7 @@ export function listDirectory(dir, opt = {}) {
     return { entries: all.slice(0, MAX_ROWS), total: all.length, truncated: all.length > MAX_ROWS };
 }
 
-export function isProtectedTarget(resolved) {
+function isProtectedTarget(resolved) {
     if (!resolved) return true;
     const target = path.resolve(resolved);
     const prefix = target.endsWith(path.sep) ? target : `${target}${path.sep}`;
@@ -126,8 +126,7 @@ export function isProtectedTarget(resolved) {
     return false;
 }
 
-// 휴지통 저장소는 복원과 비우기 API만 다룬다.
-export function isTrashStorePath(resolved) {
+function isTrashStorePath(resolved) {
     if (!resolved) return false;
     const target = path.resolve(resolved);
     const store = path.resolve(TRASH_DIR);

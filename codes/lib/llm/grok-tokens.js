@@ -63,7 +63,7 @@ function saveGrokTokens(tokens) {
             // 일부 파일시스템에서는 chmod가 실패할 수 있음
         }
     } catch {
-        // best-effort
+        // 토큰 저장 실패는 무시한다
     }
 }
 
@@ -75,12 +75,10 @@ export function clearGrokTokens() {
     try {
         fs.unlinkSync(AUTH_FILE);
     } catch {
-        // ignore
+        // 이미 없으면 무시
     }
 }
 
-// xAI 서버(로그인, CLI 프록시)는 오래된 클라이언트 버전을 거절함("update Grok Build"). 버전을 고정해 두면 다시 막히므로
-// 공식 CLI 패키지의 최신 버전을 npm에서 읽어 씀. 못 읽으면 FALLBACK_CLIENT_VERSION.
 const CLIENT_VERSION_URL = "https://registry.npmjs.org/@xai-official/grok/latest";
 const CLIENT_VERSION_TTL_MS = 6 * 60 * 60_000;
 const FALLBACK_CLIENT_VERSION = "1.0.52";
@@ -96,12 +94,10 @@ export async function getClientVersion({ force = false } = {}) {
     } catch {
         // 못 읽으면 알고 있는 값을 그대로 씀
     }
-    // 실패해도 매 요청마다 다시 묻지 않게 시각은 갱신함
     clientVersion.at = Date.now();
     return clientVersion.value;
 }
 
-// 공식 CLI는 로그인 요청에도 클라이언트 버전을 실어 보냄
 async function tokenHeaders() {
     return {
         "Content-Type": "application/x-www-form-urlencoded",
@@ -138,7 +134,6 @@ async function refreshGrokToken(refreshToken) {
     }
     return {
         accessToken: data.access_token,
-        // 회전된 값이 오면 쓰고, 없으면 기존 refresh_token 유지
         refreshToken: data.refresh_token || refreshToken,
         idToken: data.id_token || null,
         expiresAt: expiresAtFromTokens(data, 900),
@@ -250,7 +245,6 @@ export async function pollGrokDeviceFlow({ deviceCode, intervalMs, expiresAt, si
             throw new Error("Authorization denied.");
         }
         if (err === "expired_token") throw new Error("Device code expired.");
-        // 일부 서버는 pending을 428로 반환
         if (res.status === 428) continue;
 
         const desc = data.error_description || err;

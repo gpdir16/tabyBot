@@ -1,4 +1,3 @@
-/* tabyBot 웹 클라이언트: 할 일 데이터 접근과 서버 동기화. */
 ((T) => {
     "use strict";
 
@@ -9,15 +8,10 @@
 
     C.loading = false;
 
-    const dispatching = new Set();
-
-    /* ── 데이터 접근 ──────────────────────────────── */
     function isOpen() {
         return document.body.dataset.space === "todos";
     }
 
-    // 데이터가 바뀌었다: 화면이 보이면 바로 그리고, 다른 스페이스에 있으면 돌아올 때 그리도록 표시한다.
-    // 보이지 않는 동안 다시 그리면 스크롤과 펼쳐 둔 상태가 날아간다.
     function rebuild() {
         if (C.marking) return;
         if (isOpen()) C.build();
@@ -32,12 +26,10 @@
         return items().find((row) => row.id === id) || null;
     }
 
-    // 봇 소유 자동화 잡인가 (list !== "user")
     function isJob(item) {
         return (item?.list || "user") !== "user";
     }
 
-    // 섹션 키: jobs(봇 자동화) / agent(봇에게 맡긴 일) / user(직접 할 일)
     function secKeyOf(item) {
         if (isJob(item)) return "jobs";
         return item?.assigneeId ? "agent" : "user";
@@ -87,7 +79,6 @@
         return T.api.errorText(err, t("errorPrefix"));
     }
 
-    /* ── 서버 동기화 ───────────────────────────────────────── */
     async function refresh() {
         C.loading = true;
         let ok = false;
@@ -106,7 +97,7 @@
     async function addFromComposer(title, assigneeId) {
         const text = String(title || "").trim();
         if (!text) return false;
-        // 직접 할 일이 설정에서 꺼져 있으면 추가 자체를 막는다(자동화는 별도 경로).
+        if (!text) return false;
         if (state.state.settings?.userTodosEnabled === false) {
             T.toast.show("error", t("userTodosDisabled"));
             return false;
@@ -125,7 +116,6 @@
     }
 
     async function toggle(item, on) {
-        // 이 할 일의 창에 고친 것이 있으면 먼저 저장한다.
         const ed = C.eds.get(item.id);
         if (ed?.draft && !(await C.commitDraft(ed))) {
             C.redraw();
@@ -133,7 +123,6 @@
         }
         await C.lock();
         try {
-            // 기다리는 사이 이미 바뀌었거나 사라졌으면 그대로 둔다.
             const cur = C.item(item.id);
             if (!cur || !!(cur.status === "done" || cur.periodDone) === !!on) return;
             if (on) await T.api.completeTodo(item.id);
@@ -158,7 +147,7 @@
         }
     }
 
-    C.dispatching = dispatching;
+    C.dispatching = new Set();
     C.isOpen = isOpen;
     C.rebuild = rebuild;
     C.items = items;

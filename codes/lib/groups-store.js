@@ -1,6 +1,3 @@
-// 그룹 대화방: 여러 에이전트와 사용자가 한 방에서 대화한다. 저장은 user/groups.json.
-// 방의 화면 기록은 user/session/groups/<그룹 id>/에, 에이전트마다 이 방에서 쓰는 자기 세션은
-// user/session/groups/<그룹 id>/members/<에이전트 uuid>/에 있다. 에이전트 세션의 키는 memberSessionKey로 만든다.
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -35,7 +32,6 @@ function normalizeName(name) {
         .slice(0, MAX_NAME);
 }
 
-// 지금 있는 에이전트만 남긴다. 순서 = 멤버를 넣은 순서(멘션이 없을 때 답하는 순서).
 function normalizeMembers(raw) {
     const alive = new Set(listAgents().map((a) => a.uuid));
     const out = [];
@@ -61,8 +57,6 @@ function writeAll(groups) {
     cacheMtime = statMtime();
 }
 
-// 멤버 목록은 읽을 때마다 지금 있는 에이전트로 거른다(지워진 에이전트는 빠진다).
-// 폴더도 지금 있는 폴더만 인정한다. 지워진 폴더를 가리키는 방은 미분류로 본다.
 function publicShape(g) {
     const folder = String(g.folder || "");
     return {
@@ -122,7 +116,6 @@ export function updateGroup(id, patch) {
         if (folderId && !listFolders().some((f) => f.id === folderId)) return { error: "folder_not_found" };
         next.folder = folderId;
     }
-    // 프로필 사진의 버전(내용 해시). 빈 값이면 사진이 없다(멤버 아바타를 겹쳐 보인다).
     if (patch.avatar !== undefined) {
         if (patch.avatar) next.avatar = String(patch.avatar);
         else delete next.avatar;
@@ -132,7 +125,6 @@ export function updateGroup(id, patch) {
     return { group: publicShape(next) };
 }
 
-// 방을 지운다. 대화 기록 폴더는 남겨 둔다(지우면 되살릴 수 없는 기록이다).
 export function removeGroup(id) {
     const groups = readAll();
     if (!groups.some((g) => g.id === id)) return { error: "not_found" };
@@ -141,9 +133,6 @@ export function removeGroup(id) {
     return { ok: true };
 }
 
-// 지워진 에이전트를 모든 방에서 뺀다(멤버, 읽은 위치, 이 방에서 쓰던 자기 세션 폴더).
-// 방 자체는 남긴다. 멤버가 하나도 남지 않은 방만 지운다(기록 폴더는 removeGroup처럼 남긴다).
-// 돌려주는 값: 그 에이전트가 있던 방들 [{ id, remaining, removed }].
 export function dropAgentFromGroups(agentUuid) {
     const groups = readAll().slice();
     const touched = [];
@@ -167,7 +156,6 @@ export function dropAgentFromGroups(agentUuid) {
     return touched;
 }
 
-// 에이전트가 이 방의 화면 기록을 어디까지 읽었는지(턴 개수). 그 뒤의 발화만 다음 차례에 전한다.
 export function setGroupCursor(id, agentUuid, count) {
     const groups = readAll().slice();
     const idx = groups.findIndex((g) => g.id === id);
@@ -176,25 +164,20 @@ export function setGroupCursor(id, agentUuid, count) {
     writeAll(groups);
 }
 
-// ── 에이전트가 이 방에서 쓰는 자기 세션 ──
-
 export function memberSessionKey(groupId, agentUuid) {
     return `group:${groupId}:${agentUuid}`;
 }
 
-// 에이전트 세션 키면 { groupId, agentUuid }, 아니면 null.
 export function parseMemberKey(key) {
     const m = MEMBER_KEY_RE.exec(String(key || ""));
     if (!m || !isGroupId(m[1]) || !getAgentByUuid(m[2])) return null;
     return { groupId: m[1], agentUuid: m[2] };
 }
 
-// 모든 방의 멤버 세션 키(지금 멤버인 에이전트만). 세션 압축·다시 시작·재시작 복구가 에이전트 스레드와 함께 다룬다.
 export function listMemberSessionKeys() {
     return listGroups().flatMap((g) => g.members.map((uuid) => memberSessionKey(g.id, uuid)));
 }
 
-// 세션 키의 주인 에이전트 uuid: 에이전트 스레드면 그대로, 멤버 세션이면 그 에이전트.
 export function sessionOwnerUuid(key) {
     return parseMemberKey(key)?.agentUuid || key;
 }
@@ -207,7 +190,6 @@ export function memberDir(groupId, agentUuid) {
     return path.join(GROUPS_ROOT, groupId, "members", agentUuid);
 }
 
-// 에이전트가 들어 있는 방들(대화 검색이 그 방의 기록도 찾게 할 때 쓴다).
 export function groupsOfAgent(agentUuid) {
     return listGroups().filter((g) => g.members.includes(agentUuid));
 }

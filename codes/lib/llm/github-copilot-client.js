@@ -14,7 +14,6 @@ const VSCODE_HEADERS = {
     "VScode-MachineId": randomUUID().replace(/-/g, ""),
     "Editor-Device-Id": randomUUID(),
 };
-// ponytail: 무한 재시도를 막기 위해 세션 라우팅을 5회로 제한한다.
 const AUTO_ROUTE_MAX_ATTEMPTS = 5;
 
 function apiBaseURL(baseURL) {

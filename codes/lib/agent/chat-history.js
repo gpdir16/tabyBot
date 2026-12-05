@@ -1,11 +1,9 @@
-// 대화 기록 저장소의 공개 인터페이스. 구현은 history/ 아래 모듈에 나뉘어 있다.
 export { conversationDir } from "./history/files.js";
 export {
     RECOVERY_PROMPT,
     cloneStoredMessage,
     isInternalStoredMessage,
     isSilentMarkedText,
-    sayTextsFromMessage,
     turnToMessages,
     extractTurnMessages,
     newMessageId,

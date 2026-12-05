@@ -41,7 +41,6 @@ export const vizToolDefinitions = [
 ];
 
 function validateQuizConfig(config) {
-    if (!config || typeof config !== "object") return "config must be an object";
     if (!Array.isArray(config.questions) || !config.questions.length) return "questions must be a non-empty array";
     for (let i = 0; i < config.questions.length; i++) {
         const q = config.questions[i];
@@ -53,7 +52,6 @@ function validateQuizConfig(config) {
 }
 
 function validateCausalConfig(config) {
-    if (!config || typeof config !== "object") return "config must be an object";
     if (!Array.isArray(config.inputs) || !config.inputs.length) return "inputs must be a non-empty array";
     if (!Array.isArray(config.outputs) || !config.outputs.length) return "outputs must be a non-empty array";
     if (typeof config.evaluate !== "string") return "evaluate must be a string (JS function body)";
@@ -75,7 +73,6 @@ function validateCausalConfig(config) {
 }
 
 function validateDecisionTreeConfig(config) {
-    if (!config || typeof config !== "object") return "config must be an object";
     if (!config.start || typeof config.start !== "string") return "start must be a string (root node id)";
     if (!config.nodes || typeof config.nodes !== "object") return "nodes must be an object";
     if (!config.nodes[config.start]) return `start node "${config.start}" not found in nodes`;
@@ -113,7 +110,7 @@ export function executeVizTool(name, args) {
         return { error: `template must be one of: ${TEMPLATE_TYPES.join(", ")}` };
     }
 
-    const validationError = VALIDATORS[template]?.(config);
+    const validationError = !config || typeof config !== "object" ? "config must be an object" : VALIDATORS[template]?.(config);
     if (validationError) return { error: validationError };
 
     const templatePath = path.join(TEMPLATES_DIR, `${template}.html`);

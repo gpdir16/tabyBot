@@ -1,4 +1,3 @@
-/* tabyBot 웹 클라이언트: 설정 마법사의 언어·프로바이더·정책 단계. */
 ((T) => {
     "use strict";
 
@@ -18,12 +17,10 @@
         return meta && /-oauth$/.test(String(meta.type || ""));
     }
 
-    // 로그인을 공식 CLI에서 하는 프로바이더(Claude Agent SDK)
     function cliLoginKind(meta) {
         return meta && meta.type === "claude-agent-sdk";
     }
 
-    // 인증이 채워져 모델 목록을 요구할 수 있는 상태인지
     function authReady(meta) {
         if (!C.draft.providerId) return false;
         if (oauthKind(meta) || cliLoginKind(meta)) return true;
@@ -36,7 +33,6 @@
         return Boolean(C.draft?.providerId && authReady(providerOf(C.draft.providerId)));
     }
 
-    /* ── 단계 1: 언어 ───────────────────────────────────────── */
     function buildLangStep(box) {
         box.append(
             C.pick(
@@ -56,7 +52,6 @@
         );
     }
 
-    /* ── 단계 2: 프로바이더 + 인증 ──────────────────────────── */
     function buildProviderStep(box) {
         const list = providerList();
         if (!list.length) {
@@ -139,7 +134,6 @@
         }
     }
 
-    /* ── 단계 4: NSFW 컨텐츠 수위 ───────────────────────────── */
     function buildPolicyStep(box) {
         const s = T.state.state.settings || {};
         const nsfwNames = { strict: t("nsfwStrict"), moderate: t("nsfwModerate"), explicit: t("nsfwExplicit") };

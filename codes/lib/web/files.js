@@ -1,5 +1,3 @@
-// 파일 저장소: 업로드와 에이전트 전송 파일을 id로 관리한다.
-// 바이트는 USER_DIR/temp/web-files/store/<id>/<name> 에 보관하며, API는 id로만 접근한다.
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -60,7 +58,6 @@ function writeIndex(index) {
 }
 
 function sanitizeFileName(originalName = "") {
-    // macOS·iOS 브라우저는 한글 이름을 자모 분리 형태(NFD)로 보낸다. 모델이 적는 형태(NFC)로 맞춰 저장한다.
     const base = path.basename(
         String(originalName || "")
             .normalize("NFC")
@@ -82,7 +79,6 @@ function resolveStoredPath(id, name) {
     return null;
 }
 
-// 에이전트가 file_read("uploads/이름") 으로 열 수 있게 사용자 홈에 올린다.
 function publishAgentUpload(id, storePath, safeName) {
     fs.mkdirSync(UPLOADS_DIR, { recursive: true });
     let uploadName = safeName;
@@ -93,7 +89,7 @@ function publishAgentUpload(id, storePath, safeName) {
                 return { uploadName, uploadPath: dest, relPath: path.join("uploads", uploadName) };
             }
         } catch {
-            // 다른 파일이 같은 이름을 쓰고 있으면 id를 붙인다
+            // 같은 파일인지 비교할 수 없으면 새 이름을 쓴다
         }
         const ext = path.extname(safeName);
         const base = path.basename(safeName, ext);
@@ -124,7 +120,6 @@ function commitEntry(entry) {
     return entry;
 }
 
-// 요청 바디를 메모리에 올리지 않고 디스크로 흘린다. 한도는 1GB.
 export async function saveUploadStream(req, mimeType, originalName = "", limitBytes = MAX_UPLOAD_BYTES) {
     const declared = Number(req.headers?.["content-length"]);
     if (Number.isFinite(declared) && declared > limitBytes) {
@@ -184,12 +179,9 @@ export async function saveUploadStream(req, mimeType, originalName = "", limitBy
     });
 }
 
-// 에이전트가 만든 파일을 저장소로 복사해 다운로드 가능하게 한다.
-// 스트림 복사라 큰 파일이 이벤트 루프를 막지 않는다.
 export async function registerProducedFile(filePath, caption = "") {
     const stat = fs.statSync(filePath);
     if (stat.size > MAX_UPLOAD_BYTES) {
-        // 같은 파일을 다시 보내려다 또 실패하지 않게 다음 할 일을 같이 알려 준다.
         throw new Error(
             `file too large to send (${(stat.size / 1073741824).toFixed(1)} GB > 1 GB). Retrying will fail again. Split it into parts under 1 GB (e.g. \`split -b 900m <file> <file>.part_\`) and send each part, or compress it first. The user cannot reach files inside this environment, so a path alone is no use to them.`,
         );

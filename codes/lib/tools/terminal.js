@@ -6,11 +6,6 @@ import { isDockerRuntime } from "../runtime.js";
 import { terminalCwdParamDescription, terminalRunDescription } from "../path-labels.js";
 import { commandTouchesSecretStore } from "../secrets/store.js";
 
-function resolveCwd(cwd) {
-    const resolved = resolveAgentPath(cwd);
-    return resolved || USER_DIR;
-}
-
 function truncate(text, maxChars) {
     if (!text || text.length <= maxChars) return text || "";
     return `${text.slice(0, maxChars)}\n…[truncated]`;
@@ -119,10 +114,8 @@ function startBackgroundJob(command, cwd, env) {
         job.stderr = appendTruncated(job.stderr, d.toString());
     });
 
-    // close가 아니라 exit으로 상태를 본다. 손자 프로세스가 파이프를 잡고 있어도
-    // 셸이 죽으면 잡 상태가 완료로 바뀐다(출력 수집은 파이프가 열린 동안 계속).
     child.on("exit", (code) => {
-        if (job.status === "killed") return; // bg_kill이 이미 상태를 확정함
+        if (job.status === "killed") return;
         job.status = "completed";
         job.exitCode = code;
         job.completedAt = Date.now();
@@ -204,8 +197,6 @@ function executeBackgroundTool(name, args, { maxChars } = {}) {
             message: `Job ${job.jobId} ${job.status === "killed" ? "killed" : "already finished"}.`,
         };
     }
-
-    return { error: `Unknown terminal tool: ${name}` };
 }
 
 export function executeTerminalTool(name, args, { signal, secretEnv } = {}) {
@@ -228,10 +219,8 @@ export function executeTerminalTool(name, args, { signal, secretEnv } = {}) {
     if (!command) return { error: "command is required" };
     if (commandTouchesSecretStore(command)) return { error: "The secret vault files are off limits. Use {{secret:NAME}} placeholders instead." };
 
-    const cwd = resolveCwd(args?.cwd);
-    // secretEnv: {{secret:NAME}}이 치환된 환경 변수. 이 명령에만 넘기고 출력은 레지스트리가 마스킹한다.
+    const cwd = resolveAgentPath(args?.cwd) || USER_DIR;
     const env = camofoxEnv({ ...process.env, ...secretEnv, HOME: isDockerRuntime() ? USER_DIR : process.env.HOME || USER_DIR });
-    // --user 생략한 camofox 호출도 모두가 함께 쓰는 브라우저 프로필을 쓰게 한다.
     env.CAMOFOX_CLI_USER = camofoxUser();
 
     if (signal?.aborted) {
@@ -252,9 +241,6 @@ export function executeTerminalTool(name, args, { signal, secretEnv } = {}) {
 
     const timeoutMs = agent.terminalTimeoutMs ?? 120_000;
 
-    // exec 대신 detached spawn: 자식이 자기 프로세스 그룹을 갖게 해서
-    // 타임아웃/중단 시 트리 전체를 죽인다. exec 콜백은 stdio EOF(close)를 기다려
-    // 파이프를 물고 있는 손자 프로세스가 있으면 영원히 resolve되지 않는다.
     return new Promise((resolve) => {
         let stoppedByUser = false;
         let timedOut = false;
@@ -313,8 +299,6 @@ export function executeTerminalTool(name, args, { signal, secretEnv } = {}) {
             killTree();
         }, timeoutMs);
 
-        // 프로세스가 exit했는데 손자가 파이프를 물고 있어 close가 안 오는 경우에도
-        // 3초 유예 뒤 결과를 확정한다(모은 출력까지만 반환).
         child.on("exit", (code) => {
             graceTimer = setTimeout(() => finish(code), 3000);
             graceTimer.unref?.();

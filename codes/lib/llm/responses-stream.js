@@ -1,6 +1,3 @@
-// OpenAI/Grok/Codex Responses API SSE에서 function_call 인자를 조립한다.
-// done 이벤트는 item.call_id가 아니라 item_id + arguments를 보낸다.
-
 function pickArgs(...candidates) {
     for (const value of candidates) {
         if (typeof value === "string" && value.trim()) return value;
@@ -164,8 +161,6 @@ function applyResponsesStreamEvent(state, evt) {
         return;
     }
 
-    // 스트림 실패/불완전 응답을 무시하면 잘린 도구 인자가 그대로 실행된다.
-    // 끝까지 소비한 뒤 에러로 던져 턴을 실패로 확정한다.
     if (type === "response.failed" || type === "response.incomplete" || type === "error") {
         const detail =
             evt.response?.error?.message || evt.error?.message || evt.response?.incomplete_details?.reason || evt.message || evt.code || type;
@@ -214,7 +209,6 @@ export async function consumeResponsesStream(res, signal, onTextDelta) {
 
         for (const line of lines) {
             const trimmed = line.trim();
-            // SSE 스펙상 data: 뒤 공백은 선택. 공백 없는 프레임도 받는다.
             if (!trimmed?.startsWith("data:")) continue;
             const data = trimmed.slice(5).replace(/^ /, "");
             if (data === "[DONE]") continue;
@@ -231,8 +225,6 @@ export async function consumeResponsesStream(res, signal, onTextDelta) {
     return { content: state.content, usage: state.usage, toolCalls: state.toolCalls };
 }
 
-// 캐시 유지 핑용. 모델이 출력을 시작하면(앞부분 처리가 끝났다는 뜻) 그 자리에서 읽기를 멈추고 undefined를,
-// 그 전에 응답이 끝나면 usage를 돌려준다. 연결을 끊는 것은 호출자가 한다.
 export async function readUntilOutput(res) {
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
@@ -250,7 +242,6 @@ export async function readUntilOutput(res) {
             try {
                 evt = JSON.parse(trimmed.slice(5).replace(/^ /, ""));
             } catch {
-                // 조각난 SSE JSON이나 [DONE]은 건너뛴다
                 continue;
             }
             const type = String(evt?.type || evt?.event_type || evt?.event || "");

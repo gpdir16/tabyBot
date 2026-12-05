@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
-# tabyBot. Install or update (Docker or local; Linux / macOS)
 set -euo pipefail
 
 INSTALLER_URL_DEFAULT="https://raw.githubusercontent.com/gpdir16/tabyBot/main/scripts/install.sh"
 
-# curl | bash: stdin is the script pipe (EOF for read). Re-run from a temp file with stdin = terminal.
 bootstrap_tty_installer() {
     if [ -n "${TABYBOT_INSTALL_REEXEC:-}" ]; then
         return 0
@@ -33,7 +31,6 @@ bootstrap_tty_installer "$@"
 REPO_OWNER="gpdir16"
 IMAGE_DEFAULT="ghcr.io/${REPO_OWNER}/tabybot:latest"
 REPO_URL="https://github.com/${REPO_OWNER}/tabyBot.git"
-# 빈 값이면 main()에서 .env의 저장값을 읽은 뒤 main으로 결정한다.
 REPO_BRANCH="${TABYBOT_REPO_BRANCH:-}"
 INSTALL_DIR="${TABYBOT_HOME:-${HOME}/.tabybot}"
 APP_DIR="${INSTALL_DIR}/app"
@@ -96,15 +93,12 @@ die() {
 }
 
 can_prompt_user() {
-    # stdin 경로는 프롬프트 출력도 필요하므로 stdin/stdout 둘 다 터미널이어야 한다.
     [ -t 0 ] && [ -t 1 ] && return 0
-    # -r/-w 테스트는 tty가 없는 샌드박스에서도 참이 될 수 있다. 실제로 열어본다.
     (exec 3<>/dev/tty) 2>/dev/null
 }
 
 say_user() {
-    # $( ) 캡처 안에서 불릴 때 stdout은 파이프다. mode 같은 반환값을 오염시키지
-    # 않게 /dev/tty로 보내고, tty도 stdout도 터미널이 아니면 조용히 삼킨다.
+    # $( ) 캡처 안에서는 stdout이 파이프라서 반환값이 오염된다. 그래서 /dev/tty로 보낸다.
     if (exec 3<>/dev/tty) 2>/dev/null; then
         printf '%s\n' "$@" >/dev/tty 2>/dev/null || true
     elif [ -t 1 ]; then
@@ -352,7 +346,6 @@ resolve_install_mode() {
     esac
 
     if [ "${updating}" = true ]; then
-        # 설치 메타데이터가 깨진 경우 죽지 말고 새 설치처럼 물어본다.
         if ! mode="$(read_install_mode)"; then
             mode="$(prompt_install_mode)"
         fi
@@ -507,9 +500,7 @@ strip_env_scalar() {
 }
 
 env_file_value() {
-    # grep은 매치가 없으면 1을 반환한다. || true가 없으면 pipefail+set -e 때문에
-    # 키가 없을 때 스크립트가 아무 출력 없이 종료된다.
-    # 키가 여러 줄이면 마지막 것을 쓴다 (손편집된 .env 대비).
+    # grep은 매치가 없으면 1을 반환한다. || true가 없으면 pipefail+set -e 때문에 스크립트가 조용히 종료된다.
     local key="$1"
     [ -f "${ENV_FILE}" ] || return 0
     grep "^${key}=" "${ENV_FILE}" 2>/dev/null | tail -1 | cut -d= -f2- || true
@@ -604,15 +595,12 @@ write_env() {
     if [ -n "${TABYBOT_BIND:-}" ]; then
         existing_bind="${TABYBOT_BIND}"
     fi
-    # 포트는 숫자만 통과. .env가 손상돼도 깨진 값을 다시 쓰지 않는다.
     case "${existing_port}" in
         ''|*[!0-9]*) existing_port="" ;;
     esac
     case "${existing_bind}" in
         ''|*[!0-9A-Za-z.:-]*) existing_bind="" ;;
     esac
-    # 로컬 모드에서 실제 리슨 주소는 TABYBOT_HOST다. TABYBOT_BIND(도커용)도
-    # 동일 의미로 받아들이고, 둘 다 없으면 외부 접속이 되도록 0.0.0.0을 기본값으로 쓴다.
     if [ -n "${TABYBOT_HOST:-}" ]; then
         existing_host="${TABYBOT_HOST}"
     elif [ -n "${TABYBOT_BIND:-}" ]; then
@@ -664,7 +652,6 @@ write_env() {
         else
             write_env_quoted TABYBOT_HOST "${existing_host}"
         fi
-        # 로컬 설치의 소스 브랜치를 기억해 업데이트가 같은 브랜치를 따라가게 한다.
         if [ -n "${REPO_BRANCH}" ] && [ "${REPO_BRANCH}" != "main" ]; then
             printf 'TABYBOT_REPO_BRANCH=%s\n' "${REPO_BRANCH}"
         fi
@@ -679,7 +666,6 @@ pull_image() {
     if is_ko; then echo "==> 설치 파일 받는 중..."; else echo "==> Downloading tabyBot..."; fi
 
     while [ "${attempt}" -le "${max_attempts}" ]; do
-        # pull 출력을 그대로 보여준다. 오래 걸리는 다운로드가 멈춘 것처럼 보이지 않게.
         if ${compose} -f "${COMPOSE_FILE}" pull; then
             return 0
         fi
@@ -743,14 +729,12 @@ download_source_tarball() {
     url="https://github.com/${REPO_OWNER}/tabyBot/archive/refs/heads/${REPO_BRANCH}.tar.gz"
     tmp="$(mktemp -t tabybot-src.XXXXXX.tar.gz)"
     if is_ko; then echo "==> 소스 코드 받는 중..."; else echo "==> Downloading source..."; fi
-    # tty에서는 진행 표시줄을 보여준다. 다운로드가 오래 걸릴 때 멈춰 보이지 않게.
     if [ -t 2 ]; then
         curl -fL --progress-bar "${url}" -o "${tmp}"
     else
         curl -fsSL "${url}" -o "${tmp}"
     fi
-    # 압축 해제가 성공한 뒤에만 기존 app을 지운다. 네트워크/아카이브 실패가
-    # 설치본을 통째로 날리지 않게.
+    # 압축 해제가 성공한 뒤에만 기존 app을 지운다. 실패로 설치본을 통째로 날리지 않게.
     mkdir -p "${INSTALL_DIR}"
     if ! tar -xzf "${tmp}" -C "${INSTALL_DIR}" 2>/dev/null; then
         rm -f "${tmp}"
@@ -935,8 +919,6 @@ lan_ip() {
             ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true
             ;;
         Linux)
-            # outbound 경로의 src가 실제 LAN 주소: hostname -I는 docker 브리지 IP를
-            # 먼저 줄 수 있어 폴백으로만 쓴다.
             ip route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src"){print $(i+1);exit}}' \
                 || hostname -I 2>/dev/null | awk 'NF {print $1; exit}' || true
             ;;
@@ -995,7 +977,6 @@ main() {
         exit 0
     fi
 
-    # 업데이트 시 이전 설치의 브랜치를 이어받는다 (환경 변수가 우선).
     if [ -z "${REPO_BRANCH}" ] && [ -f "${ENV_FILE}" ]; then
         REPO_BRANCH="$(env_file_value TABYBOT_REPO_BRANCH)"
         REPO_BRANCH="$(strip_env_scalar "${REPO_BRANCH}")"

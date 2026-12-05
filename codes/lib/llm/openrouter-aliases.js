@@ -1,6 +1,4 @@
-// OpenRouter의 별칭 모델(~작성자/…-latest)이 실제로 넘겨 준 모델을 기억한다.
-// 별칭은 OpenRouter가 서빙 프로바이더 목록을 비워 주므로, 고정 선택지는 실제 모델의 목록으로 보여 준다.
-// 실제 모델은 답을 받을 때 응답의 model 값으로 알게 된다(따로 요청하지 않는다).
+// OpenRouter 별칭(~작성자/...-latest)은 서빙 프로바이더 목록을 비워 준다. 실제 모델은 응답의 model 값으로 알게 된다.
 import path from "node:path";
 import { readJsonFile, writeJsonAtomic } from "../atomic-file.js";
 import { USER_DIR } from "../paths.js";
@@ -21,7 +19,6 @@ export function isOpenRouterAlias(model) {
     return String(model || "").startsWith("~");
 }
 
-// 별칭이 마지막으로 넘겨 준 실제 모델 id. 아직 답을 받은 적이 없으면 "".
 export function resolvedOpenRouterModel(alias) {
     return String(load()[alias]?.model || "");
 }

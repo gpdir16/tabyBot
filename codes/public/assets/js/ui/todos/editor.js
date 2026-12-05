@@ -22,7 +22,6 @@
         cron: "todosWhenCron",
     };
 
-    // 초안의 일정 모드 이름(세부사항 창의 "일정" 행에 보인다).
     function modeLabel(d) {
         if (d.mode === "everyKeep") return C.everyLabel(d.every || "-");
         if (d.mode === "cronKeep") return C.cronLabel(d.cron) || d.cron || "-";
@@ -30,10 +29,8 @@
     }
 
     /* ── 일정 편집(일정 창) ─────────────────────────────────── */
-    // ed: 할 일의 편집 상태(draft.js), win: 일정 창. 고른 값은 초안에 들어가고, 저장은 창을 닫을 때 한다.
     function whenEditor(ed, win) {
         const d = C.draftOf(ed);
-        // 모드를 바꾸면 이 할 일의 창들(일정 칸, 세부사항의 "일정" 값)을 다시 그린다.
         const setMode = (id) => {
             C.pullFields(ed);
             d.mode = id;
@@ -57,7 +54,6 @@
                 },
             });
 
-        // Enter: 다 골랐다. 일정 창을 닫는다(Esc는 창이 받아 닫는다).
         function whenInputKeys(e) {
             if (e.key === "Enter" && !e.isComposing) {
                 e.preventDefault();
@@ -220,7 +216,6 @@
                 d.schedTouched = true;
                 if (!date.value) return;
                 d.at = date.value;
-                // 오늘/내일로 고른 뒤 날짜를 직접 바꿨으면 "날짜 선택"으로 옮겨 보인다.
                 if (d.mode !== "custom" && date.value !== d.atSeed) {
                     d.mode = "custom";
                     C.pullFields(ed);
@@ -234,7 +229,6 @@
     }
 
     /* ── 담당 바꾸기 ─────────────────────────────────────────── */
-    // 담당을 바로 바꾼다(fn). 그 할 일의 창에 고친 것이 있으면 같이 저장한다(담당을 바꾸면 서버의 수정 시각이 바뀌어 나중 저장이 부딪히므로).
     async function assignFor(item, fn, toastMsg) {
         await C.lock();
         const ed = C.eds.get(item.id);
@@ -262,7 +256,6 @@
         }
     }
 
-    // 맡은 에이전트로 넘기는 동작. 제안한 에이전트면 제안을 받아들이고, 아니면 바로 맡긴다.
     function assignTo(item, agentId) {
         return () => {
             const cur = C.item(item.id);
@@ -272,7 +265,6 @@
         };
     }
 
-    // 맡기지 않고 내가 하는 일로 되돌린다.
     function unassign(item) {
         return () => {
             if (!C.item(item.id)?.assigneeId) return;
@@ -298,7 +290,6 @@
         ]);
     }
 
-    // 목록 행의 넘기기 메뉴: 지금 담당, 제안한 에이전트들, 나머지 에이전트들.
     function handPop(item, offers, bots) {
         const pop = T.h("div", { class: "td-hand-pop", role: "listbox", "aria-label": t("todosAssignLabel") });
         pop.addEventListener("click", (e) => e.stopPropagation());
@@ -339,7 +330,6 @@
         return pop;
     }
 
-    // 목록 행 오른쪽의 넘기기 버튼. 에이전트가 맡겠다고 제안한 일에만 보인다.
     function handoffEl(item) {
         if (item.status === "done") return null;
         const offers = (item.offers || []).filter((o) => o.agentId !== item.assigneeId);
@@ -376,7 +366,6 @@
         return wrap;
     }
 
-    // 끝난 일의 담당: 맡았던 에이전트와 되돌리기.
     function offersEl(item) {
         if (item.status === "done" && item.assigneeId) {
             return T.h("div", { class: "td-edit-offers" }, [assigneeRow(item)]);
@@ -385,7 +374,6 @@
     }
 
     /* ── 세부사항 창의 부품 ──────────────────────────────────── */
-    // 에이전트가 답을 기다리는 일: 질문과 그 대화로 가는 버튼.
     function waitNote(item) {
         if (!item.waiting) return null;
         const q = String(item.waiting.question || "")
@@ -402,7 +390,6 @@
                     e.stopPropagation();
                     const convId = item.waiting?.convId;
                     if (!convId) return;
-                    // 본문만 그 대화로 바꾼다. 열린 창들은 그대로 둔다.
                     T.util.pushUrl(`/a/${encodeURIComponent(convId)}`);
                     T.app?.renderRoute?.();
                 },
@@ -410,7 +397,6 @@
         ]);
     }
 
-    // 제목 칸: 체크(자동화 작업은 멈춤) + 제목. Enter는 창을 닫아 저장한다(Esc는 창이 받아 닫는다).
     function titleHead(item, ed, win) {
         const checked = item.status === "done" || (!C.isJob(item) && !!item.periodDone);
         const title = T.h("input", {
@@ -434,7 +420,6 @@
         return T.h("div", { class: "td-edit-head" }, [C.isJob(item) && item.status !== "done" ? C.pauseBtn(item) : C.checkBtn(item, checked), title]);
     }
 
-    // 에이전트에게 줄 지시. 맡긴 일이거나 지시가 이미 있을 때만 보인다.
     function promptEl(item, ed) {
         const d = C.draftOf(ed);
         if (!item.assigneeId && !String(item.prompt || "").trim() && !String(d.prompt || "").trim()) return null;
@@ -458,7 +443,6 @@
         return prompt;
     }
 
-    // 지금 실행: 고친 것이 있으면 먼저 저장한 뒤 실행한다.
     async function dispatchRun(item, b) {
         if (b.disabled || C.dispatching.has(item.id)) return;
         C.dispatching.add(item.id);
@@ -492,7 +476,6 @@
         });
     }
 
-    // 삭제: 묻고 지운 뒤 창을 닫는다. 이 할 일의 다른 창(일정·담당)은 목록을 다시 받으면 대상이 없어 닫힌다.
     function deleteBtn(item, win) {
         const btn = T.h("button", {
             type: "button",

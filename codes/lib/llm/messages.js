@@ -1,6 +1,4 @@
-// 추론 모델이 도구를 부르며 세운 계획. 같은 턴의 다음 호출에 돌려줘야 모델이 흐름을 잇는다. 빼면 도구 결과를 받을
-// 때마다 계획을 처음부터 다시 세워 "누르겠다"고 해 놓고 다음 호출에서 잊는다. OpenRouter는 reasoning_details를,
-// DeepSeek 같은 곳은 reasoning_content를 돌려받는다. 하나만 남긴다(같은 추론을 두 번 보내지 않게).
+// 제공자마다 추론 필드 이름이 다르다(OpenRouter는 reasoning_details, DeepSeek는 reasoning_content). 같은 추론을 두 번 보내지 않게 하나만 남긴다.
 const REASONING_FIELDS = ["reasoning_details", "reasoning_content", "reasoning"];
 
 function pickReasoning(message) {
@@ -10,7 +8,6 @@ function pickReasoning(message) {
     return {};
 }
 
-// 턴이 끝나 기록에 남길 때와 턴 중에 업체가 바뀔 때 지운다. 다음 턴까지 실으면 컨텍스트만 불어난다.
 export function stripReasoning(message) {
     if (message?.role === "assistant") for (const field of REASONING_FIELDS) delete message[field];
     return message;

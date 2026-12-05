@@ -1,13 +1,9 @@
-/* tabyBot 웹 클라이언트: 확인 대화상자.
-   삭제처럼 되돌리기 어려운 동작 앞에서 "정말 할까요?"를 묻는다. 시스템 알림(ui/notices.js)과
-   같은 경고창 모양을 쓰고, 결과는 Promise<boolean>으로 돌려준다(취소·Esc·바깥 누름은 false). */
 ((T) => {
     "use strict";
 
     const t = (k, v) => T.i18n.t(k, v);
-    const OUT_MS = 180; // 닫히는 모션(app.css의 .nt-modal.out과 같게)
+    const OUT_MS = 180;
 
-    // opt: { title, text?, confirmLabel?, danger? }
     function confirm(opt) {
         return new Promise((resolve) => {
             const opener = document.activeElement;
@@ -53,7 +49,6 @@
                     ]),
                 ],
             );
-            // 대화상자에 포커스가 있을 때는 전역 단축키(/ 등)가 뒤 UI를 건드리지 않게 한다.
             el.addEventListener("keydown", (e) => {
                 e.stopPropagation();
                 if (e.key === "Escape") finish(false);

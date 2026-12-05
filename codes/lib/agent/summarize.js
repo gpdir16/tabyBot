@@ -54,10 +54,6 @@ const TOOL_OUTPUT_TRIM_THRESHOLD = 600;
 const TOOL_OUTPUT_KEEP_HEAD = 200;
 const TOOL_OUTPUT_KEEP_TAIL = 200;
 
-function buildWithHistory(userMessage, history, opts = {}) {
-    return buildInitialMessages(userMessage, { history, ...opts });
-}
-
 function contentToText(content) {
     if (typeof content === "string") return content;
     if (Array.isArray(content)) {
@@ -100,18 +96,13 @@ function turnToTranscript(turn) {
     return turnToMessages(turn).map(messageToTranscriptLine).filter(Boolean).join("\n\n");
 }
 
-function turnTokens(turn) {
-    return countMessagesTokens(turnToMessages(turn));
-}
-
 function itemTokens(item) {
     if (item.kind === "user") return countTokens(item.text);
-    return turnTokens(item.turn);
+    return countMessagesTokens(turnToMessages(item.turn));
 }
 
 function splitHistoryForCompression(turns, userMessage, recentBudget) {
     const items = turns.map((turn) => ({ kind: "turn", turn }));
-    // 수동 압축은 진행 중인 유저 메시지가 없으므로 null을 허용한다.
     if (userMessage != null) items.push({ kind: "user", text: userMessage });
 
     const recentItems = [];
@@ -142,8 +133,6 @@ function oldItemsToTranscript(oldItems) {
         if (item.kind === "user") {
             lines.push(`User: ${item.text}`);
         } else {
-            // Extract system-message summary turns so they appear above the --- separator
-            // in the transcript, telling the compression model to preserve their facts.
             const msgs = turnToMessages(item.turn);
             const summaryMsg = msgs.find((m) => m?.role === "system" && typeof m?.content === "string" && m.content.includes("compressed summary"));
             if (summaryMsg) {
@@ -160,8 +149,6 @@ function oldItemsToTranscript(oldItems) {
     return `## Earlier conversation (compressed summary)\n\n${summaryPrefix}\n\n---\n\n${transcript}`;
 }
 
-// 새 세션으로 넘기는 최근 턴. 사용자 메시지의 stateUpdate(지난 세션 스냅샷 기준 갱신)는 뺀다. 새 세션은
-// 지금 값으로 스냅샷을 다시 잡으므로, 남겨 두면 시스템 프롬프트보다 오래된 값이 뒤에 보인다.
 function recentItemsToHistory(recentItems) {
     const history = [];
     for (const item of recentItems) {
@@ -221,10 +208,8 @@ function repairToolPairIntegrity(messages) {
         if (m.role === "tool" && m.tool_call_id) resultIds.add(m.tool_call_id);
     }
 
-    // Drop orphan tool results (no surviving assistant tool_call for them).
     const repaired = messages.filter((m) => !(m.role === "tool" && m.tool_call_id && !survivingCallIds.has(m.tool_call_id)));
 
-    // Insert stub tool results for orphan tool_calls (assistant asked, no answer).
     const patched = [];
     for (const m of repaired) {
         patched.push(m);
@@ -254,7 +239,6 @@ async function applyIntelligentCompression(
     { signal, runtimeInfo = {}, chatId = null, archiveReason = "context_compression", excludeMessageIds = [] } = {},
 ) {
     const recentBudget = getKeepRecentTokenBudget(modelMeta);
-    // 기록은 배율 없이 어림하므로 예산을 같은 단위로 바꿔 나눈다.
     const { oldItems, recentItems } = splitHistoryForCompression(fullHistory, userMessage, recentBudget / tokenScale(modelMeta?.model));
 
     if (!oldItems.length) {
@@ -273,10 +257,9 @@ async function applyIntelligentCompression(
         replaceChatHistoryAfterCompression(chatId, recentHistory, summary, { reason: archiveReason });
     }
 
-    // 디스크에 저장된 요약을 진행 중인 요청에도 그대로 실어야
-    // 압축 직후 첫 응답이 요약 전 컨텍스트를 잃지 않는다.
     const historyWithSummary = summary?.trim() ? [compressedSummaryTurn(summary), ...recentHistory] : recentHistory;
-    const rebuilt = buildWithHistory(latestUser, historyWithSummary, {
+    const rebuilt = buildInitialMessages(latestUser, {
+        history: historyWithSummary,
         modelMeta,
         attachments,
         runtimeInfo,
@@ -297,16 +280,16 @@ export async function ensureWithinContextLimit(
     const trigger = getCompressTriggerTokens(modelMeta, llm?.provider);
     const hardLimit = getContextLimit(modelMeta);
 
-    // chatId가 없는 실행(드리밍 리뷰처럼 기록을 남기지 않는 실행)은 세션 스냅샷을 쓰지 않는다.
     const buildOpts = { attachments, modelMeta, runtimeInfo, excludeMessageIds, promptStateChatId: chatId };
-    let messages = buildWithHistory(userMessage, fullHistory, buildOpts);
+    let messages = buildInitialMessages(userMessage, { history: fullHistory, ...buildOpts });
     let tokens = tokenCount(messages);
 
     if (tokens <= trigger) {
         return { messages, didCompress: false };
     }
 
-    messages = buildWithHistory(userMessage, fullHistory, {
+    messages = buildInitialMessages(userMessage, {
+        history: fullHistory,
         truncateMemory: true,
         maxMemoryChars: 60000,
         ...buildOpts,
@@ -345,7 +328,8 @@ export async function ensureWithinContextLimit(
     }
 
     return {
-        messages: buildWithHistory(userMessage, [], {
+        messages: buildInitialMessages(userMessage, {
+            history: [],
             truncateMemory: true,
             maxMemoryChars: 40000,
             ...buildOpts,
@@ -354,11 +338,6 @@ export async function ensureWithinContextLimit(
     };
 }
 
-/* ── 수동 세션 압축(설정의 모델 탭 고급 항목) ─────────────────────
-   자동 압축(applyIntelligentCompression)과 같은 함수를 그대로 호출하되
-   트리거만 수동이다. 진행 중인 유저 메시지가 없으므로 null을 넘기고,
-   반환된 재구성 메시지는 진행 중 요청이 없어 버린다. */
-// 세션에 압축할 실제 대화가 있는지. 실행 중/복구 대기/빈 세션은 false.
 function sessionNeedsCompression(chatId) {
     if (isAgentSessionRunning(chatId) || hasRecoverableChatTurn(chatId)) return false;
     const turns = loadChatHistory(chatId);
@@ -366,7 +345,6 @@ function sessionNeedsCompression(chatId) {
 }
 
 async function compressSessionHistory(llm, chatId) {
-    // 실행 중이거나 복구 대기(pending/interrupted) 턴이 있는 세션은 건드리지 않는다.
     if (!sessionNeedsCompression(chatId)) return false;
     const compressed = await applyIntelligentCompression(llm, null, loadChatHistory(chatId), llm.modelMeta, [], {
         chatId,
@@ -375,9 +353,6 @@ async function compressSessionHistory(llm, chatId) {
     return compressed !== null;
 }
 
-// chatIds를 생략하면 모든 봇의 활성 세션과 그룹 방의 멤버 세션을 압축한다.
-// 반환: { compressed, skipped, failed }. 실행 중/빈 세션은 skipped로 센다.
-// onProgress(done, total): 압축 대상 중 몇 개를 끝냈는지 알린다.
 export async function compressBotSessions(chatIds = null, onProgress = null) {
     const ids =
         Array.isArray(chatIds) && chatIds.length
@@ -389,14 +364,11 @@ export async function compressBotSessions(chatIds = null, onProgress = null) {
                   ...listMemberSessionKeys(),
               ];
     const result = { compressed: 0, skipped: 0, failed: 0 };
-    // 압축할 게 하나도 없으면 모델 클라이언트 자체를 만들지 않는다.
     const candidates = ids.filter(sessionNeedsCompression);
     result.skipped = ids.length - candidates.length;
     if (!candidates.length) return result;
     let done = 0;
     onProgress?.(done, candidates.length);
-    // 자동 압축처럼 각 봇의 모델/사고 수준 오버라이드를 반영한 클라이언트로
-    // 요약한다. 같은 오버라이드 조합은 클라이언트를 재사용한다.
     const clients = new Map();
     const clientFor = async (chatId) => {
         const agent = getAgentByUuid(sessionOwnerUuid(chatId));

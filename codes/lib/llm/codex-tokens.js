@@ -61,7 +61,7 @@ function saveCodexTokens(tokens) {
             // 일부 파일시스템에서는 chmod가 실패할 수 있음
         }
     } catch {
-        // best-effort
+        // 토큰 저장 실패는 무시한다
     }
 }
 
@@ -73,7 +73,7 @@ export function clearCodexTokens() {
     try {
         fs.unlinkSync(AUTH_FILE);
     } catch {
-        // ignore
+        // 이미 없으면 무시
     }
 }
 
@@ -113,8 +113,6 @@ export async function ensureFreshToken(stored) {
     saveCodexTokens({ ...refreshed, accountId });
     return { accessToken: refreshed.accessToken, accountId };
 }
-
-// --- Device flow OAuth (self-contained, no codex CLI needed) ---
 
 export async function startDeviceFlow() {
     const res = await fetch(`${ISSUER}/api/accounts/deviceauth/usercode`, {

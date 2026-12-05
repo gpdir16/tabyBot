@@ -1,4 +1,3 @@
-// 대화 폴더 배치(manifest, 세션 파일) 읽기/쓰기.
 import fs from "node:fs";
 import path from "node:path";
 import { SESSION_DIR } from "../../paths.js";
@@ -10,8 +9,6 @@ const HISTORY_VERSION = 3;
 
 const MANIFEST_VERSION = 1;
 
-// 대화 폴더: 에이전트 uuid면 그 에이전트의 스레드, 그룹 id면 그 방의 화면 기록,
-// 그룹 안의 에이전트 세션 키면 그 에이전트가 그 방에서 쓰는 자기 세션이다.
 export function conversationDir(chatId) {
     const agent = getAgentByUuid(chatId);
     if (agent?.uuid) return path.join(SESSION_DIR, agent.uuid);
@@ -61,8 +58,6 @@ export function ensureManifest(chatId) {
         return manifest;
     }
 
-    // 매니페스트가 깨졌을 때 기존 세션 파일을 덮어쓰지 않는다. 디스크에 남은
-    // sNNNNNN.json 중 가장 큰 번호 다음으로 새 세션을 잡는다.
     let maxSeq = 0;
     try {
         for (const name of fs.readdirSync(path.join(root, "sessions"))) {

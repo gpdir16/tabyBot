@@ -1,5 +1,3 @@
-// 시크릿 금고 도구: 값을 요청하고(secret_request), 라벨을 바꾸고(secret_rename), 지운다(secret_delete).
-// 값은 모델에 절대 전달하지 않는다. 지우기처럼 되돌릴 수 없는 작업은 사용자 확인을 받은 뒤에만 한다.
 import { askUser, attachAskToToolCall, cancelPendingAsk } from "../agent/user-ask.js";
 import { loadUserConfig } from "../config-loader.js";
 import { t } from "../i18n.js";
@@ -91,7 +89,6 @@ export const secretToolDefinitions = [
     },
 ];
 
-// 질문을 띄우고 답을 기다린다. 턴이 중단되면 질문을 거둔다.
 function askWithAbort({ ctx, question, options = [], secret = null, confirm = false }) {
     const askPromise = askUser({
         sessionKey: ctx.sessionKey,
@@ -163,8 +160,7 @@ export async function executeSecretDelete(_name, args, ctx) {
     return deleteSecret(id) ? { ok: true, deleted: name } : { error: `No stored secret named "${name}".` };
 }
 
-export function executeSecretRename(_name, args, ctx) {
-    void ctx;
+export function executeSecretRename(_name, args, _ctx) {
     const name = cleanName(args?.name);
     const newName = cleanName(args?.newName);
     if (!name) return { error: "name is required (the current label)" };
@@ -172,7 +168,6 @@ export function executeSecretRename(_name, args, ctx) {
 
     const id = findSecretIdByName(name);
     if (!id) return { error: `No stored secret named "${name}".` };
-    // 같은 이름이 다른 시크릿에 이미 있으면 라벨이 겹쳐 이후 호출이 어느 쪽인지 알 수 없다.
     const clash = findSecretIdByName(newName);
     if (clash && clash !== id) return { error: `A secret named "${newName}" already exists.` };
 

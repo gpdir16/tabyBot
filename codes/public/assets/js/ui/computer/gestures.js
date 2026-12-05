@@ -1,8 +1,4 @@
-/* tabyBot 웹 클라이언트: 컴퓨터 화면(원격 데스크톱)의 포인터·휠·키보드 제스처 엔진.
-   - 마우스: 절대 좌표 그대로(기존 데스크톱 동작)
-   - 터치·트랙패드 모드: 맥북 트랙패드식. 한 손가락=커서, 탭=클릭, 탭 후 드래그=드래그,
-     두 손가락 탭=우클릭, 두 손가락 이동=스크롤, 핀치=로컬 확대(원격 전송 아님)
-   - 터치·직접 모드: 탭=그 지점 클릭, 드래그=스크롤, 길게 누르고 드래그=원격 드래그 */
+/* tabyBot 웹 클라이언트: 컴퓨터 화면의 포인터, 휠, 키보드 제스처 엔진. */
 ((T) => {
     "use strict";
 
@@ -24,10 +20,6 @@
     const mouseButtonOf = (e) => (e.button === 2 ? 3 : e.button === 1 ? 2 : 1);
     const roundPoint = (p) => ({ x: Math.round(p.x), y: Math.round(p.y) });
 
-    // env: 화면 쪽 의존성.
-    //   dims() → {w, h} 원격 화면 크기, zoom, cursor(원격 좌표의 가상 커서), touchMode() → "trackpad" | "direct",
-    //   stageRect() → 화면 영역의 위치, screenPoint(e) → 원격 좌표 또는 null,
-    //   send(obj) → 원격으로 전송, applyZoom(scale, x, y), renderCursor(), keymap
     class ScreenGestures {
         constructor(el, env) {
             this.el = el;
@@ -58,7 +50,6 @@
             return this.env.touchMode();
         }
 
-        // transform이 반영된 실제 표시 배율: 손가락 델타를 원격 픽셀로 환산
         effectiveScale() {
             const r = this.el.getBoundingClientRect();
             const { w, h } = this.env.dims();
@@ -77,7 +68,6 @@
             this.env.send({ type: "move", ...roundPoint(p) });
         }
 
-        // 자연 스크롤(맥): 손가락이 가는 방향으로 컨텐츠가 따라간다. 일정 거리가 쌓일 때마다 한 번에 보낸다.
         emitScroll(dx, dy, at) {
             const acc = this.scrollAcc;
             acc.x += dx;
@@ -115,7 +105,6 @@
             this.startSingle(e);
         }
 
-        // 두 번째 손가락이 닿으면 핀치 줌과 두 손가락 스크롤(양쪽 모드 공통)
         startPinch(e) {
             clearTimeout(this.lpTimer);
             this.down = null;
@@ -146,7 +135,6 @@
             };
             this.down = down;
             if (down.mode === "scroll") {
-                // 직접 모드: 길게 누른 채 움직이면 원격 드래그로 전환
                 this.lpTimer = setTimeout(() => {
                     if (this.down && this.down.mode === "scroll" && this.down.moved < 10 && this.down.p) this.startRemoteDrag(this.down.p);
                 }, LONG_PRESS_MS);
@@ -174,7 +162,6 @@
             e.preventDefault();
         }
 
-        // 누르지 않은 마우스 이동 = 호버: 원격 커서를 절대 좌표로 옮긴다.
         hover(e) {
             if (e.pointerType !== "mouse") return;
             const p = this.env.screenPoint(e);
@@ -192,7 +179,6 @@
             const cy = (a.y + b.y) / 2;
             const sp = this.stagePoint(cx, cy);
             this.env.applyZoom(clamp((pinch.s0 * d) / pinch.d0, 1, MAX_ZOOM), sp.x, sp.y);
-            // 중심점 이동 = 두 손가락 스크롤. 트랙패드 모드는 커서 위치에서, 직접 모드는 손가락 아래 지점에서 스크롤한다.
             const rp = this.touchMode === "trackpad" ? this.env.cursor : this.env.screenPoint({ clientX: cx, clientY: cy });
             if (rp) this.emitScroll(cx - pinch.lx, cy - pinch.ly, roundPoint(rp));
             pinch.lx = cx;
@@ -201,7 +187,6 @@
             e.preventDefault();
         }
 
-        // 트랙패드: 손가락 상대 이동이 커서 이동. 두 번째 탭 후 드래그면 원격 드래그.
         moveRelative(dx, dy) {
             const { cursor } = this.env;
             const { w, h } = this.env.dims();
@@ -225,7 +210,6 @@
                     this.throttledMove(p);
                 }
             } else if (down.mode === "abs" && down.moved > 6 && down.p) {
-                // 마우스 절대 모드: 드래그 = 원격 드래그
                 this.startRemoteDrag(down.p);
             } else if (down.mode === "scroll" && down.moved > 10) {
                 clearTimeout(this.lpTimer);
@@ -258,14 +242,12 @@
         endPinch(e) {
             const pinch = this.pinch;
             if (this.ptrs.size === 0) {
-                // 두 손가락 동시 탭 = 우클릭
                 if (now() - pinch.t0 < TWO_FINGER_TAP_MS && pinch.moved < 14 && Math.abs(this.env.zoom.s - pinch.s0) < 0.05) {
                     const rp = this.touchMode === "trackpad" ? this.env.cursor : this.env.screenPoint(e);
                     if (rp) this.env.send({ type: "click", ...roundPoint(rp), button: 3 });
                 }
                 this.pinch = null;
             } else if (this.ptrs.size === 1) {
-                // 남은 손가락을 새 단일 제스처로 재개(탭으로 오인하지 않게 moved 시드)
                 const rest = [...this.ptrs.values()][0];
                 this.pinch = null;
                 this.down = {
@@ -282,9 +264,7 @@
             e.preventDefault();
         }
 
-        // 짧고 거의 움직이지 않았으면 클릭(방금 탭과 가까우면 더블 클릭)으로 보낸다.
         finishTap(down, rp) {
-            // 쓰로틀된 move가 잘려 원격 커서가 가상 커서보다 뒤처지지 않게 마지막 위치를 보낸다
             if (down.mode === "rel" && down.moved > 2) this.env.send({ type: "move", ...roundPoint(this.env.cursor) });
             const duration = now() - down.t;
             if (duration >= TAP_MAX_MS || down.moved >= TAP_MAX_MOVE || !rp) return;
@@ -307,7 +287,6 @@
         /* ── 휠·키보드·붙여넣기 ── */
         onWheel(e) {
             if (e.ctrlKey || e.metaKey) {
-                // 데스크톱 트랙패드 핀치는 ctrl+wheel로 들어온다. 로컬 확대만
                 const sp = this.stagePoint(e.clientX, e.clientY);
                 this.env.applyZoom(clamp(this.env.zoom.s * (e.deltaY < 0 ? 1.1 : 1 / 1.1), 1, MAX_ZOOM), sp.x, sp.y);
             } else {
@@ -321,7 +300,6 @@
 
         onKeyDown(e) {
             if (e.metaKey && (e.key === "c" || e.key === "v" || e.key === "a" || e.key === "x")) return; // OS 단축키
-            // IME 조합 중엔 keydown이 중간 글자를 보낸다. 조합 완료 후 input이 확정 문자를 내므로 여기서도 내면 중복 입력이 된다.
             if (e.isComposing || e.key === "Process" || e.key === "Unidentified") return;
             const sym = this.env.keymap[e.key];
             if (sym) {

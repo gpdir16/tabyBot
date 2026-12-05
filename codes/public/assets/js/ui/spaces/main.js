@@ -1,8 +1,3 @@
-/* tabyBot 웹 클라이언트: 스페이스. 채팅, 할 일, 컴퓨터, 설정은 각각 자기 판(.pane)을 가진 화면이다.
-
-   스페이스 하나는 defs의 항목 하나다. 새 스페이스를 넣으려면:
-     1) index.html의 #spaceHost 안에 <section class="pane" data-pane="이름">을 둔다.
-     2) 아래에서 define()을 부른다(주소, 아이콘, i18n 키, enter/leave). */
 ((T) => {
     "use strict";
     const { state } = T;
@@ -27,7 +22,6 @@
                 btn.append(connDot);
             }
             btn.addEventListener("click", () => activate(def.id, {}));
-            // 검색 버튼은 막대 맨 끝에 남는다.
             const search = bar.querySelector("#btnSearch");
             if (search) bar.insertBefore(btn, search);
             else bar.append(btn);
@@ -160,7 +154,6 @@
         setHeight();
     }
 
-    // 채팅 스페이스를 떠날 때 보던 화면(목록/대화). 돌아오면 그 화면으로 복원한다.
     let chatView = "list";
 
     const CHAT_PATH = () => {
@@ -175,7 +168,6 @@
         icon: "chat",
         main: true,
         match: (p) => !/^\/(t|c|s)(\/|$)/.test(p || ""),
-        // 휴대폰에서는 탭을 누르면 목록부터 보여 준다(대화는 목록에서 고른다).
         path: () => (window.matchMedia("(max-width: 860px)").matches ? "/" : CHAT_PATH()),
         windowKinds: ["i", "photo"],
         dock: "composerDock",
@@ -249,7 +241,6 @@
         sync();
     }
 
-    // 메인 화면이 있는 판은 창을 한 장씩만 보여 준다.
     function hasMain(id) {
         return !!byId.get(id || current)?.main;
     }

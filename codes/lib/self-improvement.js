@@ -1,5 +1,3 @@
-// 자기 개선(백그라운드 자동화) 설정.
-// 해석 순서: 하드코딩 기본값 ← agent.json ← 사용자 config.selfImprovement.
 import cron from "node-cron";
 import { loadAgentConfig, loadUserConfig } from "./config-loader.js";
 import { isValidTimeZone } from "./scheduling/time.js";
@@ -26,7 +24,6 @@ export function getDreamingConfig() {
         cron: strOr(user.cron, strOr(agent.cron, "0 4 * * *")),
         idleMin: numOr(user.idleMin, numOr(agent.idleMin, 30)),
         maxOpsPerRun: numOr(user.maxOpsPerRun, numOr(agent.maxOpsPerRun, 5)),
-        // 우선순위: 섹션별 오버라이드, 사용자 전역 timezone(브라우저가 보고), 시스템 기본값
         timezone: strOr(user.timezone, strOr(agent.timezone, strOr(userCfg.timezone, ""))),
     };
 }
@@ -54,8 +51,6 @@ export function getProactiveConfig() {
     };
 }
 
-// PUT /api/settings 의 selfImprovement 패치 스키마.
-// bool = 불리언 / cron = 크론식 / tz = IANA 타임존 / ["num"|"int", min, max] = 범위 클램프.
 const SI_FIELDS = {
     dreaming: {
         enabled: "bool",
@@ -78,7 +73,6 @@ const SI_FIELDS = {
     },
 };
 
-// 한 필드의 값을 스키마(spec)대로 검증해 out에 쓴다. 실패하면 오류 코드, 성공하면 null.
 function applyPatchField(out, key, spec, value) {
     if (spec === "bool") {
         out[key] = Boolean(value);
@@ -104,7 +98,6 @@ function applyPatchField(out, key, spec, value) {
     return null;
 }
 
-// target(config.selfImprovement)에 패치를 검증·적용한다. 실패 시 에러 코드 문자열.
 export function applySelfImprovementPatch(target, patch) {
     if (typeof patch !== "object" || patch === null) return "invalid_self_improvement";
     for (const [section, fields] of Object.entries(SI_FIELDS)) {

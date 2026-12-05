@@ -22,11 +22,11 @@ function readSkillSummary(skillPath) {
         if (desc) {
             let summary = desc[1].trim();
             if (/^[|>][+-]?$/.test(summary)) {
-                // YAML 블록 스칼라(|, >, |-, >- 등): 들여쓴 뒤따르는 줄들이 실제 값이다.
+                // YAML 블록 스칼라(|, >, |-, >-): 들여쓴 뒤따르는 줄들이 실제 값이다.
                 const block = [];
                 for (const line of body.slice(desc.index + desc[0].length).split("\n")) {
                     const t = line.trim();
-                    if (t && !/^\s/.test(line)) break; // 들여쓰기가 없으면 다른 키의 시작
+                    if (t && !/^\s/.test(line)) break;
                     if (t) block.push(t);
                 }
                 summary = block.join(" ");

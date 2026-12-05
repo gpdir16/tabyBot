@@ -1,33 +1,15 @@
-/* ═══════════════════════════════════════════════════════════
-   tabyBot 웹 클라이언트. 단일 스타일시트
-   섹션 순서: 토큰, 베이스, 레이아웃, 사이드바, 헤더, 스레드/메시지,
-        마크다운/코드, 도구·ask 카드, 빈 상태, 컴포저,
-        설정 시트, 온보딩, 토스트/메뉴, 라이트 테마, 모션
-
-   기준은 휴대폰이다. 미디어 쿼리 밖의 규칙이 곧 휴대폰의 모양(크기·간격·둥글기·유리 버튼·묶음 목록)이고
-   모든 폭에 적용된다. 폭에 따라 달라지는 것은 두 곳에만 둔다.
-   - 휴대폰 전용(@media max-width: 860px): 패널 하나만 보이는 배치, 화면 전환, 제스처, 키보드 대응
-   - 16. 데스크톱(@media min-width: 860.01px): 데스크톱에서 다르게 보여야 하는 것만
-   값을 고칠 때는 미디어 쿼리 밖의 규칙 하나만 고치면 된다(같은 선택자·같은 속성을 두 번 선언하지 않는다).
-   ═══════════════════════════════════════════════════════════ */
-
-/* ── 1. 디자인 토큰 ─────────────────────────────────────── */
 :root {
-    /* 색상 */
     --bg: #000000;
     --surface: #161618;
     --surface-2: #1e1e21;
     --surface-3: #2e2e34;
     --border: rgba(255, 255, 255, 0.08);
     --border-strong: rgba(255, 255, 255, 0.16);
-    /* 목록 셀 구분선: 시스템 separator 색. 굵기는 고밀도 화면에서 반 픽셀(--hairline) */
     --separator: rgba(84, 84, 88, 0.25);
     --hairline: 1px;
-    /* 묶음 목록(설정): 바탕과 그 위에 놓이는 둥근 묶음의 색 */
     --grouped-bg: #000000;
     --group-bg: #1c1c1e;
     --switch-on: #30d158;
-    /* 검색 필드처럼 배경 위에 얹는 옅은 채움(시스템 tertiary fill) */
     --fill: rgba(118, 118, 128, 0.24);
     --text: #ececf1;
     --text-secondary: #9b9ba3;
@@ -38,12 +20,10 @@
     --warning: #ffd60a;
     --success: #30d158;
 
-    /* 오버레이/호버 */
     --hover: rgba(255, 255, 255, 0.06);
     --scrollbar: rgba(255, 255, 255, 0.14);
     --scrollbar-hover: rgba(255, 255, 255, 0.32);
 
-    /* Liquid Glass (iOS 26): 헤더/하단 바 재질 */
     --glass: rgba(30, 30, 36, 0.5);
     --glass-border: rgba(255, 255, 255, 0.1);
     --glass-shine: rgba(255, 255, 255, 0.14);
@@ -52,32 +32,24 @@
     --bar-tint-edge: #000;
     --glass-blur: 18px;
 
-    /* 오버레이 높이 (스크롤 패딩 계산용) */
     --hdr-h: 52px;
     --composer-h: 64px;
-    /* 스페이스 막대가 차지하는 높이. ui/spaces/main.js가 실제 높이로 맞춘다 */
     --spaces-h: 0px;
 
-    /* 형태 */
     --radius-s: 8px;
     --radius-m: 12px;
     --radius-l: 20px;
     --radius-pill: 999px;
     --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.45);
 
-    /* 모션: 모든 인터랙션 150~220ms */
     --ease: cubic-bezier(0.25, 0.1, 0.25, 1);
-    /* 화면 전환(밀려 들어오기·나가기): 앱의 모든 화면이 같은 곡선과 시간을 쓴다.
-       gestures.js의 SETTLE_MS/SETTLE_EASE, settings/layout.js의 VIEW_MS와 같은 값이어야 한다. */
     --nav-ease: cubic-bezier(0.32, 0.72, 0, 1);
     --nav-dur: 420ms;
     --dur-1: 150ms;
     --dur-2: 220ms;
 
-    /* 포커스 링 */
     --focus-ring: 0 0 0 3px rgba(10, 132, 255, 0.35);
 
-    /* 타이포 스케일 */
     --fs-xs: 11px;
     --fs-s: 12.5px;
     --fs-m: 13.5px;
@@ -85,7 +57,6 @@
     --fs-l: 17px;
     --fs-xl: 22px;
 
-    /* 간격 리듬 (4px 그리드) */
     --sp-1: 4px;
     --sp-2: 8px;
     --sp-3: 12px;
@@ -100,7 +71,6 @@
     color-scheme: dark;
 }
 
-/* 라이트 테마 (Apple 팔레트) */
 [data-theme="light"] {
     --bg: #ffffff;
     --surface: #f5f5f7;
@@ -123,7 +93,6 @@
     --scrollbar-hover: rgba(0, 0, 0, 0.35);
     --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.14);
 
-    /* Liquid Glass 라이트 보정 */
     --glass: rgba(255, 255, 255, 0.52);
     --glass-border: rgba(0, 0, 0, 0.1);
     --glass-shine: rgba(255, 255, 255, 0.9);
@@ -149,7 +118,6 @@
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
 }
 
-/* ── 2. 베이스 / 리셋 ───────────────────────────────────── */
 * {
     box-sizing: border-box;
     margin: 0;
@@ -171,7 +139,6 @@ body {
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
     overflow: hidden;
-    /* 네이티브 앱처럼 UI 크롬의 텍스트 선택/콜아웃 차단 (콘텐츠는 아래 화이트리스트로 허용) */
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
@@ -181,7 +148,6 @@ body {
     background: rgba(10, 132, 255, 0.8);
 }
 
-/* 선택 허용 영역: 입력 필드와 실제 콘텐츠(메시지 본문·질문/답변·식별자)만 */
 input,
 textarea,
 [contenteditable],
@@ -195,8 +161,7 @@ textarea,
     user-select: text;
 }
 
-/* iOS 롱프레스 콜아웃은 커스텀 컨텍스트 메뉴(ui/contextmenu/)가 대신한다.
-   기본 콜아웃까지 허용하면 메뉴가 이중으로 뜨므로 여기서도 차단한다. */
+/* iOS 기본 콜아웃까지 허용하면 커스텀 컨텍스트 메뉴가 이중으로 뜬다 */
 .md {
     -webkit-touch-callout: none;
 }
@@ -227,7 +192,6 @@ img {
     max-width: 100%;
 }
 
-/* 얇은 커스텀 스크롤바: hover에서만 진하게 */
 ::-webkit-scrollbar {
     width: 10px;
     height: 10px;
@@ -249,14 +213,12 @@ img {
     scrollbar-color: var(--scrollbar) transparent;
 }
 
-/* 포커스 링 */
 :focus-visible {
     box-shadow: var(--focus-ring);
     border-radius: var(--radius-s);
     outline: none;
 }
 
-/* ── 유틸리티 ───────────────────────────────────────────── */
 .hidden {
     display: none !important;
 }
@@ -286,7 +248,6 @@ kbd {
     font-family: var(--font-mono);
 }
 
-/* 아이콘 버튼 (고스트) */
 .btn-icon {
     display: inline-flex;
     align-items: center;
@@ -307,7 +268,6 @@ kbd {
     transform: scale(0.94);
 }
 
-/* 공통 버튼 */
 .btn {
     display: inline-flex;
     align-items: center;
@@ -355,7 +315,6 @@ kbd {
     filter: brightness(1.08);
 }
 
-/* ── 3. 앱 레이아웃 셸 ─────────────────────────────────── */
 #app {
     position: relative;
     display: flex;
@@ -363,7 +322,6 @@ kbd {
     min-width: 0;
 }
 
-/* 앱은 스페이스 막대와 스페이스 판 둘로만 나뉜다. 판이 내용 전부를 소유한다 */
 #spaceHost {
     position: relative;
     flex: 1;
@@ -371,14 +329,11 @@ kbd {
     min-height: 0;
 }
 
-/* 스페이스 판: 스페이스마다 하나. 보이지 않는 판은 지우지 않고 감추기만 한다
-   (display:none은 스크롤 위치와 입력을 잃고, visibility는 그대로 남긴다). */
 .pane {
     position: absolute;
     inset: 0;
     display: flex;
     min-width: 0;
-    /* display:none이 아니라 visibility: 스크롤 위치와 입력이 그대로 남는다 */
     visibility: hidden;
     pointer-events: none;
 }
@@ -386,15 +341,11 @@ kbd {
     visibility: visible;
     pointer-events: auto;
 }
-/* 판을 감추면 그 안의 화면도 함께 가린다. 모바일의 #sidebar/#main은 목록/대화 전환 때문에
-   자기 visibility를 다시 켜 두므로(아래 @media), 판 규칙만으로는 가려지지 않는다. */
 .pane:not([data-active]) #sidebar,
 .pane:not([data-active]) #main {
     visibility: hidden;
 }
-/* 스페이스 전환은 움직임 없이 바로 바뀐다. 화면 전체가 밀리면 읽던 자리를 잃고 어지럽다. */
 
-/* 판의 본문(할 일, 컴퓨터). 채팅은 대화 목록 + #main으로 나뉘어 있다 */
 #main,
 .pane-main {
     flex: 1;
@@ -405,8 +356,6 @@ kbd {
     position: relative;
 }
 
-/* 스페이스 내비게이션: 채팅, 할 일, 컴퓨터, 설정.
-   휴대폰은 화면 아래에 떠 있는 유리 막대이고, 데스크톱은 앱 왼쪽의 세로 레일이다(16. 데스크톱). */
 #spaces {
     position: absolute;
     left: 0;
@@ -417,9 +366,7 @@ kbd {
     justify-content: center;
     padding: var(--sp-2) var(--sp-3) var(--sp-5);
     pointer-events: none;
-    /* 블러 층을 이 안의 맨 밑(-1)에 두려면 겹침 문맥이 필요하다 */
     isolation: isolate;
-    /* 흐리게만 하면 아이콘이 묻힌다. 컴포저·헤더처럼 바탕색을 함께 깔아 대비를 만든다 */
     background: linear-gradient(to top, var(--bar-tint-a), transparent);
 }
 #spaces > .pblur {
@@ -468,14 +415,12 @@ kbd {
     background: var(--surface-3);
     color: var(--text);
 }
-/* 끊김 표시: 지금 스페이스 아이콘의 모서리에 붙는다 */
 .space .conn-dot {
     position: absolute;
     top: 7px;
     right: 11px;
 }
 
-/* 입력 도크: 스페이스를 바꾸면 #composerWrap이 그 판의 도크로 옮긴다 */
 .pane-dock {
     position: absolute;
     left: 0;
@@ -488,7 +433,6 @@ kbd {
     pointer-events: auto;
 }
 
-/* ── 4. 사이드바 ───────────────────────────────────────── */
 #sidebar {
     flex: none;
     display: flex;
@@ -501,7 +445,6 @@ kbd {
     z-index: 1;
 }
 
-/* 검색(⌘K): 판이 아니라 화면 위에 얹는 오버레이다. 검색어는 열자마자 입력란에 들어간다 */
 .spot {
     position: fixed;
     inset: 0;
@@ -512,9 +455,7 @@ kbd {
     padding: max(6vh, calc(env(safe-area-inset-top) + 12px)) var(--sp-3) var(--sp-3);
     background: none;
 }
-/* 딤은 오버레이 자신이 아니라 안쪽 막이 칠한다. 오버레이가 반투명 배경을 가지면
-   iOS 26이 상태 표시줄 색을 그 배경색으로 다시 계산해 회색으로 바뀐다.
-   오버레이 자체는 투명하게 두어 상태 표시줄이 앱 바탕색을 그대로 쓰게 한다. */
+/* 오버레이에 반투명 배경을 주면 iOS 26이 상태 표시줄 색을 그 배경색으로 다시 계산한다 */
 .spot::before {
     content: "";
     position: absolute;
@@ -525,7 +466,6 @@ kbd {
 [data-theme="light"] .spot::before {
     background: rgba(0, 0, 0, 0.18);
 }
-/* hidden만으로는 감춰지지 않는다: 아래 display:flex가 hidden 특성의 기본값을 이긴다. */
 .spot[hidden] {
     display: none;
 }
@@ -662,7 +602,6 @@ kbd {
     text-align: center;
 }
 
-/* 폴더 탭 줄: 폴더 탭만 놓인다(새로 만들기 버튼은 위 로고 줄 오른쪽으로 갔다) */
 .sb-tabs-row {
     display: flex;
     align-items: center;
@@ -675,11 +614,9 @@ kbd {
     flex: 1;
     overflow-y: auto;
     padding: 0 var(--sp-2) var(--sp-2);
-    /* 좌우 밀기는 폴더 전환 제스처가 받는다(세로 스크롤만 브라우저에 맡긴다) */
     touch-action: pan-y;
     overscroll-behavior-x: contain;
 }
-/* 폴더를 넘기면 새 목록이 넘어간 방향에서 미끄러져 들어온다 */
 .sb-scroll.slide-next {
     animation: sbSlideNext 240ms cubic-bezier(0.2, 0.9, 0.3, 1);
 }
@@ -705,7 +642,6 @@ kbd {
     color: var(--text-tertiary);
 }
 
-/* 연결 끊김 점: 지금 스페이스 아이콘의 모서리에 붙는다 */
 .conn-dot {
     width: 7px;
     height: 7px;
@@ -726,11 +662,7 @@ kbd {
     }
 }
 
-/* ── 5. 헤더 ───────────────────────────────────────────── */
-
-/* ── 점프 버튼 (새 메시지) ──────────────────────────────── */
 .jump-latest {
-    /* 스크롤 콘텐츠의 마지막 요소가 아니라 뷰포트 기준으로 고정한다. */
     position: absolute;
     right: var(--sp-4);
     z-index: 5;
@@ -762,10 +694,6 @@ kbd {
     pointer-events: auto;
 }
 
-/* ── 6. 스레드 / 메시지 ────────────────────────────────── */
-/* 헤더/컴포저가 유리 오버레이로 떠 있으므로 스크롤 영역이 전체 높이를 차지하고,
-   내용이 그 아래로 흐른다. 패딩으로 오버레이에 가려지는 만큼 확보한다.
-   스페이스마다 자기 스크롤 상자를 가진다(채팅 #scroller, 할 일 #todosScroll). */
 #scroller,
 .space-scroll {
     position: absolute;
@@ -825,7 +753,6 @@ kbd {
 .msg-stack .bubble {
     max-width: 100%;
 }
-/* 그룹 대화방: 버블 위에 말한 에이전트의 이름표 */
 .msg-speaker {
     display: flex;
     align-items: center;
@@ -844,16 +771,13 @@ kbd {
     place-items: center;
     color: #fff;
     font-size: 10px;
-    /* 지워진 에이전트처럼 색이 없으면 회색 */
     background-color: var(--text-tertiary, #8e8e93);
     background-image: linear-gradient(to bottom, rgba(255, 255, 255, 0.22), rgba(0, 0, 0, 0.1));
 }
-/* 라이브 중간 과정 버블(툴 호출 전 코멘트) */
 .live-inter {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    /* 기록에서 이어진 말풍선이 붙는 간격과 같게 */
     gap: 3px;
 }
 .live-speaker:empty,
@@ -933,9 +857,6 @@ kbd {
     word-break: break-word;
     overflow-wrap: anywhere;
 }
-/* 메시지 발화 시각: 글의 흐름 안에 놓인다(chat/format.js의 placeTime).
-   글 끝에 붙을 때는 오른쪽으로 띄워(float) 마지막 줄 끝에 흘러 붙게 한다. 그 줄에 자리가 모자라면
-   저절로 한 줄 아래 오른쪽으로 내려간다. 좌표로 얹지 않으므로 글자와 겹칠 일이 없다. */
 .msg-time {
     font-size: var(--fs-xs);
     line-height: 1.2;
@@ -948,30 +869,24 @@ kbd {
 .bubble-text > .msg-time,
 .md > p > .msg-time {
     float: right;
-    /* 시각은 글자 줄보다 조금 아래에 앉는다(메신저의 시각처럼 글 밑으로 살짝 처진다) */
     position: relative;
     top: 0.75em;
     margin-left: 10px;
     line-height: inherit;
 }
-/* 시각이 다음 줄로 내려갔을 때도 말풍선이 그 줄까지 감싼다 */
 .bubble-text:has(> .msg-time),
 .md > p:has(> .msg-time) {
     display: flow-root;
 }
-/* 받은 글(.md)은 넓은 표·코드를 위해 가로 스크롤이 되는 상자다. 줄 아래쪽으로 내려 앉힌 시각이
-   상자 밖으로 몇 픽셀 나가면 세로 스크롤바가 생기므로, 그만큼을 상자 안쪽 여백으로 품는다. */
 .bubble > .md:has(> p > .msg-time) {
     padding-bottom: 10px;
     margin-bottom: -10px;
 }
-/* 목록·코드·표로 끝나는 글: 그 아래 오른쪽에 한 줄 */
 .bubble > .msg-time {
     display: block;
     margin-top: 2px;
     text-align: right;
 }
-/* 말풍선 없이 첨부만 있는 메시지: 첨부 아래 한 줄 */
 .msg-stack > .msg-time,
 .msg-user-stack > .msg-time {
     padding: 0 6px;
@@ -1014,7 +929,6 @@ kbd {
 .verify-issues li {
     margin-top: 2px;
 }
-/* 내가 보낸 말풍선은 강조색, 시각은 반투명 흰색 */
 .msg-row.user .bubble {
     background: var(--accent);
     color: #fff;
@@ -1023,7 +937,6 @@ kbd {
     color: #fff;
     opacity: 0.72;
 }
-/* 같은 사람이 이어서 보낸 말풍선은 바짝 붙이고, 묶음의 마지막 말풍선에만 아이메시지식 꼬리를 단다 */
 .msg-row.user + .msg-row.user,
 .msg-row.assistant + .msg-row.assistant {
     margin-top: -5px;
@@ -1031,9 +944,6 @@ kbd {
 .msg-row:not(:has(.bubble)) + .msg-row {
     margin-top: 0;
 }
-/* 꼬리: 말풍선 아래 모서리를 덮고 바깥으로 휘어 나가는 모양을 마스크로 오려 낸다.
-   배경을 물려받으므로 테마·보낸 쪽 색이 그대로 따라온다. 상대 쪽은 좌우를 뒤집는다.
-   꼬리가 글자를 덮지 않도록 말풍선 안에서 배경과 글자 사이 층(z-index: -1)에 그린다. */
 .msg-row.user:not(:has(+ .msg-row.user)) .bubble,
 .msg-row.assistant:not(:has(+ .msg-row.assistant)) .msg-stack > .bubble:not(.inter) {
     isolation: isolate;
@@ -1061,7 +971,6 @@ kbd {
     left: -4px;
     transform: scaleX(-1);
 }
-/* 날짜가 바뀌는 지점의 구분선: 메신저식 날짜 칩 */
 .date-sep {
     display: flex;
     justify-content: center;
@@ -1076,7 +985,6 @@ kbd {
     font-size: 12px;
     font-weight: 600;
 }
-/* 검색/딥링크로 점프한 메시지 강조 */
 .msg-highlight .bubble {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
@@ -1085,7 +993,6 @@ kbd {
 .msg-atts .thumb {
     width: 104px;
     height: 104px;
-    /* margin: var(--sp-2) 0; */
     object-fit: cover;
     border-radius: var(--radius-m);
     border: 1px solid var(--border);
@@ -1100,7 +1007,6 @@ kbd {
     opacity: 0.82;
 }
 
-/* 아직 모델이 읽지 않은 메시지: 말풍선만 흐리게 두고 수정과 취소를 붙인다. */
 .msg-row.pending-queued .bubble,
 .msg-row.pending-queued .msg-atts {
     opacity: 0.55;
@@ -1170,7 +1076,6 @@ kbd {
     }
 }
 
-/* ── 상태 라벨 (shimmer) ───────────────────────────────── */
 .gen-label {
     display: flex;
     align-items: baseline;
@@ -1205,9 +1110,6 @@ kbd {
     }
 }
 
-/* ── 작업 진행 체크리스트(라이브 블록, 말풍선) ─────────────
-   재질은 .bubble을 그대로 쓰고, 배치와 세로 한도만 보탠다.
-   단계 선언이 없으면 이 카드는 뜨지 않고 기존 ●●● 거품이 폴백 인디케이터가 된다. */
 .progress-bubble {
     min-width: 240px;
     max-width: min(78%, 420px);
@@ -1264,9 +1166,7 @@ kbd {
     scrollbar-width: none; /* 얇은 스크롤바가 블러 줄처럼 보이지 않게 — 페이드가 스크롤 힌트 */
     overscroll-behavior: contain;
 }
-/* 목록이 실제로 넘칠 때만 글자·마커도 가장자리에서 점진적으로 사라지게.
-   updateFades가 스크롤 위치에 따라 --m-top/--m-bottom을 0~18px로 토글한다.
-   양끝에선 해당 끝은 켜고 반대쪽은 0이라 선명하게 보인다. */
+/* 목록이 실제로 넘칠 때만 글자와 마커도 가장자리에서 점진적으로 사라진다. */
 .progress-viewport .progress-steps.overflowing {
     --m-top: 24px;
     --m-bottom: 24px;
@@ -1282,12 +1182,7 @@ kbd {
 .progress-viewport .progress-steps::-webkit-scrollbar {
     display: none;
 }
-/* 카드의 가장자리는 두 겹으로 만든다:
-   ① .pfade: 카드 배경색 → 투명의 그라데이션(항상 이음이 없음)
-   ② .pblur: 카드 배경색 마스크를 씌워 리스트 글자·마커만 점진적으로 사라지게.
-      어두운 배경 위에 쌓는 헤더용 pblur를 그대로 쓰면 밝은 카드 위에서 나중 블러 층이
-      흐리기보다 어둡게 쌓여 나타나지 않는 사각 영역이 뚝 나뉘어 보인다.
-      그 마스크는 배경색 자체가 아니라 알파(불투명도)로 재지정한다. */
+/* 카드 가장자리는 배경색 페이드(.pfade)와 알파 마스크(.pblur) 두 겹으로 만든다. */
 .progress-viewport .pf-top,
 .progress-viewport .pf-bottom {
     position: absolute;
@@ -1305,10 +1200,7 @@ kbd {
     inset: auto 0 0 0;
     transform: scaleY(-1); /* 위쪽 레이어의 카드색 → 투명 그라데이션을 아래로 뒤집는다 */
 }
-/* 카드용 페이드: 시작점은 카드색 100%, 끝점은 투명 — 여덟 층 알파 합성으로 만드는 점진적 그라데이션.
-   .pblur 클래스는 헤더·입력창에서 파생된 inset/position/transform 규칙까지 끌어오므로
-   여기선 콘텐츠(층별 채움)만 담당하고, 레이아웃은 위 .pf-top/.pf-bottom이 결정한다.
-   (.pblur.flip의 inset:-10px 같은 헤더 전용 규칙이 목록까지 새면 뷰포트 바깥으로 튄다.) */
+/* 카드용 페이드: 카드색에서 투명으로 가는 여덟 층 그라데이션. */
 .progress-viewport .pblur {
     /* 카드 배경 밑으로 둔다 — 카드색 층이 글자·마커 위를 덤으면 반투명한 사각 밴드로 보인다. */
     z-index: -1;
@@ -1321,9 +1213,7 @@ kbd {
     -webkit-mask-image: linear-gradient(to bottom, #000 var(--r), transparent 100%);
     mask-image: linear-gradient(to bottom, #000 var(--r), transparent 100%);
 }
-/* 첫 층을 opacity 1.0으로 두면 시작점(y=0)은 카드색이 100% 덮여 투명 이음 자체가 없다.
-   (여기서 시작 alpha가 0.71이었던 게 "뚝 끊겨 보이는" 근본 원인.)
-   이후 층은 1/2^k로 점반하며 끝으로 갈수록 급속히 투명해진다. */
+/* 첫 층은 opacity 1.0이라 시작점에 투명 이음이 없고, 이후 층은 1/2^k로 옅어진다. */
 .progress-viewport .pblur > i:nth-child(1) {
     opacity: 1;
     --r: 0%;
@@ -1413,7 +1303,6 @@ kbd {
     display: none;
 }
 
-/* ── 7. 마크다운 콘텐츠 ────────────────────────────────── */
 .md {
     line-height: 1.65;
     overflow-wrap: break-word;
@@ -1627,7 +1516,6 @@ kbd {
     line-height: 1.55;
 }
 
-/* ── 8. 도구 카드 ──────────────────────────────────────── */
 .tool-stack {
     display: flex;
     flex-direction: column;
@@ -1718,7 +1606,6 @@ kbd {
     user-select: all;
 }
 
-/* ── ask 카드 ──────────────────────────────────────────── */
 .asks {
     display: flex;
     flex-direction: column;
@@ -1731,7 +1618,6 @@ kbd {
     flex-direction: column;
     gap: var(--sp-3);
     background: var(--surface-2);
-    /* animation: riseIn 180ms var(--ease); */
     width: 100%;
     padding: 14px;
     border-radius: 18px;
@@ -1866,7 +1752,6 @@ kbd {
     opacity: 0.78;
 }
 
-/* ── 9. 컴포저 ────────────────────────────────────────── */
 /* 입력 바는 판의 도크 안에 놓인다(자리는 .pane-dock이 잡는다) */
 #composerWrap {
     position: relative;
@@ -2122,7 +2007,6 @@ kbd {
     opacity: 0.35;
 }
 
-/* ── 11. 할 일 목록 ── */
 .todos-page {
     outline: none;
 }
@@ -2139,9 +2023,7 @@ kbd {
 }
 
 /* 할 일 행: 메신저의 "저장한 메시지"처럼 강조색 원에 흰 아이콘 */
-/* 그룹 대화방 아바타: iOS 메시지처럼 멤버 아바타를 겹쳐 놓는다(T.groupAvatar).
-   감싸는 칸(.bot-avatar, .hdr-avatar)은 바탕과 그라데이션을 비우고, 안의 작은 원들이 칸을 채운다.
-   칸의 규칙이 이 파일 뒤쪽에 있어서 두 클래스를 함께 써 우선한다. */
+/* 그룹 대화방 아바타: iOS 메시지처럼 멤버 아바타를 겹쳐 놓는다. */
 .bot-avatar.group-wrap,
 .hdr-avatar.group-wrap {
     background: none;
@@ -2247,7 +2129,6 @@ kbd {
     flex-direction: column;
 }
 
-/* ── 할 일 도구 모음: 소유자 필터 + 리스트/캘린더 전환 ── */
 .td-toolbar {
     width: 100%;
     max-width: 760px;
@@ -2282,7 +2163,6 @@ kbd {
     color: var(--text);
 }
 
-/* ── 할 일 캘린더 뷰 ── */
 .td-cal-head {
     display: flex;
     align-items: center;
@@ -2391,7 +2271,6 @@ kbd {
     gap: var(--sp-3);
 }
 
-/* ── 할 일(모바일): 묶음 목록. 행을 누르면 상세 화면이 오른쪽에서 밀려 들어온다 ── */
 .td-sec {
     margin-bottom: var(--sp-5);
 }
@@ -3534,10 +3413,7 @@ select.td-input {
     border-top: 1px solid var(--border);
     margin: var(--sp-2) 0;
 }
-/* 묶음 목록에서는 묶음 사이의 간격이 구분선 노릇을 한다.
-   칸 사이는 8px(.set-section, .agent-editor)이고, 새 구획은 앞 묶음에서 늘 28px 떨어진다.
-   구분선이 있으면 그 여백이, 없으면 소제목이나 다음 묶음의 위 여백이 28px을 채운다.
-   묶음에 딸린 설명(꼬리말)은 8px, 설명 다음 묶음은 14px이다. 알림 목록(.nt-list)도 묶음으로 친다. */
+/* 묶음 목록은 묶음 사이 간격(8px, 새 구획 28px)을 구분선처럼 쓴다. */
 .sp-body .divider {
     border-top: 0;
     margin: 6px 0;
@@ -4359,8 +4235,6 @@ select.td-input {
     border-radius: 3px;
 }
 
-/* ── 12. 온보딩(풀페이지) ──────────────────────────────── */
-/* ── 온보딩(모바일): 왼쪽 위에 뒤로, 오른쪽 위에 나중에 하기, 아래에 폭을 채운 다음 버튼 ── */
 .onb-page {
     position: fixed;
     inset: 0;
@@ -4577,7 +4451,6 @@ select.td-input {
     height: 46px;
 }
 
-/* ── 13. 토스트 / 컨텍스트 메뉴 ────────────────────────── */
 /* 토스트(ui/toast.js): 화면 아래 가운데에 잠깐 뜨는 작은 알약. 글자만 있고 한 번에 하나만 보인다.
    채팅 화면에서는 입력창 바로 위에 뜬다. */
 /* 토스트는 키보드가 올라와도 입력창 바로 위에 머문다(화면 높이가 아니라 보이는 높이 기준) */
@@ -4696,9 +4569,7 @@ select.td-input {
     color: inherit;
 }
 
-/* 시스템 알림(ui/notices.js).
-   경고창: OS의 알림 창처럼 화면 가운데 뜨는 작은 창. 가운데 정렬된 제목·내용, 아래에 실선으로
-   나뉜 글자 버튼. 한 번에 하나만 뜬다. 뒤는 흐리지 않고 어둡게만 한다. */
+/* 시스템 알림: 화면 가운데 뜨는 경고창, 한 번에 하나만 표시한다. */
 .nt-modal {
     position: fixed;
     inset: 0;
@@ -4976,9 +4847,7 @@ select.td-input {
     color: var(--accent);
 }
 
-/* 컨텍스트 메뉴(ui/contextmenu/).
-   팝오버: 데스크톱 우클릭/⋯ 버튼. 포인터 옆의 작은 메뉴.
-   시트: 터치 길게 누르기. 화면이 흐려지고 대상만 또렷이 남은 채 메뉴가 옆에서 튀어나온다. */
+/* 컨텍스트 메뉴: 데스크톱 팝오버와 터치 길게 누르기 시트. */
 .ctx-layer {
     position: fixed;
     inset: 0;
@@ -5254,7 +5123,6 @@ select.td-input {
     }
 }
 
-/* ── 14. 라이트 테마 보정 ──────────────────────────────── */
 [data-theme="light"] .codeblock {
     border-color: rgba(0, 0, 0, 0.18);
 }
@@ -5268,7 +5136,6 @@ select.td-input {
     opacity: 0.88;
 }
 
-/* ── 15. 모션 저감 ─────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -5299,7 +5166,6 @@ select:focus-visible {
     box-shadow: none;
 }
 
-/* ── 사이드바 ───────────────────────────────────────────── */
 #sidebar {
     --sb-w: 300px;
     width: var(--sb-w);
@@ -5752,7 +5618,6 @@ body.resizing {
     padding-left: calc(var(--sp-3) + 20px);
 }
 
-/* ── 헤더: 유리 오버레이(iOS 26 Liquid Glass) ───────────── */
 /* 채팅 상단(메신저 배치): 왼쪽에 뒤로, 가운데에 이름, 오른쪽에 컴퓨터 버튼과 아바타.
    블러/배경은 데스크톱 규칙을 그대로 쓴다. */
 /* 모든 판의 헤더가 같은 재질을 쓴다(채팅, 할 일, 컴퓨터) */
@@ -5784,9 +5649,7 @@ body.resizing {
     color: var(--text);
 }
 
-/* 점진적 블러(progressive blur): 가장자리에서 강한 블러가 콘텐츠 쪽으로 갈수록
-   지수적으로 줄어든다. 층마다 블러 강도(--b)와 도달 거리(--r)를 달리해 겹치고,
-   사다리꼴 마스크로 층 사이를 부드럽게 섞는다. .flip은 하단 바용 상하 반전. */
+/* 점진적 블러: 가장자리에서 콘텐츠 쪽으로 블러가 지수적으로 줄어드는 층. */
 .pblur {
     position: absolute;
     /* 바 높이 안에서 끝난다. 바 밖으로 번지면 스크롤 맨 위에서 바 바로 밑에 놓인 첫 줄이 흐려진다 */
@@ -5850,9 +5713,6 @@ body.resizing {
     position: relative;
     z-index: 1;
 }
-/* ── 블러 층은 바 뒤 내용만 흐리게 하고, 바 자기 글자와 버튼에는 절대 덮이지 않는다 ──
-   각 바를 독립된 겹침 문맥으로 만들고(isolation) 층을 그 안의 맨 밑(-1)에 둔다.
-   겹침 문맥이 없으면 -1 층이 스크롤 내용 뒤로 숨어 버리거나, 반대로 바 위로 올라온다. */
 .hdr,
 .sp-head,
 #composerWrap {
@@ -5896,7 +5756,6 @@ body.resizing {
     letter-spacing: -0.4px;
 }
 
-/* ── 스레드 인트로 ──────────────────────────────────────── */
 .thread-intro {
     margin: var(--sp-2) auto var(--sp-3);
     max-width: fit-content;
@@ -5908,7 +5767,6 @@ body.resizing {
     text-align: center;
 }
 
-/* ── 툴팁 ───────────────────────────────────────────────── */
 [data-tip] {
     position: relative;
 }
@@ -5961,9 +5819,6 @@ body.resizing {
     display: none;
 }
 
-/* ── 뒤에 와야 하는 기본 규칙 ───────────────────────────────
-   특이도가 같은 다른 규칙(공용 버튼·아이콘·묶음의 자식 규칙 등)을 이기려고 일부러 뒤에 둔 것들이다.
-   각 구획의 규칙과 합치면 순서가 바뀌어 결과가 달라지므로 여기에 모아 둔다. 미디어 쿼리는 없다(모든 폭에 적용). */
 .ask-card {
     max-width: none;
 }
@@ -6102,9 +5957,6 @@ body.resizing {
     box-shadow: 0 0 24px rgba(0, 0, 0, 1);
 }
 
-/* ── 탐색 바의 모양 ───────────────────────────────────────
-   유리 재질의 둥근 버튼, 가운데 제목, 오른쪽 끝의 아바타, 폭을 다 쓰는 입력창.
-   데스크톱은 16번 구획에서 유리 재질을 걷어 내고 제목과 아바타를 왼쪽에 둔다. */
 .sb-top .btn-icon,
 .sb-top .btn-icon:hover,
 .sp-head .sp-back,
@@ -6190,25 +6042,16 @@ body.resizing {
     }
 }
 
-/* ── 휴대폰 전용 유리 재질과 여백 ─────────────────────── */
 @media (max-width: 860px) {
     :root {
         --bar-tint-a: var(--bar-tint-edge);
     }
     #spaces {
-        /* padding: var(--sp-2) var(--sp-3) var(--sp-5); */
         padding: var(--sp-3);
         padding-bottom: var(--sp-4);
     }
 
     .space-bar {
-        /* gap: 2px; */
-        /* padding: 4px; */
-        /* border-radius: var(--radius-pill); */
-        /* background: var(--glass); */
-        /* box-shadow: inset 0 0 0 var(--hairline) var(--glass-border), inset 0 1px 0 var(--glass-shine), 0 4px 14px rgba(0, 0, 0, 0.12); */
-        /* backdrop-filter: blur(var(--glass-blur)) saturate(1.6); */
-        /* -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.6); */
         gap: 4px;
         padding: 0;
         border-radius: 0;
@@ -6219,36 +6062,27 @@ body.resizing {
     }
 
     .space.active {
-        /* background: var(--surface-3); */
         background: none;
     }
 
     .space {
-        /* color: var(--text-secondary); */
         color: var(--text-tertiary);
     }
 
     #composerWrap {
-        /* padding: var(--sp-1) 10px var(--sp-5); */
         padding: var(--sp-1) 10px var(--sp-4);
     }
 
     .jump-latest {
-        /* gap: 6px; */
-        /* margin: 0; */
-        /* height: 38px; */
-        /* padding: 0 var(--sp-3); */
         height: 32px;
         padding: 0 var(--sp-2);
     }
 
     :root {
-        /* --glass-blur: 18px; */
         --glass-blur: 4px;
     }
 
     #composer {
-        /* box-shadow: 0 0 24px rgba(0, 0, 0, 1); */
         background: var(--glass);
         box-shadow:
             inset 0 0 0 var(--hairline) var(--glass-border),
@@ -6263,10 +6097,6 @@ body.resizing {
     }
 
     .spot-box {
-        /* background: var(--surface-2); */
-        /* box-shadow: 0 24px 70px rgba(0, 0, 0, 0.8); */
-        /* border: 1px solid var(--border); */
-        /* animation: spotIn 160ms var(--ease); */
         animation: spotIn 240ms var(--ease);
         background: var(--glass);
         box-shadow:
@@ -6278,7 +6108,6 @@ body.resizing {
     }
 
     .spot {
-        /* padding: max(6vh, calc(env(safe-area-inset-top) + 12px)) var(--sp-3) var(--sp-3); */
         padding: max(calc(env(safe-area-inset-top)) + 12px) var(--sp-3) var(--sp-3);
     }
 
@@ -6309,14 +6138,8 @@ body.resizing {
     }
 }
 
-/* ── 휴대폰 전용(860px 이하) ─────────────────────────────
-   한 화면에 패널 하나만 보이는 배치, 화면이 밀려 들어오는 전환, 손가락 제스처, 가상 키보드 대응.
-   모양은 여기 두지 않는다(위의 기본 규칙이 곧 휴대폰의 모양이다). */
 @media (max-width: 860px) {
-    /* ── 패널 배치, 제스처, 터치 동작 ── */
-    /* 모바일 키보드 대응: html/body를 뷰포트에 고정해 iOS가 포커스 시
-       문서를 밀어올려 화면 전체가 사라지는 것을 방지한다.
-       키보드에 따른 높이 변화는 --app-height 동기화(app.js)가 처리한다. */
+    /* 모바일 키보드 대응: html/body를 뷰포트에 고정해 iOS의 문서 밀어올리기를 막는다. */
     html,
     body {
         position: fixed;
@@ -6366,9 +6189,7 @@ body.resizing {
         bottom: auto;
         height: var(--app-height);
     }
-    /* 창을 한 장만 띄우는 스페이스에서 새 창이 오른쪽에서 들어올 때,
-       보고 있던 판은 살짝 왼쪽으로 물러난다(iOS의 밀어내기와 같은 결). 창이 판을 덮으므로
-       다 들어온 뒤에는 보이지 않고, 닫으면 제자리로 돌아온다. */
+    /* 스페이스에서 새 창이 들어올 때 보고 있던 판을 살짝 왼쪽으로 물러나게 한다. */
     .pane > .pane-main {
         transition:
             transform var(--dur-2) var(--ease),
@@ -6452,13 +6273,10 @@ body.resizing {
         transform: translateX(100%);
         pointer-events: none;
     }
-    /* 스페이스 막대는 판 안에 떠 있는다. 판은 화면 끝까지 쓰고, 입력 바만 그 높이를 비켜 선다 */
     #composerWrap {
-        /* padding-bottom: calc(var(--sp-5) + var(--spaces-h)); */
         padding-bottom: var(--spaces-h);
     }
     #jumpLatest {
-        /* bottom: calc(var(--composer-h) + var(--spaces-h) + 2px); */
         bottom: calc(var(--composer-h) + 10px);
     }
     #computerPage .cp-tools {
@@ -6671,7 +6489,6 @@ body.resizing {
     }
 }
 
-/* ── 12. 컴퓨터 스페이스(/c): 화면 스트림 + 파일 + PTY 터미널 ── */
 /* 컴퓨터 판은 자기 헤더(#cmpHeader)와 #computerPage만 쓴다. 채팅 헤더를 빌리지 않는다 */
 .computer-page {
     flex: 1;
@@ -7584,9 +7401,7 @@ body.resizing {
     display: block;
 }
 
-/* 터미널 특수키 바: 마크업은 채팅 입력 바와 동일(.composer > .composer-row)하고
-   내용만 키 버튼이다. 키보드가 열렸을 때(body.kb-open)만 보이며 kb-open 컴포저처럼
-   화면 끝에 붙고 위쪽만 둥글다. 버튼은 pointerdown을 막아 포커스=키보드를 유지한다. */
+/* 터미널 특수키 바: 채팅 입력 바와 같은 마크업을 쓰고 키보드가 열렸을 때만 보인다. */
 .cp-termkeyswrap {
     display: none;
     flex: none;
@@ -7774,14 +7589,6 @@ body.viewer-open {
     }
 }
 
-/* ── 16. 데스크톱(861px 이상) ───────────────────────────────
-   모양과 크기는 위의 기본 규칙(휴대폰 기준)을 그대로 쓴다. 여기서 바꾸는 것은 네 가지다.
-   1) 유리 재질 없이 바탕 없는 둥근 버튼을 쓰고, 선택·호버는 강조색 대신 옅은 회색으로 칠한다.
-   2) 배치: 제목과 아바타는 왼쪽, 입력창과 대화는 가운데 단에 놓인다
-      (검색창이 늘 보이고 사이드바 아래에 설정 행이 있는 것은, 그것을 숨기는 규칙이 휴대폰 전용 구획에만 있어서다).
-   3) 크기를 조금씩 줄인다.
-   4) 모바일에서 한 화면씩 밀려 들어오던 하위 화면은 바뀌지 않고 오른쪽에 열로 이어 붙는다.
-      열이 창보다 넓어지면 앱 전체가 가로로 스크롤된다. */
 /* 경계는 860px 바로 위다. JS(ui/settings/, ui/todos/)의 (max-width: 860px)가 거짓인 폭 전체와 같아야 한다. */
 @media (min-width: 860.01px) {
     :root {
@@ -8085,9 +7892,7 @@ body.viewer-open {
         font-size: 18px;
     }
 
-    /* 4) 창이 이어 붙는 띠. 판마다 가로로 늘어선 띠이고, 넘치면 그 판이 가로로 스크롤한다.
-       판 안은 사이드바, 본문, 창들 순서다. 앞쪽 창이 뒤쪽 창보다 위에 놓인다(새 창이 왼쪽 이웃 밑에서 미끄러져 나오도록).
-       창의 층 순서는 ui/windows.js가 정한다. */
+    /* 4) 창이 이어 붙는 띠: 판마다 가로로 늘어서고 넘치면 그 판이 가로로 스크롤한다. */
     .pane {
         overflow-x: auto;
         overflow-y: hidden;
@@ -8190,9 +7995,7 @@ body.viewer-open {
         height: 100%;
         border-left: var(--hairline) solid var(--separator);
     }
-    /* 창 여닫기: 창은 칸에 놓인 채 판의 폭(띠의 폭)이 220ms 동안 줄거나 는다. 창은 오른쪽 가장자리에
-       붙어 있어 그 폭 변화에 딸려 들어오고, 이웃 칸도 같은 시간으로 폭이 변해 두 경계가 붙은 채 움직인다.
-       자리가 이미 차 있으면 띠 폭이 그대로라 창만 스스로 들어오고(col-in), 나갈 때는 스스로 빠진다(col-out). */
+    /* 창 여닫기: 판의 폭이 220ms 동안 줄거나 늘면서 창이 오른쪽에서 붙어 움직인다. */
     .sp-view.col-in {
         animation: colIn 220ms cubic-bezier(0.25, 0.1, 0.25, 1) backwards;
     }

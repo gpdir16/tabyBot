@@ -1,7 +1,3 @@
-/* tabyBot 웹 클라이언트: 검색(⌘K). 화면 이름, 대화, 메시지 본문을 한 자리에서 찾는다.
-
-   판이 아니라 오버레이다. 열려 있는 화면과 입력, 열린 창은 그대로 두고 위에 얹기만 한다.
-   결과는 세 묶음(메시지, 채팅, 화면)이고, ↑↓로 고르고 Enter로 연다. 메시지는 서버가 찾는다. */
 ((T) => {
     "use strict";
 
@@ -47,7 +43,6 @@
             T.h("div", { class: "spot-field" }, [T.icon("search", "icon-sm"), input, T.h("kbd", { class: "spot-kbd", text: "esc" })]),
             list,
         ]);
-        // 결과 줄은 탭 순서에서 빼고 화살표로만 오간다. 탭은 입력란에 머문다.
         box.addEventListener("keydown", (e) => {
             if (e.key !== "Tab") return;
             e.preventDefault();
@@ -76,7 +71,6 @@
         render();
     }
 
-    // 키보드가 올라오면 iOS도 고정 요소를 줄여 주지 않는다. 보이는 영역에 맞춰 패널이 잘리지 않게 한다.
     function fit() {
         if (!isOpen()) return;
         const vv = window.visualViewport;
@@ -134,7 +128,6 @@
         revealRow(items[next].el);
     }
 
-    // scrollIntoView는 뒤 화면까지 같이 스크롤한다. 목록 상자만 움직인다.
     function revealRow(el) {
         const box = list.getBoundingClientRect();
         const row = el.getBoundingClientRect();
@@ -327,7 +320,6 @@
         if (!root) return;
         build();
         document.getElementById("btnSearch")?.addEventListener("click", () => toggle());
-        // 창 안에서 Esc가 먼저 창을 닫는 자리가 있으므로, 캡처 대신 기본 동작이 없는 경우만 처리한다.
         document.addEventListener("keydown", onShortcut);
         T.i18n.onChange?.(() => {
             input.placeholder = t("spotPlaceholder");

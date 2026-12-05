@@ -1,4 +1,3 @@
-/* tabyBot 웹 클라이언트: 목록 섹션과 화면 빌드. */
 ((T) => {
     "use strict";
 
@@ -56,7 +55,6 @@
         return sec;
     }
 
-    // "에이전트" 통합 섹션: 봇에게 맡긴 할 일(접기 가능) + 봇 자동화 잡.
     const AGENT_OPEN_KEY = "tabybot.todos.agentOpenCollapsed";
 
     let agentOpenCollapsed = false;
@@ -113,7 +111,6 @@
         return sec;
     }
 
-    // 다시 그린 뒤 포커스를 되돌릴 수 있게, 목록 안의 어디에 포커스가 있는지 기억해 둔다.
     const FOCUSABLE_SELECTOR = ".td-check,.td-done-btn,.td-handoff,.td-hand-item,.td-chip,.btn";
 
     function captureFocus() {
@@ -138,12 +135,11 @@
         return { focus, rowFocus, doneBtnFocus };
     }
 
-    // 항목을 섹션별로 나눈다: 내가 할 일 / 에이전트에게 맡긴 일 / 에이전트 자동화 잡, 각각 열린 것과 끝난 것.
     function groupItems(all) {
         const doneDesc = (a, b) => String(b.lastDoneAt || b.createdAt || "").localeCompare(String(a.lastDoneAt || a.createdAt || ""));
         const open = (row) => row.status === "open";
         const done = (row) => row.status === "done";
-        const mine = (row) => !C.isJob(row); // 사용자 할 일 전부. 위임(assigneeId)이 있어도 이 목록에 남긴다.
+        const mine = (row) => !C.isJob(row);
         return {
             mineOpen: all.filter((row) => open(row) && mine(row)),
             jobsOpen: all.filter((row) => open(row) && C.isJob(row)),
@@ -152,7 +148,6 @@
         };
     }
 
-    /* ── 뷰(리스트/캘린더)와 소유자 필터 ───────────────────── */
     const VIEW_KEY = "tabybot.todos.view";
     const OWNER_KEY = "tabybot.todos.ownerFilter";
     let view = "list";
@@ -165,16 +160,14 @@
         // 저장소를 쓸 수 없는 환경(사생활 보호 모드 등)에서는 저장하지 않고 넘어간다
     }
 
-    // 실제로 적용할 소유자 필터. 직접 할 일이 꺼져 있으면 자동화만 남으므로 agents로 강제한다
-    // (mine인 채로 두면 자동화 섹션까지 숨겨져 빈 화면이 된다).
     function effectiveOwner() {
         return state.state.settings?.userTodosEnabled === false ? "agents" : ownerFilter;
     }
 
     function applyOwnerFilter(all) {
         const owner = effectiveOwner();
-        if (owner === "mine") return all.filter((row) => !C.isJob(row)); // 사용자 할 일(위임 포함)
-        if (owner === "agents") return all.filter((row) => C.isJob(row)); // 자동화만
+        if (owner === "mine") return all.filter((row) => !C.isJob(row));
+        if (owner === "agents") return all.filter((row) => C.isJob(row));
         return all;
     }
 
@@ -184,44 +177,37 @@
         return b;
     }
 
+    function saveSeg(key, value) {
+        try {
+            localStorage.setItem(key, value);
+        } catch {
+            // 저장소를 쓸 수 없는 환경에서는 저장하지 않는다
+        }
+        build();
+    }
+
     function toolbarEl() {
         const viewSeg = T.h("div", { class: "td-seg", role: "group", "aria-label": t("todosView") }, [
             segBtn(t("todosViewList"), view === "list", () => {
                 view = "list";
-                try {
-                    localStorage.setItem(VIEW_KEY, view);
-                } catch {
-                    // 저장소를 쓸 수 없는 환경에서는 저장하지 않는다
-                }
-                build();
+                saveSeg(VIEW_KEY, view);
             }),
             segBtn(t("todosViewCalendar"), view === "calendar", () => {
                 view = "calendar";
-                try {
-                    localStorage.setItem(VIEW_KEY, view);
-                } catch {
-                    // 저장소를 쓸 수 없는 환경에서는 저장하지 않는다
-                }
-                build();
+                saveSeg(VIEW_KEY, view);
             }),
         ]);
         const ownerSeg = T.h("div", { class: "td-seg", role: "group", "aria-label": t("todosOwner") }, [
             segBtn(t("todosUser"), ownerFilter === "mine", () => setOwner("mine")),
             segBtn(t("todosAgents"), ownerFilter === "agents", () => setOwner("agents")),
         ]);
-        // 직접 할 일이 서버 설정에서 꺼져 있으면 필터는 에이전트만 남아 의미가 없으니 숨긴다.
         const userTodosOn = state.state.settings?.userTodosEnabled !== false;
         return T.h("div", { class: "td-toolbar" }, [userTodosOn ? ownerSeg : T.h("span"), viewSeg]);
     }
 
     function setOwner(next) {
         ownerFilter = next;
-        try {
-            localStorage.setItem(OWNER_KEY, next);
-        } catch {
-            // 저장소를 쓸 수 없는 환경에서는 저장하지 않는다
-        }
-        build();
+        saveSeg(OWNER_KEY, next);
     }
 
     function loadFailedEl() {
@@ -235,7 +221,6 @@
         return T.h("div", { class: "td-loadfail" }, [T.h("div", { class: "td-empty", text: t("todosLoadFailed") }), retryBtn]);
     }
 
-    // 저장소가 깨져 복구됐음을 알리는 배너.
     function recoveredBannerEl(rec) {
         const x = T.h("button", { type: "button", class: "td-recovered-x", text: "×", "aria-label": t("todosDismiss") });
         x.addEventListener("click", () => {
@@ -253,12 +238,9 @@
         const groups = groupItems(all);
         const pending = C.suggestions();
         const owner = effectiveOwner();
-        // 소유자 필터가 걸려 있으면 해당하지 않는 섹션은 빈 안내째로 아예 뺀다.
-        // (에이전트만 보기에서 "직접 할 일 없음" 섹션이 남으면 필터가 안 먹힌 것처럼 보인다)
         const secUser = owner === "agents" ? null : sectionEl(t("todosUser"), groups.mineOpen, groups.mineDone, "todosEmptyUser", "user");
         const secAgents = owner === "mine" ? null : agentsSectionEl([], [], groups.jobsOpen, groups.jobsDone);
         const secSug = C.suggestionsEl(pending);
-        // 제안이 있으면 맨 위에 둔다.
         return pending.length ? [secSug, secUser, secAgents].filter(Boolean) : [secUser, secAgents, secSug].filter(Boolean);
     }
 
@@ -270,7 +252,6 @@
     function focusRow(id) {
         const el = page.querySelector(`.td-row[data-id="${id}"]`);
         if (!el) return;
-        // 행을 보이게 하되 앱의 가로 스크롤(데스크톱의 창 위치)은 건드리지 않는다.
         const app = document.getElementById("app");
         const left = app.scrollLeft;
         el.scrollIntoView({ block: "nearest" });
@@ -286,7 +267,6 @@
         else if (doneBtnFocus >= 0) page.querySelectorAll(".td-done-btn")[doneBtnFocus]?.focus({ preventScroll: true });
     }
 
-    // 요청받은 행이 화면 밖이면 보이게 스크롤한다. 보이거나 기한이 지나면 요청을 지운다.
     function applyScrollToRow() {
         if (!C.scrollToRow) return;
         const el = C.scrollToRow.id ? page.querySelector(`.td-row[data-id="${C.scrollToRow.id}"]`) : null;

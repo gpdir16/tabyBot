@@ -24,7 +24,6 @@ export function base32Encode(buf) {
     return out;
 }
 
-// 패딩(=), 공백, 하이픈은 무시한다. 잘못된 문자나 길이가 애매하면 null.
 export function base32Decode(text) {
     const clean = String(text ?? "")
         .toUpperCase()
@@ -57,19 +56,10 @@ function hotp(key, counter, digits) {
     return String(num % 10 ** digits).padStart(digits, "0");
 }
 
-// 코드에서 공백만 걷어 낸다. 서버와 클라이언트가 같은 규칙을 쓴다.
 export function normalizeTotpCode(code) {
     return String(code ?? "").replace(/\s+/g, "");
 }
 
-export function totpCode(secret, { time = Date.now(), period = DEFAULT_PERIOD, digits = DEFAULT_DIGITS } = {}) {
-    const key = typeof secret === "string" ? base32Decode(secret) : secret;
-    if (!key?.length) return "";
-    return hotp(key, Math.floor(time / 1000 / period), digits);
-}
-
-// 맞는 코드가 있으면 그 코드의 시간 단계(step)를, 없으면 null을 돌려준다.
-// step은 재사용(같은 코드로 두 번 로그인)을 막는 데 쓰인다.
 export function verifyTotp(secret, code, { time = Date.now(), period = DEFAULT_PERIOD, digits = DEFAULT_DIGITS, window = DEFAULT_WINDOW } = {}) {
     const normalized = normalizeTotpCode(code);
     if (normalized.length !== digits || !/^\d+$/.test(normalized)) return null;
@@ -86,7 +76,6 @@ export function verifyTotp(secret, code, { time = Date.now(), period = DEFAULT_P
     return matched;
 }
 
-// 인증 앱이 QR로 읽는 주소. issuer와 계정 이름은 표시용이다.
 export function otpauthUri({ secret, account, issuer = "tabyBot", digits = DEFAULT_DIGITS, period = DEFAULT_PERIOD } = {}) {
     const label = `${encodeURIComponent(issuer)}:${encodeURIComponent(account || "")}`;
     const params = new URLSearchParams({

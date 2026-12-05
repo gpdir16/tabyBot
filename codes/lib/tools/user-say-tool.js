@@ -1,4 +1,3 @@
-// user_say 도구: 작업 중 사용자에게 보여 줄 메시지 한 건을 명시적으로 게시한다.
 import { emit } from "../web/bus.js";
 
 const USER_SAY_DESCRIPTION = [
@@ -30,8 +29,6 @@ export function executeUserSayTool(args, ctx) {
     const text = String(args?.text ?? "").trim();
     if (!text) return { error: "text is required" };
 
-    // 라이브 화면의 중간 발화 버블로 즉시 전달: 기록은 세션 메시지의
-    // user_say 호출에서 표시 텍스트를 추출해 저장본과 동일하게 보인다.
     if (ctx?.sessionKey) {
         emit({ type: "say", conversationId: ctx.sessionKey, text });
     }

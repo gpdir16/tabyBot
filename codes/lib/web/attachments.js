@@ -1,5 +1,3 @@
-// 첨부는 디스크 파일로 둔다. 사용자 메시지에는 원문과 이미지만 넣는다. 파일 이름과 경로는 API로 보낼 때
-// 그 메시지 앞에 별도 블록으로 붙는다(sanitize-messages.js의 userMessageHeader).
 import fs from "node:fs";
 import path from "node:path";
 import { isVisionImageMime, visionImagePart } from "../llm/vision.js";

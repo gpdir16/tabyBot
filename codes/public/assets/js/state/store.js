@@ -50,7 +50,6 @@
 
     /* ── 대화 캐시 ─────────────────────────────────────────── */
     function blankConv() {
-        // windowed: 화면이 최근 구간만 갖고 있는가. turnsNewer: 창보다 최신인(아직 안 받은) 턴 수.
         return {
             meta: null,
             loaded: false,
@@ -65,7 +64,6 @@
         };
     }
 
-    // 없으면 스텁 메타로 생성(SSE가 목록 로드 전에 도착하는 경우)
     function conv(id) {
         if (!id) return null;
         let c = state.convs.get(id);
@@ -84,7 +82,6 @@
     /* ── 봇(메신저 라스터) ─────────────────────────────────── */
     function setBots(list) {
         state.bots = Array.isArray(list) ? list : [];
-        // 에이전트 목록에 실린 미리보기를 스레드 메타에 바로 반영한다(클릭 전에 사이드바에 보이게).
         for (const bot of state.bots) {
             const preview = String(bot.preview || "").trim();
             if (!bot.uuid || !preview) continue;
@@ -101,8 +98,6 @@
         emit("folders", {});
     }
 
-    // /api/agents 계열 응답 {agents, folders, groups}를 한 번에 반영한다.
-    // folders나 groups가 없는 예전 응답이면 기존 상태를 유지한다.
     function applyAgents(payload) {
         if (Array.isArray(payload?.groups)) state.groups = payload.groups;
         setBots(payload?.agents || []);
@@ -117,22 +112,18 @@
         return state.currentId ? botByUuid(state.currentId) : null;
     }
 
-    // 그룹 대화방을 봇 목록과 같은 모양의 대화 상대로 만든다(uuid = 방 id). 폴더 소속도 봇과 같은 folder 필드로 둔다.
     function groupChat(g) {
         return { uuid: g.id, id: null, name: g.name, members: g.members || [], folder: g.folder || "", avatar: g.avatar || "", isGroup: true };
     }
 
-    // 목록에 보이는 대화 상대 전체: 에이전트와 그룹 대화방.
     function chats() {
         return [...state.bots, ...state.groups.map(groupChat)];
     }
 
-    // 그룹 대화방 멤버 에이전트(멤버 순서). 지워진 에이전트는 빠진다. 아바타를 그릴 때 쓴다.
     function groupMembers(chat) {
         return (chat?.members || []).map(botByUuid).filter(Boolean);
     }
 
-    // 에이전트 스레드나 그룹 대화방. 둘 다 아니면 null.
     function chatByUuid(uuid) {
         const bot = botByUuid(uuid);
         if (bot) return bot;
@@ -144,8 +135,6 @@
         return state.currentId ? chatByUuid(state.currentId) : null;
     }
 
-    // 가장 최근에 대화한 상대: 경로 없이 앱을 열었을 때의 기본 대화.
-    // 기록이 하나도 없으면 에이전트 순서의 첫 봇으로 폴백한다.
     function mostRecentBot() {
         let best = null;
         let bestAt = "";
@@ -163,22 +152,17 @@
         state.conversations.sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
     }
 
-    // 목록 교체: 캐시의 턴/라이브는 보존, 사라진 항목은 라이브 없을 때만 제거.
-    // requestedAt: 이 목록을 요청한 시각. 그 뒤에 시작된 live는 응답보다 새 것이므로 지우지 않는다.
     function replaceConversations(list, requestedAt = Date.now()) {
         const seen = new Set();
         for (const item of list || []) {
             seen.add(item.id);
             const c = conv(item.id);
             c.meta = Object.assign({}, c.meta, item);
-            // 재접속 사이에 놓친 turn_done: 서버가 실행 중이 아니면 stale live를 정리한다.
-            // (running 필드가 없는 예전 서버와의 하위 호환을 위해 명시적 false만 본다)
             if (item.running === false && c.live && c.live.startedAt < requestedAt) {
                 c.live = null;
                 emit("live", { id: item.id });
                 emit("turn_done", { id: item.id, error: null, finalized: true });
             } else if (item.running === true && !c.live) {
-                // 새로고침·재접속 뒤: 진행 중인 턴을 다음 상태 이벤트를 기다리지 않고 바로 붙인다.
                 c.live = C.freshLive(Boolean(item.runningAutomated));
                 emit("live", { id: item.id });
                 emit("status", { id: item.id });
@@ -188,7 +172,6 @@
             if (!seen.has(id) && !c.live && id !== state.currentId && c.loaded === false) {
                 state.convs.delete(id);
             } else if (!seen.has(id) && !c.live) {
-                // 로드된 적 있는 대화가 목록에서 사라졌다면(다른 탭 삭제) 함께 정리
                 if (c.loaded) {
                     state.convs.delete(id);
                     if (state.currentId === id) {
@@ -274,7 +257,6 @@
         emit("settings", s);
     }
 
-    // 낙관적 병합(provider는 1단계, selfImprovement는 섹션까지 2단계 깊이 병합)
     function mergeSettingsLocal(patch) {
         if (!state.settings || !patch) return;
         const next = Object.assign({}, state.settings);

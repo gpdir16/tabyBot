@@ -13,7 +13,6 @@
 
     const isSecretWin = (w) => w.kind === "s.secrets" || w.kind === "s.secret";
 
-    // 시크릿 창이 모두 닫히면 받아 둔 목록을 버린다(다시 열면 새로 받는다).
     function leaveSecrets() {
         if (!C.noneOpen(isSecretWin)) return;
         secretsCache = null;
@@ -21,7 +20,6 @@
         secretsFailed = false;
     }
 
-    // 저장 실패 사유 코드 → 문구 키.
     const ERROR_KEYS = {
         invalid_name: "secretInvalidName",
         name_exists: "secretExists",
@@ -46,7 +44,6 @@
         }
     }
 
-    // 저장·삭제 응답의 새 목록을 반영하고 목록 창을 다시 그린다.
     function setSecrets(r) {
         secretsCache = r && Array.isArray(r.secrets) ? r.secrets : [];
         T.windows.refresh((w) => w.kind === "s.secrets");
@@ -57,7 +54,6 @@
         return key ? `${t("saveFailed")}: ${t(key)}` : T.api.errorText(err, t("saveFailed"));
     }
 
-    // 확인을 받고 지운다. 지운 시크릿의 편집 창이 열려 있었으면 같이 닫는다.
     async function deleteSecret(sec) {
         if (!(await C.confirmDelete(sec.name))) return;
         try {
@@ -93,7 +89,6 @@
         },
     });
 
-    // 편집 창. 이름은 받아 둔 목록에서 읽는다(주소로 되살리면 목록을 먼저 받는다).
     T.windows.define("s.secret", (arg) => {
         if (!arg) return null;
         const isNew = arg === "new";
@@ -101,7 +96,6 @@
         return {
             title: () => (isNew ? t("addSecret") : find()?.name || t("secretsTab")),
             onClose: leaveSecrets,
-            // 목록에서 사라졌다(다른 기기에서 지움).
             gone: () => !isNew && Array.isArray(secretsCache) && !secretsFailed && !find(),
             build(body, win) {
                 const sec = T.h("div", { class: "set-section" });
@@ -152,7 +146,6 @@
                 valueInput.focus();
                 return;
             }
-            // 새 값을 입력하지 않았으면 value를 보내지 않아 기존 값이 유지된다.
             const body = { name, ...(value ? { value } : {}) };
             try {
                 setSecrets(isNew ? await T.api.createSecret(body) : await T.api.updateSecret(sec.id, body));

@@ -1,8 +1,5 @@
-// 의존성 없는 최소 HTTP 라우터: JSON API, SSE, 정적 파일 서빙, 선택적 세션 인증.
-// 구현 조각은 http/ 아래에 있다(압축, JSON, 인증, SSE, 정적 서빙).
 import { createAuthGate, presentedToken } from "./http/auth.js";
-import { readJsonBody, readRawBody, sendJson } from "./http/response.js";
-import { createSse } from "./http/response.js";
+import { createSse, readJsonBody, readRawBody, sendJson } from "./http/response.js";
 import { createStaticServer, headOnly } from "./http/static.js";
 
 function compilePattern(pattern) {
@@ -16,7 +13,6 @@ function compilePattern(pattern) {
     return { regex: new RegExp(`^${source}$`), keys };
 }
 
-// 라우트 패턴의 :키 부분을 디코딩해 params로 만든다. 디코딩이 깨진 경로는 null.
 function extractParams(route, match) {
     const params = {};
     for (let i = 0; i < route.keys.length; i += 1) {
@@ -40,7 +36,6 @@ function sendUnauthorized(res) {
     res.end(payload);
 }
 
-// 핸들러가 던진 오류를 응답으로 바꾼다.
 function sendHandlerError(req, res, url, err) {
     if (!res.headersSent && err?.code === "BAD_JSON") {
         sendJson(res, 400, { error: "invalid_json" });
@@ -58,8 +53,6 @@ function sendHandlerError(req, res, url, err) {
     });
 }
 
-// auth: { enabled() → 세션 요구 여부, verify(token) → 세션 유효 여부,
-//         publicPaths[] → 인증 없이 열어둘 /api 경로(로그인 등) }
 export function createRouter({ publicDir, auth = {} }) {
     const routes = [];
     const authorized = createAuthGate(auth);
@@ -133,7 +126,6 @@ export function createRouter({ publicDir, auth = {} }) {
         sendJson(res, 404, { error: "not_found" });
     }
 
-    // 끊긴 세션으로 열려 있던 SSE 연결을 닫는다(로그아웃한 기기에 이벤트가 계속 가지 않게).
     function dropRevoked() {
         if (typeof auth.enabled === "function" && auth.enabled()) sse.closeWhere((token) => !token || !auth.verify(token));
     }

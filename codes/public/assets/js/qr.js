@@ -3,7 +3,6 @@
 ((T) => {
     "use strict";
 
-    // [오류 정정 코드워드 수, [[블록 수, 블록 전체 코드워드 수], ...]]
     const BLOCKS_M = {
         1: [10, [[1, 26]]],
         2: [16, [[1, 44]]],
@@ -48,7 +47,6 @@
         10: [6, 28, 50],
     };
 
-    // GF(256) 지수, 로그 표(다항식 0x11d).
     const EXP = new Array(512);
     const LOG = new Array(256);
     (() => {
@@ -115,7 +113,6 @@
         pushBits(bits, bytes.length, version <= 9 ? 8 : 16);
         for (const byte of bytes) pushBits(bits, byte, 8);
         const total = capacity * 8;
-        // 종료자 + 바이트 경계 정렬
         bits.push(...new Array(Math.min(4, total - bits.length)).fill(0));
         while (bits.length % 8) bits.push(0);
         const data = [];
@@ -137,7 +134,6 @@
                 blocks.push({ data: chunk, ec: rsRemainder(chunk, ecLen) });
             }
         }
-        // 데이터와 오류 정정 코드워드를 블록 단위로 번갈아 놓는다.
         const out = [];
         const maxData = Math.max(...blocks.map((b) => b.data.length));
         for (let i = 0; i < maxData; i++) {
@@ -161,13 +157,11 @@
             fn[y][x] = true;
         };
 
-        // 타이밍 패턴
         for (let i = 0; i < size; i++) {
             setFn(6, i, i % 2 === 0);
             setFn(i, 6, i % 2 === 0);
         }
 
-        // 파인더 패턴(중심 좌표) + 분리자
         const finder = (cx, cy) => {
             for (let dy = -4; dy <= 4; dy++) {
                 for (let dx = -4; dx <= 4; dx++) {
@@ -180,7 +174,6 @@
         finder(size - 4, 3);
         finder(3, size - 4);
 
-        // 얼라인먼트 패턴(중심 좌표)
         const align = ALIGN[version];
         const alignAt = (cx, cy) => {
             for (let dy = -2; dy <= 2; dy++) {
@@ -194,7 +187,6 @@
             }
         }
 
-        // 포맷 정보 자리(값은 마스크를 고른 뒤 채운다)와 다크 모듈
         for (let i = 0; i <= 8; i++) {
             if (i !== 6) {
                 setFn(8, i, false);
@@ -207,7 +199,6 @@
         }
         setFn(8, size - 8, true);
 
-        // 버전 정보(v7 이상)
         if (version >= 7) {
             let rem = version;
             for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1f25);
@@ -221,7 +212,6 @@
             }
         }
 
-        // 데이터 배치(오른쪽 아래에서 위로 지그재그, 6번 열은 건너뜀)
         let bitIndex = 0;
         for (let right = size - 1; right >= 1; right -= 2) {
             if (right === 6) right = 5;
@@ -238,7 +228,6 @@
             }
         }
 
-        // 마스크를 골라 적용한다.
         let best = 0;
         let bestScore = Number.POSITIVE_INFINITY;
         for (let mask = 0; mask < 8; mask++) {
@@ -287,7 +276,6 @@
     }
 
     function drawFormat(modules, size, mask) {
-        // 오류 정정 M(00) + 마스크(3비트) + BCH(10비트), 0x5412와 XOR.
         const data = mask;
         let rem = data;
         for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
@@ -309,7 +297,6 @@
         let score = 0;
         const at = (y, x) => modules[y][x];
 
-        // 규칙 1: 같은 색 5개 이상 연속
         for (let y = 0; y < size; y++) {
             let run = 1;
             for (let x = 1; x < size; x++) {
@@ -331,7 +318,6 @@
             }
         }
 
-        // 규칙 2: 2×2 같은 색
         for (let y = 0; y < size - 1; y++) {
             for (let x = 0; x < size - 1; x++) {
                 const c = at(y, x);
@@ -339,7 +325,6 @@
             }
         }
 
-        // 규칙 3: 파인더 모양과 닮은 1:1:3:1:1 패턴(양옆 4칸 흰색)
         const A = [1, 0, 1, 1, 1, 0, 1, 0, 0, 0, 0];
         const B = [0, 0, 0, 0, 1, 0, 1, 1, 1, 0, 1];
         const hits = (get) => {
@@ -358,7 +343,6 @@
         for (let y = 0; y < size; y++) hits((x) => modules[y][x]);
         for (let x = 0; x < size; x++) hits((y) => modules[y][x]);
 
-        // 규칙 4: 검은 모듈 비율
         let dark = 0;
         for (const row of modules) for (const cell of row) if (cell) dark++;
         const percent = (dark * 100) / (size * size);
@@ -373,7 +357,6 @@
         return makeMatrix(version, makeCodewords(version, bytes));
     }
 
-    // 화면에 그릴 SVG. 여백(quiet zone)은 4모듈이 표준이다.
     function svg(text, { margin = 4, label = "QR code" } = {}) {
         const matrix = encode(text);
         const size = matrix.length;

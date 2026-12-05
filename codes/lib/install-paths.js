@@ -57,7 +57,7 @@ export function isDockerContainer() {
             return true;
         }
     } catch {
-        // fs access denied
+        // 파일 시스템 접근이 거부됨
     }
     const mode = process.env.TABYBOT_MODE?.trim().toLowerCase();
     const appRoot = process.env.APP_ROOT?.trim();

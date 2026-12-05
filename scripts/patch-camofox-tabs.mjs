@@ -1,13 +1,4 @@
-// Docker 이미지 빌드 때 camofox-browser에 "GUI로 연 탭도 GET /tabs에 나오게" 하는 패치를 넣는다.
-// 사용법: node patch-camofox-tabs.mjs <camofox-browser 설치 폴더>
-//
-// camofox 서버는 자기가 POST /tabs로 만든 탭만 탭 레지스트리에 넣는다. 사용자가 브라우저 화면에서
-// Ctrl+T로 열거나 링크 팝업으로 연 탭은 Playwright 컨텍스트의 pages()에는 있지만 레지스트리에 없어서
-// API 목록, 탭 닫기, 클릭 같은 도구가 그 탭을 보지 못한다. 이 패치는 GET /tabs가 목록을 만들기 전에
-// 컨텍스트의 페이지를 훑어 레지스트리에 넣고, 닫힌 탭은 정리하게 한다.
-//
-// camofox-browser 버전이 CAMOFOX_VERSION으로 고정돼 있으므로 고정된 버전의 코드 모양만 확인한다.
-// 모양이 다르면 조용히 넘어가지 않고 빌드를 멈춘다.
+// camofox-browser 버전은 CAMOFOX_VERSION으로 고정돼 있다. 고정된 버전의 코드 모양만 확인하고, 모양이 다르면 조용히 넘어가지 않고 빌드를 멈춘다.
 import fs from "node:fs";
 import path from "node:path";
 
@@ -30,10 +21,8 @@ const CORE_EXPECTED = [
     'const session_1 = require("../services/session");',
 ];
 
-// 세션 서비스에 넣는 함수. CommonJS 빌드라 require로 가져온 모듈과 모듈 안의 함수를 그대로 쓴다.
 const ADOPT_FN = `
 // ${MARKER}(Ctrl+T, 링크 팝업)은 서버 탭 레지스트리에 없어서 API에 보이지 않는다.
-// 컨텍스트의 실제 페이지를 훑어 등록하고, 닫힌 탭은 레지스트리와 인덱스에서 지운다.
 async function adoptGuiTabs(sessionMapKey, session) {
     if (!session || !session.context || typeof session.context.pages !== "function") return;
     const known = new Set();
@@ -96,7 +85,6 @@ if (!root) fail("usage: patch-camofox-tabs.mjs <camofox-browser dir>");
 const sessionFile = path.join(root, ...SESSION_FILE);
 const coreFile = path.join(root, ...CORE_FILE);
 
-// 1) 세션 서비스: GUI 탭을 받아들이는 함수와 export.
 let session = read(sessionFile);
 expectAll("session.js", session, SESSION_EXPECTED);
 if (!session.includes("function adoptGuiTabs(")) {
@@ -108,7 +96,6 @@ if (!session.includes("function adoptGuiTabs(")) {
     console.log("patch-camofox-tabs: session.js already patched");
 }
 
-// 2) GET /tabs: 목록을 만들기 전에 컨텍스트의 페이지를 레지스트리에 맞춘다.
 let core = read(coreFile);
 expectAll("core.js", core, CORE_EXPECTED);
 const target = ["        for (const [, session] of sessionsForUser) {", "        for (const [sessionMapKey, session] of sessionsForUser) {"];

@@ -1,4 +1,3 @@
-/* tabyBot 웹 클라이언트: 설정 > 일반·알림 탭. */
 ((T) => {
     "use strict";
 
@@ -7,12 +6,10 @@
     const { state } = T;
     const t = (k, v) => T.i18n.t(k, v);
 
-    /* ── 일반 탭 ────────────────────────────────────────────── */
     function buildGeneral(body, win) {
         const s = state.state.settings || {};
         const sec = T.h("div", { class: "set-section" });
 
-        // 언어
         const langSel = T.h("select", { "aria-label": t("language") });
         [
             ["en", "English"],
@@ -24,7 +21,7 @@
             langSel.append(o);
         });
         langSel.addEventListener("change", () => {
-            T.i18n.setLang(langSel.value); // 즉시 전환 + 저장
+            T.i18n.setLang(langSel.value);
             C.put({ language: langSel.value });
         });
         if (state.state.settings?.language && T.i18n.getLang() !== state.state.settings.language) {
@@ -40,7 +37,6 @@
             ]),
         );
 
-        // 시간대: 스케줄(체크인·스윕·투두) 기준. 비우면 서버 시간대(도커는 UTC).
         const tzs =
             typeof Intl.supportedValuesOf === "function"
                 ? Intl.supportedValuesOf("timeZone")
@@ -61,7 +57,6 @@
             ]),
         );
 
-        // 테마 (클라이언트 전용)
         const curTheme = document.documentElement.dataset.theme === "light" ? "light" : "dark";
         sec.append(
             T.h("div", { class: "set-row" }, [
@@ -82,7 +77,6 @@
 
         sec.append(T.h("hr", { class: "divider" }));
 
-        // 업데이트 확인
         sec.append(
             T.h("div", { class: "set-row" }, [
                 T.h("div", { class: "set-label", text: t("updateCheck") }),
@@ -92,7 +86,6 @@
 
         sec.append(T.h("hr", { class: "divider" }));
 
-        // 직접 할 일(사용자 할 일) 기능 전체 스위치. 끄면 목록·에이전트 도구·스케줄러까지 모두 끈다.
         sec.append(
             T.h("div", { class: "set-row" }, [
                 T.h("div", { class: "set-label", text: t("userTodosEnabled") }),
@@ -101,7 +94,6 @@
         );
         sec.append(T.h("div", { class: "set-desc", text: t("userTodosEnabledDesc") }));
 
-        // 설치 창을 열 수 있으면 그 창을, 못 여는 모바일 브라우저(iOS 등)면 직접 추가하는 방법을 띄운다.
         if (T.notifications?.canInstall() || T.notifications?.canGuideInstall()) {
             sec.append(
                 C.actionRow(t("installApp"), () => {
@@ -118,10 +110,6 @@
         body.append(sec);
     }
 
-    /* ── 알림 탭 ────────────────────────────────────────────
-       서버가 보낸 시스템 알림의 기록. 새 알림은 모달로 뜨고(ui/notices.js), 여기서 지난 것을 다시 본다. */
-    // 이 기기의 알림(OS 알림 + 웹 푸시) 스위치. 켤 수 없는 기기에서도 행은 보여 주고 이유를 적는다
-    // (iOS는 홈 화면에 추가한 앱에서만, 그 밖에는 HTTPS에서만 알림을 쓸 수 있다).
     function appendNotifyToggle(sec, win) {
         const support = T.notifications.support();
         const usable = support === "ok" || support === "denied";
@@ -145,11 +133,9 @@
             unsupported: "notificationsUnsupported",
         }[support];
         sec.append(T.h("div", { class: "set-desc", text: t(reason) }));
-        // 알림이 켜져 있으면 이 기기로 실제 푸시를 한 번 보내 확인할 수 있게 한다.
         if (usable && T.notifications.enabled()) {
             sec.append(
                 C.actionRow(t("notificationsTest"), async () => {
-                    // 기기 확인을 기다리는 동안 버튼이 먹통처럼 보이지 않게 바로 알린다.
                     T.toast.show("info", t("notificationsTestSending"));
                     const r = await T.notifications.testPush();
                     if (r.delivered) T.toast.show("success", t("notificationsTestSent"));

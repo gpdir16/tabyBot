@@ -1,6 +1,4 @@
-/* tabyBot 웹 클라이언트: 할 일 편집 상태(초안)와 저장·충돌 처리.
-   초안은 할 일마다 하나다(C.eds: 할 일 id → { id, draft, busy }). 그 할 일의 창들(세부사항·일정·담당)이 같은 초안을 나눠 쓴다.
-   세부사항 창을 닫을 때, 또는 그 할 일의 마지막 창을 닫을 때 서버에 보낸다(detail.js). 다른 할 일의 창은 따로 고치고 따로 저장된다. */
+/* tabyBot 웹 클라이언트: 할 일 초안과 저장, 충돌 처리. */
 ((T) => {
     "use strict";
 
@@ -13,12 +11,10 @@
 
     const doneOpen = { user: false, agent: false, jobs: false };
 
-    // 서버에 쓰는 요청은 한 번에 하나씩 보낸다(lock/unlock).
     let saving = false;
     const waiting = [];
 
     /* ── 편집 상태 ─────────────────────────────────────────── */
-    // 항목의 일정에서 편집 초안의 일정 필드를 만든다(처음 열 때와 서버 값으로 다시 맞출 때 같이 쓴다).
     function scheduleDraftFields(item) {
         const mode = C.whenMode(item);
         const weekly = C.cronWeekly(item.cron);
@@ -61,7 +57,6 @@
         };
     }
 
-    // 할 일의 편집 상태. 그 할 일의 창이 처음 열릴 때 만들고, 창이 다 닫히면 치운다(detail.js의 leaveEd).
     function edFor(id) {
         let ed = eds.get(id);
         if (!ed) {
@@ -71,7 +66,6 @@
         return ed;
     }
 
-    // 초안. 없으면(처음이거나 방금 저장함) 지금 항목으로 새로 만든다. 항목이 없으면 null.
     function draftOf(ed) {
         if (!ed.draft) {
             const item = C.item(ed.id);
@@ -89,7 +83,6 @@
         T.toast.show("info", t("todosErrGone"));
     }
 
-    // 서버에 쓰기 전에 잡는다: 다른 저장이 끝날 때까지 차례를 기다린다. 다 쓰면 unlock으로 놓는다.
     function lock() {
         if (!saving) {
             saving = true;
@@ -98,7 +91,6 @@
         return new Promise((resolve) => waiting.push(resolve));
     }
 
-    // 기다리던 다음 차례에 넘긴다(없으면 놓는다).
     function unlock() {
         const next = waiting.shift();
         if (next) next();
@@ -109,7 +101,6 @@
         return JSON.stringify([it.status, it.kind, it.cron, it.every, it.at, it.timezone]);
     }
 
-    // 서버의 최신 항목에 초안을 다시 맞춘다. 내가 고친 것과 남이 고친 것이 부딪히면 true.
     function rebaseDraft(d, fresh) {
         if (!d || !fresh) return false;
         let clashed = false;
@@ -139,13 +130,10 @@
         return err?.payload?.error ?? err?.payload;
     }
 
-    // 초안을 서버 요청으로 바꾸지 못한 까닭(제목 없음·일정 오류)을 알린다.
     function toastPatchError(code) {
         T.toast.show("error", code === "title" ? t("todosNoTitle") : t("todosErrSchedule"));
     }
 
-    // 초안을 서버에 보낸다. 바뀐 것이 없거나 저장했으면 true, 못 했으면(알린 뒤) false.
-    // 같은 초안을 동시에 두 번 보내지 않는다(세부사항 창과 일정 창이 함께 닫힐 때 등).
     function commitDraft(ed) {
         if (!ed) return Promise.resolve(true);
         ed.busy ||= sendDraft(ed).finally(() => {
@@ -175,7 +163,6 @@
             return true;
         } catch (err) {
             if (errorCode(err) === "not_found") {
-                // 그사이 지워졌다. 목록을 다시 받으면 이 할 일의 창들은 대상이 없어 닫힌다.
                 ed.draft = null;
                 toastGone(ed.id);
                 C.refresh().catch(() => {
@@ -191,13 +178,11 @@
         }
     }
 
-    // 입력칸의 값을 초안에 옮긴다. 일정 값이 달라졌으면 일정을 건드린 것으로 표시한다.
     function setScheduleValue(d, key, value, current = d[key]) {
         if (value !== current) d.schedTouched = true;
         d[key] = value;
     }
 
-    // 이 할 일의 창들(세부사항: 제목·지시, 일정: 일정 칸)에서 아직 초안에 옮기지 않은 값을 읽는다.
     function pullFields(ed) {
         const d = ed?.draft;
         if (!d) return;
@@ -232,13 +217,11 @@
 
     const SCHEDULE_ERROR = { error: "schedule" };
 
-    // "분 시" 크론 앞부분: "09:30" → "30 9".
     function cronAtTime(time) {
         const parts = String(time || "").split(":");
         return `${Number(parts[1]) || 0} ${Number(parts[0]) || 0}`;
     }
 
-    // 일정 시간대: 원래 항목의 시간대를 이어 쓸 수 있는 모드면 그것을, 아니면 서버 시간대를 쓴다.
     function scheduleTimezone(d) {
         const atModes = d.mode === "today" || d.mode === "tomorrow" || d.mode === "custom";
         const keepItemTz =
@@ -252,7 +235,6 @@
         return keepItemTz ? d.tz || d.atTz || C.serverTz() : C.serverTz();
     }
 
-    // 하루 중 시각을 정한 반복(매일·매주·매달)을 크론 일정으로 만든다.
     function timedCronFields(tz, { time, suffix }) {
         const tm = String(time || "").trim();
         if (!tm) return SCHEDULE_ERROR;
@@ -272,14 +254,12 @@
         return { fields: { cron, every: "", at: "", ...(tz ? { timezone: tz } : {}) } };
     }
 
-    // 날짜·시각을 고른 일회 일정(오늘/내일/직접).
     function atFields(d, tz) {
         if (!String(d.at || "").trim()) return SCHEDULE_ERROR;
         let at = d.at;
         const atFrame = d.atTz || C.serverTz();
         if (d.mode === "today") {
             const shown = (C.wallClockDate(d.at, atFrame) || new Date(Number.NaN)).getTime();
-            // 오늘로 고른 시각이 이미 지났으면 오늘의 기본 시각으로 바꾼다.
             at = Number.isFinite(shown) && shown > Date.now() ? d.at : C.todayDefault(d.atTz);
         }
         if (d.mode === "tomorrow") at = d.at || C.localAt(1, 9, 0, d.atTz);
@@ -287,7 +267,6 @@
         return { fields: { at, cron: "", every: "", ...(tz ? { timezone: tz } : {}) } };
     }
 
-    // 초안의 일정을 서버 요청 필드로 바꾼다. { fields } 또는 { error }.
     function scheduleFields(d) {
         const tz = scheduleTimezone(d);
         switch (d.mode) {
@@ -314,7 +293,6 @@
         }
     }
 
-    // 초안에서 바뀐 부분만 모아 서버에 보낼 본문을 만든다. { body } 또는 { error: "title" | "schedule" }.
     function draftToPatch(d) {
         const title = String(d.title || "").trim();
         if (!title || !C.hasVisible(title)) return { error: "title" };
@@ -329,7 +307,6 @@
 
     /* ── 행 부품 ───────────────────────────────────────────── */
     async function toggleEnabled(item) {
-        // 이 할 일의 창에 고친 것이 있으면 먼저 저장한다.
         const ed = eds.get(item.id);
         if (ed?.draft && !(await commitDraft(ed))) {
             C.redraw();
@@ -337,7 +314,6 @@
         }
         await lock();
         try {
-            // 기다리는 사이 이미 바뀌었거나 사라졌으면 그대로 둔다.
             const cur = C.item(item.id);
             if (!cur || cur.enabled !== item.enabled) return;
             await T.api.updateTodo(item.id, { enabled: !item.enabled });

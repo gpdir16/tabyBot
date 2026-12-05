@@ -27,36 +27,21 @@ export function countMessagesTokens(messages) {
         if (Array.isArray(m.content)) {
             total += estimateContentTokens(m.content);
         } else {
-            total += countTokens(typeof m.content === "string" ? m.content : JSON.stringify(m.content));
+            total += countTokens(m.content);
         }
         if (m.tool_calls) total += countTokens(JSON.stringify(m.tool_calls));
     }
     return total;
 }
 
-// 요청 하나의 입력 토큰 어림값. 메시지에 도구 정의를 더하고 그 모델의 배율로 보정한다.
 export function countRequestTokens(messages, { model = "", toolTokens = 0 } = {}) {
     return Math.ceil((countMessagesTokens(messages) + toolTokens) * tokenScale(model));
 }
 
-function loadSystemPromptTemplate() {
-    return fs.readFileSync(SYSTEM_PATH, "utf8");
-}
-
-function loadMemoryForPrompt({ truncateMemory = false, maxMemoryChars = 120000 } = {}) {
-    let memory = readMemoryFile();
-    if (truncateMemory && memory.length > maxMemoryChars) {
-        memory = `${memory.slice(0, maxMemoryChars)}\n\n...[memory truncated]...`;
-    }
-    return memory;
-}
-
-function loadScopedMemory(raw, { truncateMemory = false, maxMemoryChars = 120000 } = {}) {
-    let memory = raw || "";
-    if (truncateMemory && memory.length > maxMemoryChars) {
-        memory = `${memory.slice(0, maxMemoryChars)}\n\n...[memory truncated]...`;
-    }
-    return memory;
+function truncateForPrompt(text, { enabled = false, maxChars = 120000 } = {}) {
+    const value = text || "";
+    if (!enabled || value.length <= maxChars) return value;
+    return `${value.slice(0, maxChars)}\n\n...[memory truncated]...`;
 }
 
 function agentIdentityText(agentId) {
@@ -80,17 +65,10 @@ function agentPersonaText(agentId) {
 }
 
 function agentMemoryText(agentId, opts) {
-    const id = agentId || firstAgent()?.id;
-    if (!id) return "- (none. Use shared memory.md)";
-    return loadScopedMemory(readAgentMemoryFile(id), opts).trim() || "(empty)";
+    if (!agentId) return "- (none. Use shared memory.md)";
+    return truncateForPrompt(readAgentMemoryFile(agentId), opts).trim() || "(empty)";
 }
 
-function peerAgentsText(agentId) {
-    return formatPeerAgentsForPrompt(agentId || firstAgent()?.id) || "- (none)";
-}
-
-// 시스템 프롬프트와 이번 사용자 메시지에 실을 갱신(stateUpdate). promptStateChatId가 있으면 세션 중에 바뀔 수 있는
-// 항목은 세션 스냅샷 값으로 넣고, 그 뒤 바뀐 항목만 갱신으로 돌려준다(prompt-state.js).
 function buildSystemMessageContent({
     truncateMemory = false,
     maxMemoryChars = 120000,
@@ -98,25 +76,26 @@ function buildSystemMessageContent({
     promptStateChatId = null,
     historyMessages = [],
 } = {}) {
-    const template = loadSystemPromptTemplate();
+    const template = fs.readFileSync(SYSTEM_PATH, "utf8");
     const rt = runtimeInfo || {};
     const config = loadUserConfig();
     const pastSessions = formatPastSessionsForPrompt(rt.sessionKey);
     const todoBlocks = formatTodosForPrompt(rt.agentId);
+    const agentId = rt.agentId || firstAgent()?.id;
     const vars = {
         ...buildEnvironmentPromptVars(),
         FILESYSTEM_BLOCK: buildFilesystemPromptBlock(),
         SKILLS_LIST: formatSkillsListForPrompt(),
         SECRETS_LIST: formatSecretsForPrompt(),
         RUNTIME_INFO: buildRuntimeInfoLine({ ...rt, language: config.language }),
-        MEMORY: loadMemoryForPrompt({ truncateMemory, maxMemoryChars }),
-        AGENT_MEMORY_PATH: agentMemoryFilePath(rt.agentId || firstAgent()?.id),
-        AGENT_MEMORY_DIR: agentMemoryDirPath(rt.agentId || firstAgent()?.id),
-        AGENT_MEMORY_FILES_LIST: formatAgentMemoryFilesListForPrompt(rt.agentId || firstAgent()?.id),
+        MEMORY: truncateForPrompt(readMemoryFile(), { enabled: truncateMemory, maxChars: maxMemoryChars }),
+        AGENT_MEMORY_PATH: agentMemoryFilePath(agentId),
+        AGENT_MEMORY_DIR: agentMemoryDirPath(agentId),
+        AGENT_MEMORY_FILES_LIST: formatAgentMemoryFilesListForPrompt(agentId),
         AGENT_IDENTITY: agentIdentityText(rt.agentId),
         AGENT_PERSONA: agentPersonaText(rt.agentId),
-        AGENT_MEMORY: agentMemoryText(rt.agentId, { truncateMemory, maxMemoryChars }),
-        PEER_AGENTS: peerAgentsText(rt.agentId),
+        AGENT_MEMORY: agentMemoryText(agentId, { enabled: truncateMemory, maxChars: maxMemoryChars }),
+        PEER_AGENTS: formatPeerAgentsForPrompt(agentId) || "- (none)",
         PAST_SESSIONS_LIST: pastSessions,
         ...buildGenerationPolicyVars(config),
         TODO_LIST: todoBlocks.list,
@@ -127,15 +106,12 @@ function buildSystemMessageContent({
     return { systemContent: renderSystemPrompt(template, systemVars).trim(), stateUpdate };
 }
 
-// 이번 실행이 직접 다루는 메시지의 대기 턴은 프롬프트에서 뺀다. 지금 메시지는 맨 끝에 다시 붙고,
-// 대기열에 쌓인 메시지는 실행 중에 합쳐 넣으므로 그대로 두면 모델이 같은 말을 두 번 읽는다.
 function dropOwnedPendingTurns(history, excludeMessageIds) {
     const owned = new Set(excludeMessageIds || []);
     if (!owned.size) return history || [];
     return (history || []).filter((turn) => !(isStandalonePendingTurn(turn) && owned.has(turn.messages[0].id)));
 }
 
-// id가 없는 예전 기록용: 마지막 대기 턴이 지금 메시지와 같은 본문이면 뺀다.
 function dropPendingCurrent(history, userMessage) {
     if (!history?.length) return history || [];
     const last = history[history.length - 1];
@@ -152,8 +128,6 @@ function toLlmMessage(message) {
     delete cloned.imageUrl;
     if (cloned.role === "user") {
         const text = typeof cloned.content === "string" ? cloned.content : "";
-        // 히스토리 메시지의 첨부 이미지를 매 턴 base64로 다시 싣지 않는다. 인라인 이미지는 현재 사용자
-        // 메시지에서만 붙인다. attachments는 남겨 두면 API로 보낼 때 그 메시지의 첨부 안내 블록이 된다.
         cloned.content = hydrateUserContent(text, cloned.attachments, { visionEnabled: false });
         return cloned;
     }
@@ -187,7 +161,6 @@ export function buildInitialMessages(
     });
 
     const messages = [{ role: "system", content: systemContent }, ...historyMessages];
-    // stateUpdate는 이 메시지와 함께 저장되어, 다음 턴에 기록을 다시 만들 때도 같은 블록이 같은 자리에 붙는다.
     messages.push({
         role: "user",
         content: hydrateUserContent(userMessage, currentFiles, { visionEnabled }),
@@ -203,7 +176,6 @@ export function getContextWindow(modelMeta) {
 
 export function getCompressTriggerTokens(modelMeta, provider = null) {
     const agent = loadAgentConfig();
-    // 모델 프리셋의 값이 우선이다. 없으면 예전 전역 설정(고급 설정에 있던 값, 이제 화면에서 고칠 수 없음), 그것도 없으면 agent.json 기본값을 쓴다.
     const global = normalizeContextTriggerPercent(loadUserConfig().contextTriggerPercent, agent.contextCompressTriggerPercent ?? 75);
     const pct = normalizeContextTriggerPercent(provider?.contextTriggerPercent, global);
     return Math.floor((getContextWindow(modelMeta) * pct) / 100);

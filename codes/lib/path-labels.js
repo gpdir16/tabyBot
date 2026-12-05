@@ -14,7 +14,7 @@ export function skillsDirPath() {
     return path.join(USER_DIR, "skills");
 }
 
-function todosConfigPath() {
+function todosFilePath() {
     return path.join(USER_DIR, "todos.json");
 }
 
@@ -55,7 +55,7 @@ function buildSkillContentVars() {
         SYSTEM_SKILLS_DIR: SKILLS_SYSTEM_DIR,
         MEMORY_PATH: memoryFilePath(),
         MCP_CONFIG_PATH: mcpConfigPath(),
-        SCHEDULING_PATH: todosConfigPath(),
+        SCHEDULING_PATH: todosFilePath(),
         CAMOFOX_DATA_DIR: path.join(USER_DIR, "camofox"),
     };
 }
@@ -70,7 +70,7 @@ function skillContentVars() {
 const LEGACY_SKILL_PATHS = [
     ["/app/user/memory.md", (v) => v.MEMORY_PATH],
     ["/app/user/mcp.json", (v) => v.MCP_CONFIG_PATH],
-    ["/app/user/scheduling.json", () => todosConfigPath()],
+    ["/app/user/scheduling.json", () => todosFilePath()],
     ["/app/user/skills", (v) => v.SKILLS_DIR],
     ["/app/codes/skills", (v) => path.join(v.CODES_DIR, "skills")],
     ["/app/user", (v) => v.USER_DIR],

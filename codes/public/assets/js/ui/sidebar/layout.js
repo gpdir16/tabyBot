@@ -1,4 +1,3 @@
-/* tabyBot 웹 클라이언트: 사이드바 너비·접기·크기 조절. */
 ((T) => {
     "use strict";
 
@@ -13,7 +12,6 @@
     const sbScrim = document.getElementById("sbScrim");
     const mobileMq = window.matchMedia("(max-width: 860px)");
 
-    /* ── 사이드바 크기/축소 ────────────────────────────────── */
     const W_KEY = "tabybot.sidebar.w";
 
     const C_KEY = "tabybot.sidebar.collapsed";
@@ -43,8 +41,6 @@
         }
     }
 
-    // 프라이빗 모드/스토리지 차단 브라우저에서 localStorage 접근이 SecurityError를
-    // 던진다. 사이드바 초기화 전체가 죽지 않게 접근마다 가드한다.
     const lsGet = (k) => {
         try {
             return localStorage.getItem(k);
@@ -61,7 +57,6 @@
         }
     };
 
-    // 접힌 사이드바를 다시 펼친다(설정 화면의 펼치기 버튼 등에서 호출).
     function expandSidebar() {
         if (!C.collapsedState) return;
         C.collapsedState = false;

@@ -1,4 +1,3 @@
-// Responses API(Codex, Grok OAuth) 요청 조립과 결과 변환. 채팅 메시지 형식을 Responses 형식으로 바꾼다.
 import { sanitizeMessagesForApi } from "./sanitize-messages.js";
 
 function extractTextContent(content) {
@@ -37,7 +36,6 @@ function messagesToResponsesInput(messages) {
         }
 
         if (msg.role === "assistant" && msg.tool_calls?.length) {
-            // 도구 호출이 있는 assistant 메시지: 본문이 있으면 message 항목을 먼저, 이어서 function_call 항목들
             if (msg.content) {
                 input.push({
                     type: "message",
@@ -110,10 +108,9 @@ export function buildPayload({ model, messages, tools, tool_choice, thinkingLeve
     const level = String(thinkingLevel || "").toLowerCase();
     if (level && level !== "off" && level !== "none") {
         if (thinkingParam === "reasoning") {
-            // Responses API는 reasoning이 { effort } 객체
+            // Responses API는 reasoning이 { effort } 객체다.
             payload.reasoning = { effort: level };
         } else {
-            // Chat Completions 계열은 문자열 파라미터
             payload[thinkingParam || "reasoning_effort"] = level;
         }
     }
@@ -121,7 +118,6 @@ export function buildPayload({ model, messages, tools, tool_choice, thinkingLeve
     return payload;
 }
 
-// 스트림을 다 모은 결과를 Chat Completions 응답 모양으로 바꾼다.
 export function buildStreamResult(content, toolCalls, usage) {
     const message = { role: "assistant" };
     if (content) message.content = content;

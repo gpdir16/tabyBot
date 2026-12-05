@@ -34,13 +34,11 @@ function flightKey(todoId) {
     return `todo:${todoId}`;
 }
 
-// 실행 봇: assignee 우선, 없으면 봇 소유 리스트의 주인.
 function executorOf(item) {
     const id = executorIdOf(item);
     return id ? getAgent(id) : null;
 }
 
-// 결과를 올릴 스레드: conversationId가 유효하면 거기, 아니면 실행 봇 스레드.
 function sessionKeyFor(item, agent) {
     const conv = String(item?.conversationId || "").trim();
     if (conv && isAgentThreadId(conv)) return conv;
@@ -60,7 +58,6 @@ function tick() {
     const userOn = getUserTodosEnabled();
     for (const due of listDueTodos()) {
         const item = due.item;
-        // 직접 할 일이 꺼져 있으면 사용자 할 일(위임 포함)은 알림·자동 실행 모두 건드뛴다.
         if (!userOn && (item.list || "user") === "user") continue;
         const key = flightKey(item.id);
         if (inFlight.has(key)) continue;
@@ -149,7 +146,6 @@ export function queueTodoNow(agent, item) {
     const key = flightKey(item.id);
     if (inFlight.has(key)) return { error: "already running" };
     const sessionKey = sessionKeyFor(item, agent) || agent.uuid || "";
-    // 봇 소유 잡의 수동 실행은 테스트 run: one-shot 슬롯을 소비하지 않는다.
     const manual = (item.list || "user") !== "user";
     const dispatch = dispatchTodoRun(item.id, { advance: false, manual });
     if (!dispatch?.token) return { error: "already running" };

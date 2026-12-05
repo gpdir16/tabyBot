@@ -35,7 +35,6 @@ function queueSweep(trigger) {
         });
 }
 
-// 재진입 가능: 설정이 바뀌면 다시 호출해 크론을 재설정한다.
 export function startDreamingScheduler() {
     if (task) {
         task.stop();

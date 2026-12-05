@@ -1,5 +1,3 @@
-/* tabyBot 웹 클라이언트: 그룹 대화방 컴포저의 @멘션 자동 완성.
-   커서 앞이 "@이름의 앞부분"이면 방 멤버를 골라 넣는 메뉴를 띄운다. */
 ((T) => {
     "use strict";
 
@@ -8,13 +6,12 @@
     const input = document.getElementById("composerInput");
     if (!box || !input) return;
 
-    // 커서 바로 앞의 "@앞부분". 줄 처음이나 공백 뒤의 @만 본다(메일 주소의 @는 건드리지 않는다).
     const TRIGGER_RE = /(^|\s)@([^\s@]{0,32})$/u;
 
     let menu = null;
-    let items = []; // [{ bot, el }]
+    let items = [];
     let active = 0;
-    let range = null; // { start, end }: 고르면 바꿔 넣을 "@앞부분"의 자리
+    let range = null;
 
     function groupMembers() {
         const chat = state.currentChat();
@@ -53,7 +50,6 @@
         input.setSelectionRange(caret, caret);
         close();
         input.focus();
-        // 컴포저의 높이와 전송 버튼 상태를 맞춘다.
         input.dispatchEvent(new Event("input", { bubbles: true }));
     }
 
@@ -91,7 +87,6 @@
                 {
                     type: "button",
                     role: "option",
-                    // 누르는 동안 입력창의 포커스를 뺏지 않는다(모바일 키보드가 내려가지 않게).
                     onpointerdown: (e) => e.preventDefault(),
                     onclick: () => pick(bot),
                 },
@@ -107,7 +102,6 @@
     input.addEventListener("click", update);
     input.addEventListener("blur", () => setTimeout(close, 120));
 
-    // 메뉴가 떠 있으면 방향키, Enter, Tab, Esc를 컴포저의 전송보다 먼저 받는다(캡처 단계).
     box.addEventListener(
         "keydown",
         (e) => {

@@ -7,7 +7,6 @@
     let lang = "en";
     const listeners = [];
 
-    // t('key', {n:5})는 치환된 문자열을 돌려준다. 키가 없으면 영어 사전, 그것도 없으면 키 이름을 쓴다.
     function t(key, vars) {
         let s = DICT[lang]?.[key] || DICT.en[key] || key;
         if (vars) {
@@ -37,7 +36,6 @@
         });
     }
 
-    // 언어는 서버 설정이 기준이며, 초기 연결 전에는 브라우저 언어를 임시로 사용한다.
     function setLang(requested) {
         const l = DICT[requested] ? requested : "en";
         lang = l;
@@ -52,7 +50,6 @@
         });
     }
 
-    // 초기 언어 결정: 서버값 > 브라우저 언어
     function init(server) {
         const nav = (navigator.language || "en").slice(0, 2).toLowerCase();
         const cand = server || (["ko", "ja"].indexOf(nav) > -1 ? nav : "en");

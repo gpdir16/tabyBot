@@ -1,4 +1,3 @@
-/* tabyBot 웹 클라이언트: 설정 마법사의 모델 선택 단계. */
 ((T) => {
     "use strict";
 
@@ -6,19 +5,15 @@
     const C = T.onboardingCtx;
     const t = (k, v) => T.i18n.t(k, v);
 
-    // 모델 목록 로딩 상태
     let models = null;
 
-    let modelsState = "idle"; // idle | loading | ready | failed
-    let modelsError = ""; // 목록을 받지 못한 이유(서버가 돌려준 오류)
+    let modelsState = "idle";
+    let modelsError = "";
 
     let modelsReq = 0;
 
-    let modelsTimer = 0;
-
     let modelQuery = "";
 
-    /* ── 단계 3: 모델 ───────────────────────────────────────── */
     function buildModelStep(box) {
         box.append(modelArea());
     }
@@ -27,15 +22,12 @@
         models = null;
         modelsState = "idle";
         modelsReq++;
-        clearTimeout(modelsTimer);
-        modelsTimer = 0;
         modelQuery = "";
     }
 
     function modelArea() {
         const wrap = T.h("div", { class: "onb-models" });
 
-        // 목록이 아직 없으면: 입력이 유효한 순간 자동으로 불러온다(디바운스).
         if (modelsState === "idle") {
             if (C.authReady(C.providerOf(C.draft.providerId))) {
                 modelsState = "loading";
@@ -70,7 +62,6 @@
             return wrap;
         }
 
-        // ready: 검색 + 라디오 목록
         const filter = T.h("input", {
             class: "input",
             type: "text",
@@ -158,7 +149,6 @@
             models = Array.isArray(r?.models) ? r.models : [];
             modelsState = "ready";
             modelsError = "";
-            // 입력한 주소에 /v1을 붙여야 목록이 나왔다: 저장할 주소도 그것으로 바꾼다.
             if (r?.suggestedBaseURL && C.draft.baseURL.trim()) C.draft.baseURL = r.suggestedBaseURL;
         } catch (err) {
             if (req !== modelsReq) return;

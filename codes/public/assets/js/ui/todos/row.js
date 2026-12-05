@@ -1,4 +1,3 @@
-/* tabyBot 웹 클라이언트: 목록 행 부품. */
 ((T) => {
     "use strict";
 
@@ -69,7 +68,6 @@
         return T.h("span", { class: "td-who" }, [dotEl(item.assignee?.color || "#8e8e93"), T.h("span", { text: t("todosAssignedTo", { name }) })]);
     }
 
-    // 열린 항목의 상태(멈춤·마지막 실행·응답 대기·실행 중·실패)를 나타내는 표시들.
     function stateParts(item) {
         const parts = [];
         if (C.isJob(item) && item.enabled === false) {
@@ -119,7 +117,6 @@
     function rowEl(item, done) {
         const job = C.isJob(item);
         const checked = done || (!job && !!item.periodDone);
-        // 세부사항 창(t:<id>)이 열린 할 일은 행을 표시해 둔다.
         const row = T.h(
             "div",
             {

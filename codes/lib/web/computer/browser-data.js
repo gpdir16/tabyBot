@@ -1,5 +1,3 @@
-// 설정 > 브라우저의 데이터 관리. 모두가 함께 쓰는 camofox 프로필(로그인, 쿠키)과 다운로드의
-// 크기를 보여 주고, 요청한 데이터를 실제로 삭제한다. 탭 수는 장부가 아니라 브라우저에서 직접 읽는다.
 import fs from "node:fs";
 import path from "node:path";
 import { USER_DIR } from "../../paths.js";
@@ -21,12 +19,10 @@ function pathsOf(user) {
     };
 }
 
-// 설정 > 저장공간이 쓸 경로들(프로필·다운로드·추적·쿠키).
 export function browserPaths() {
     return pathsOf(camofoxUser());
 }
 
-// 디렉터리 전체 크기. 읽는 사이 사라진 파일과 심볼릭 링크는 건너뛴다.
 function dirSize(dir) {
     let total = 0;
     const stack = [dir];
@@ -56,7 +52,6 @@ function dirSize(dir) {
     return total;
 }
 
-// 사용자가 설정에서 비우기를 확인했으므로 되돌리지 않고 삭제한다.
 function removePath(target) {
     try {
         fs.rmSync(target, { recursive: true, force: true });
@@ -66,8 +61,6 @@ function removePath(target) {
     }
 }
 
-// 브라우저에서 지금 열려 있는 탭. 장부에 남은 값과 실제 탭이 다르면(GUI로 닫았거나 직접 열었거나)
-// 이 조회가 장부를 실제 상태로 맞춘다.
 async function liveTabs(user) {
     const tabs = await camofoxUserTabs(user);
     if (!tabs) return null;
@@ -75,12 +68,9 @@ async function liveTabs(user) {
     return tabs;
 }
 
-// 지금 브라우저가 실제로 창을 띄우고 있는지. camofox 서버가 살아 있어도 창이 닫혀 있으면
-// 세션에 남은 탭을 "열린 탭"으로 세지 않는다. 그 탭은 창을 다시 띄울 때 복원된다.
 async function liveState(user) {
     const health = await camofoxApi("/health", { timeoutMs: 3_000 }).catch(() => null);
     const serverUp = Boolean(health?.ok);
-    // 도커에서는 창 유지 루프가 갱신한 캐시를 쓴다. 여기서 xdotool을 부르지 않는다.
     const cached = isDockerRuntime() ? browserWindowOpen() : null;
     const windowOpen = cached === null ? serverUp : cached;
     const tabs = windowOpen ? await liveTabs(user) : null;
@@ -106,7 +96,6 @@ export function browserDataSummary() {
     return summary(camofoxUser());
 }
 
-// 설정 화면이 몇 초마다 물어보는 가벼운 상태(디렉터리 크기는 세지 않는다).
 export async function browserTabsSummary() {
     const live = await liveState(camofoxUser());
     return { ok: true, running: live.running, tabs: live.tabs };
@@ -124,11 +113,9 @@ async function closeAllTabs(user) {
         }).catch(() => null);
     }
     clearTabLedger();
-    // 닫은 탭이 다음 앱 시작 때 다시 열리지 않게 스냅샷도 비운다.
     saveTabSnapshot(user, []);
 }
 
-// target: "tabs" | "downloads" | "profile" | "all"
 export async function clearBrowserData(target) {
     const user = camofoxUser();
     const p = pathsOf(user);
@@ -152,7 +139,7 @@ export async function clearBrowserData(target) {
         await camofoxApi(`/sessions/${encodeURIComponent(user)}`, { method: "DELETE", timeoutMs: 15_000 }).catch(() => null);
         setBrowserWindowOpen(false);
         removePath(p.downloads);
-        removePath(p.traces); // 화면에는 없지만 전체 초기화에는 디버그 추적도 포함한다.
+        removePath(p.traces);
         removePath(p.profile);
         removePath(p.cookies);
         removed = true;

@@ -6,16 +6,11 @@
     const C = T.stateCtx;
 
     /* ── 스냅샷(즉시 표시용 로컬 캐시) ───────────────────────── */
-    // 마지막으로 본 목록/설정/현재 대화를 localStorage에 남겨, 다음 실행 때
-    // 네트워크 응답을 기다리지 않고 바로 그린다. 서버 응답이 오면 그대로 덮는다(정본은 서버).
     const SNAP_KEY = "tabybot.snapshot.v1";
 
     const SNAP_TURNS_KEY = "tabybot.snapshot.turns.v3";
     const SNAP_TURNS_OLD_KEY = "tabybot.snapshot.turns.v2";
 
-    // 대화별 최근 턴만 저장한다. 다음 실행에서 서버 응답을 기다리지 않고 바로 그린다.
-    // 구간 API가 최근 40턴을 주므로 그 창을 그대로 저장해야 ETag 304도 다시 쓸 수 있다.
-    // 저장은 동기 localStorage라, 아이폰에서 멈춤이 느껴지지 않게 개수와 용량을 작게 잡는다.
     const SNAP_TURNS_MAX = 40;
     const SNAP_TURNS_MAX_CONVS = 4;
     const SNAP_TURNS_MAX_CHARS = 600_000;
@@ -25,7 +20,6 @@
     function writeSnapshot() {
         snapTimer = 0;
         if (C.state.offline || !C.state.bootstrap) return;
-        // 계정이 있는데 세션이 없으면(로그아웃 직후) 다시 쓰지 않는다.
         if (C.state.account?.hasAccount && !T.api.getToken()) return;
         try {
             localStorage.setItem(
@@ -40,7 +34,6 @@
                     todos: { items: C.state.todos, suggestions: C.state.todoSuggestions },
                 }),
             );
-            // 현재 대화를 먼저, 그다음 이미 불러온 대화를 최근 것부터 저장한다.
             const conversations = {};
             const ids = C.state.currentId ? [C.state.currentId, ...C.state.convs.keys()] : [...C.state.convs.keys()];
             let chars = 0;
@@ -49,8 +42,6 @@
                 if (Object.keys(conversations).length >= SNAP_TURNS_MAX_CONVS) break;
                 const c = C.state.convs.get(id);
                 if (!c?.loaded || !c.turns?.length) continue;
-                // 예전 구간을 보고 있던 창은 최신 화면이 아니다. 다음 실행에서 그대로 띄우면
-                // 오래된 메시지를 최신으로 오해하므로 저장하지 않는다.
                 if (c.turnsNewer > 0) {
                     skippedOldWindow = true;
                     continue;
@@ -88,7 +79,6 @@
         void T.turnPages?.clearAll?.();
     }
 
-    // 저장된 스냅샷을 상태에 반영한다. 반영했으면 true.
     function restoreSnapshot() {
         let snap = null;
         let cached = null;
@@ -103,7 +93,6 @@
         C.emit("bootstrap");
         if (snap.settings) C.setSettings(snap.settings);
         C.applyAgents({ agents: snap.agents, folders: snap.folders, groups: snap.groups });
-        // 실행 상태는 지난번 것이다. 그대로 믿으면 끝난 턴의 진행 표시가 되살아난다. 서버 응답으로만 붙인다.
         const conversations = Array.isArray(snap.conversations) ? snap.conversations : [];
         C.replaceConversations(conversations.map(({ running: _running, runningAutomated: _automated, ...meta }) => meta));
         if (snap.todos) C.setTodos(snap.todos);
@@ -124,8 +113,6 @@
             c.windowed = true;
             c.turnsNewer = 0;
             c.hasOlder = !Array.isArray(raw) && raw?.hasOlder === true;
-            // 예전 v3 스냅샷에는 hasOlder가 없다. 40턴을 꽉 채웠으면 더 있을 수 있으니
-            // 일단 있다고 보고, 서버가 빈 구간을 주면 그때 false가 된다.
             if (!Array.isArray(raw) && raw?.hasOlder === undefined && turns.length >= SNAP_TURNS_MAX) c.hasOlder = true;
             c.windowReplaced = false;
             c.latestKey = turns.length ? C.turnKeyOf(turns[turns.length - 1]) : "";
@@ -139,7 +126,6 @@
 
     for (const topic of ["bots", "folders", "conversations", "settings", "turns", "current", "todos"]) C.on(topic, scheduleSnapshot);
 
-    // 탭을 닫거나 백그라운드로 보낼 때 대기 중인 스냅샷을 놓치지 않는다.
     document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "hidden" && snapTimer) {
             clearTimeout(snapTimer);

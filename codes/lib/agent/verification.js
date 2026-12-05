@@ -62,7 +62,7 @@ export function resolveVerificationMode(agent, config = loadUserConfig()) {
     return normalizeVerificationMode(config?.verificationMode);
 }
 
-export function claimsCompletion(text) {
+function claimsCompletion(text) {
     const value = String(text || "")
         .replace(/```[\s\S]*?```/g, " ")
         .replace(/`[^`]*`/g, " ");
@@ -206,7 +206,7 @@ function normalizeIssue(issue) {
     return { type, summary };
 }
 
-export function parseVerificationReply(text, language = "en") {
+function parseVerificationReply(text, language = "en") {
     const raw = String(text || "")
         .trim()
         .replace(/^```(?:json)?\s*/i, "")
@@ -232,18 +232,7 @@ export function parseVerificationReply(text, language = "en") {
 
 export function sanitizeVerification(value) {
     if (!value || !["passed", "failed", "error"].includes(value.status)) return null;
-    const issues = Array.isArray(value.issues)
-        ? value.issues
-              .map((issue) => {
-                  const type = ISSUE_TYPES.has(issue?.type) ? issue.type : "other";
-                  const summary = String(issue?.summary || "")
-                      .trim()
-                      .slice(0, MAX_SUMMARY_CHARS);
-                  return summary ? { type, summary } : null;
-              })
-              .filter(Boolean)
-              .slice(0, MAX_ISSUES)
-        : [];
+    const issues = Array.isArray(value.issues) ? value.issues.map(normalizeIssue).filter(Boolean).slice(0, MAX_ISSUES) : [];
     return {
         status: value.status,
         issues: value.status === "passed" ? [] : issues,

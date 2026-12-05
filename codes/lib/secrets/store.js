@@ -1,6 +1,3 @@
-// 시크릿 금고: 비밀번호·API 키·토큰을 모델에 보여 주지 않고 도구 실행 때만 쓰게 한다.
-// 값은 AES-256-GCM으로 암호화해 USER_DIR/secrets.json에 두고, 키는 .secret-key(0600)에 따로 둔다.
-// 시크릿은 UUID로 식별하고, 사용자가 붙인 이름은 표시용이다. 이름과 id만 모델에 노출되고 값은 API로도 내려주지 않는다(쓰기 전용).
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -77,7 +74,6 @@ function validateValue(value) {
     if (value.length > MAX_SECRET_LENGTH) throw new SecretError("value_too_long");
 }
 
-// 이름은 모델이 구분하는 단서이므로 대소문자 무시로 겹치지 않게 한다.
 function assertNameFree(store, name, exceptId) {
     const key = name.toLowerCase();
     for (const [id, e] of Object.entries(store.secrets)) {
@@ -85,7 +81,6 @@ function assertNameFree(store, name, exceptId) {
     }
 }
 
-// id와 이름만 돌려준다. 값은 절대 포함하지 않는다.
 export function listSecrets() {
     return Object.entries(readStore().secrets)
         .map(([id, e]) => ({ id, name: e?.name || "", updatedAt: e?.updatedAt || null, ...(e?.once === true ? { once: true } : {}) }))
@@ -100,7 +95,6 @@ export function findSecretIdByName(name) {
     return listSecrets().find((s) => s.name.toLowerCase() === key)?.id || null;
 }
 
-// 새 시크릿을 만든다(id 생성). 만든 id를 돌려준다. once는 인증 코드 같은 일회용 값 표시로, 턴이 끝나면 지운다.
 export function createSecret({ name, value, once = false }) {
     const store = readStore();
     const cleanName = normalizeName(name);
@@ -112,7 +106,6 @@ export function createSecret({ name, value, once = false }) {
     return id;
 }
 
-// name/value 중 넘긴 것만 바꾼다. 값을 안 넘기면 기존 값을 유지한다.
 export function updateSecret(id, { name, value }) {
     const store = readStore();
     const prev = store.secrets[id];
@@ -130,7 +123,6 @@ export function updateSecret(id, { name, value }) {
     writeStore(store);
 }
 
-// 일회용 시크릿을 지운다. ids를 넘기면 그중 일회용인 것만, 안 넘기면(시작할 때 지난 실행이 남긴 것) 전부. 지운 개수를 돌려준다.
 export function deleteOnceSecrets(ids = null) {
     const store = readStore();
     const only = ids ? new Set(ids) : null;
@@ -154,7 +146,6 @@ export function deleteSecret(id) {
 
 let valuesCache = null;
 
-// 복호화된 [{id, name, value}]. 도구 실행·마스킹에서만 쓰며 프로세스 밖으로 내보내지 않는다.
 export function getSecretValues() {
     if (valuesCache) return valuesCache;
     const out = [];
@@ -170,14 +161,12 @@ export function getSecretValues() {
     return out;
 }
 
-// 모델이 금고 파일을 직접 읽거나 고치지 못하게 막을 때 쓰는 경로 판별.
 export function isSecretStorePath(resolvedPath) {
     if (!resolvedPath) return false;
     const p = path.resolve(resolvedPath);
     return p === SECRETS_FILE || p === SECRET_KEY_FILE || p.startsWith(`${SECRETS_FILE}.tmp-`) || p.startsWith(`${SECRET_KEY_FILE}.tmp-`);
 }
 
-// 셸 명령 문자열이 금고 파일을 언급하는지 본다(우회가 쉬운 보조 방어선이다).
 export function commandTouchesSecretStore(command) {
     const text = String(command || "");
     return text.includes(SECRETS_FILE) || text.includes(SECRET_KEY_FILE) || /secrets\.json|\.secret-key/.test(text);

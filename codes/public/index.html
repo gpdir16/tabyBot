@@ -14,18 +14,17 @@
         <link rel="apple-touch-icon" href="/assets/icons/icon-192-maskable.png" />
         <title>tabyBot</title>
         <link rel="stylesheet" href="assets/vendor/highlight-github-dark.min.css" />
-        <!-- 지연 로드(터미널 탭을 열 때 ui/computer/terminal.js가 주입): 브라우저는 모르는 rel을 무시한다 -->
+        <!-- 브라우저는 모르는 rel을 무시한다. 터미널 탭을 열 때 terminal.js가 실제로 불러온다. -->
         <link rel="lazy-style" data-group="xterm" href="assets/vendor/xterm/xterm.css" />
         <link rel="lazy-script" data-group="xterm" href="assets/vendor/xterm/xterm.js" />
         <link rel="lazy-script" data-group="xterm" href="assets/vendor/xterm/xterm-addon-fit.js" />
         <link rel="stylesheet" href="assets/css/app.css" />
-        <!-- 벤더 라이브러리: UMD/IIFE 전역(marked / DOMPurify / hljs). 모듈 스크립트보다 먼저 로드 -->
+        <!-- marked, DOMPurify, hljs는 전역 스크립트라 앱 스크립트보다 먼저 로드한다. -->
         <script src="assets/vendor/marked.umd.min.js"></script>
         <script src="assets/vendor/purify.min.js"></script>
         <script src="assets/vendor/highlight.min.js"></script>
     </head>
     <body data-space="chat">
-        <!-- 인라인 SVG 아이콘 스프라이트 (외부 아이콘 폰트 금지) -->
         <svg xmlns="http://www.w3.org/2000/svg" style="display: none" aria-hidden="true">
             <symbol id="i-plus" viewBox="0 0 24 24">
                 <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
@@ -455,28 +454,20 @@
         </svg>
 
         <div id="app">
-            <!-- 스페이스 막대: 버튼은 등록된 스페이스에서 만든다(ui/spaces/main.js).
-                 데스크톱은 왼쪽 레일, 휴대폰은 화면 아래 막대다. -->
             <nav id="spaces" data-i18n-aria="spaces">
                 <div class="pblur flip" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
                 <div class="space-bar">
-                    <!-- 검색은 스페이스가 아니고 ⌘K 오버레이다(ui/search.js). 스페이스 버튼은 이 앞에 붙는다 -->
                     <button id="btnSearch" class="space" data-i18n-tip="search" data-i18n-aria="search">
                         <svg class="icon"><use href="#i-search" /></svg>
                     </button>
                 </div>
-                <!-- 사이드바 접기: 레일 맨 아래. 띄지 않는 자리라 스페이스 버튼과 섞이지 않는다 -->
                 <button id="btnCollapse" class="btn-icon" data-i18n-tip="collapse" data-i18n-aria="collapse" aria-expanded="true">
                     <svg class="icon"><use href="#i-chevron-left" /></svg>
                 </button>
             </nav>
 
-            <!-- 스페이스 판: 스페이스마다 자기 판을 가지고, 창(.win-host)도 판 안에 산다.
-                 판은 내용을 지우지 않고 감추기만 하므로 스크롤과 입력, 열린 창이 그대로 남는다. -->
             <div id="spaceHost">
-                <!-- 채팅: 대화 목록 + 대화 -->
                 <section class="pane" data-pane="chat">
-                    <!-- ── 사이드바(대화 목록) ─────────────────────────── -->
                     <aside id="sidebar" data-i18n-aria="sidebar">
                         <div class="sb-top">
                             <span class="logo-word">tabyBot</span>
@@ -485,7 +476,6 @@
                             </button>
                         </div>
 
-                        <!-- 폴더 탭 줄: 폴더는 여기서 고르고, 새로 만들기는 오른쪽 + 메뉴에서 한다 -->
                         <div class="sb-tabs-row">
                             <div id="folderTabs" class="sb-tabs" role="tablist" data-i18n-aria="folders"></div>
                         </div>
@@ -494,7 +484,6 @@
                         <div id="sbResize" class="sb-resize" aria-hidden="true"></div>
                     </aside>
 
-                    <!-- ── 메인(대화) ─────────────────────────────── -->
                     <div id="sbScrim" class="sb-scrim"></div>
                     <main id="main">
                         <header id="header" class="hdr">
@@ -516,7 +505,6 @@
                             <svg class="icon icon-sm"><use href="#i-arrow-down" /></svg>
                         </button>
 
-                        <!-- 입력 도크: 스페이스가 바꾸면 #composerWrap이 이 자리로 옮겨 온다 -->
                         <div id="composerDock" class="pane-dock">
                             <div id="composerWrap">
                                 <div class="pblur flip" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -548,9 +536,6 @@
                     </main>
                 </section>
 
-                <!-- 검색 오버레이(⌘K): 본문은 ui/search.js가 #overlayRoot에 만든다 -->
-
-                <!-- 할 일 -->
                 <section class="pane" data-pane="todos">
                     <div class="pane-main">
                         <header class="hdr pane-hdr">
@@ -564,7 +549,6 @@
                     </div>
                 </section>
 
-                <!-- 컴퓨터: 봇의 컴퓨터 한 대(화면 스트림, 파일, 터미널). 에이전트와 묶이지 않는다 -->
                 <section class="pane" data-pane="computer">
                     <div class="pane-main">
                         <header id="cmpHeader" class="hdr pane-hdr">
@@ -577,24 +561,16 @@
                     </div>
                 </section>
 
-                <!-- 설정: 설정 창들이 이 판을 채운다 -->
                 <section class="pane" data-pane="settings"></section>
             </div>
         </div>
 
-        <!-- 온보딩: 초기 설정이 안 된 경우에만 앱 전체를 덮는 전용 페이지 -->
         <section id="onboardingPage" class="onb-page" hidden aria-labelledby="onbTitle" tabindex="-1"></section>
 
-        <!-- 오버레이 / 토스트 -->
         <div id="overlayRoot"></div>
         <div id="toasts" role="status" aria-live="polite"></div>
 
-        <!--
-  스크립트 로딩: 전역 네임스페이스(Taby)를 공유하는 클래식 스크립트 체인.
-  Chrome은 file://에서 ES module 로드를 CORS로 차단하므로, file:// 직접 실행을
-  보장하기 위해 IIFE + 네임스페이스 패턴을 사용한다(빌드 도구 없음 유지).
-  의존성 순서는 유틸/i18n, 상태, API, 마크다운, SSE, UI, 부트다.
--->
+        <!-- Chrome은 file://에서 ES module을 CORS로 막는다. 전역 Taby를 공유하는 클래식 스크립트로 로드하며 순서가 의존 관계를 정의한다. -->
         <script src="assets/js/util.js"></script>
         <script src="assets/js/dom.js"></script>
         <script src="assets/js/i18n/en.js"></script>

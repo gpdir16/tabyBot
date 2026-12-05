@@ -1,9 +1,6 @@
-// 할 일 항목: 공개 모양, 조회·추가·수정·완료·재개·삭제.
 import { agentColor, getAgent } from "../../agents-store.js";
 import { MAX_ITEMS, MAX_PROMPT, MAX_RUNS, MAX_TITLE, STATUSES, clip, lastRecovery, newId, openCount, readStore, writeStore } from "./persist.js";
 import { applyWhen, bumpNextRun, describeTodoWhen, isPeriodDone, pendingSlotDelivered, resolveWhen } from "./when.js";
-
-// ── 클라이언트와 프롬프트에 내보내는 할 일·제안의 공개 모양. ──
 
 const RUNNING_STALE_MS = 30 * 60 * 1000;
 
@@ -19,7 +16,6 @@ function agentBrief(id) {
     return { id: agent.id, name: agent.name, color: agentColor(agent.id) };
 }
 
-// 실행 주체: assignee가 우선이고, 없으면 봇 소유 리스트(list !== "user")의 주인 봇.
 export function executorIdOf(item) {
     if (!item) return null;
     if (item.assigneeId) return item.assigneeId;
@@ -70,8 +66,6 @@ export function publicSuggestion(row) {
         agentColor: agent?.color || "#0a84ff",
     };
 }
-
-// ── 할 일 항목의 조회·추가·수정·완료·재개·삭제. ──
 
 export function listTodos() {
     const store = readStore();
@@ -144,7 +138,6 @@ export function addTodo(input = {}) {
     return { item: publicTodo(item) };
 }
 
-// 수정 기록: 무엇이 바뀌었는지(changed)와 바뀐 항목 이름(fields)을 모은다.
 class Edit {
     constructor() {
         this.changed = false;
@@ -157,7 +150,6 @@ class Edit {
     }
 }
 
-// 아래 apply* 함수는 patch의 한 항목을 item에 반영한다. 거절할 때는 오류 코드를 돌려주고, 아니면 undefined.
 function applyTitle(item, patch, edit) {
     if (patch.title == null) return undefined;
     const title = clip(patch.title, MAX_TITLE);
@@ -244,7 +236,6 @@ function applySchedule(item, patch, edit, opts) {
     if (!wantsWhen) return undefined;
     const when = resolveWhen(patch, item, opts.whenMode || "update");
     if (when.error) return when.error;
-    // 실제로 바뀌는 경우에만 적용한다(같은 값을 다시 보낸 것은 수정으로 치지 않는다).
     const probe = { ...item };
     applyWhen(probe, when);
     if (scheduleSignature(probe) !== scheduleSignature(item)) {
@@ -256,7 +247,6 @@ function applySchedule(item, patch, edit, opts) {
     return undefined;
 }
 
-// 지금 바로 실행되도록 당긴다: 켜고, 끝난 항목은 다시 열고, 다음 실행 시각을 과거로 둔다.
 function applyFireImmediately(item, edit) {
     item.enabled = true;
     if (item.status === "done") {
@@ -284,7 +274,6 @@ export function updateTodo(id, patch = {}, opts = {}) {
         const error = apply(item, patch, edit, opts);
         if (error) return { error };
     }
-    // 봇 소유 항목은 반드시 트리거(스케줄)가 있어야 한다. 해제 불가.
     if ((item.list || "user") !== "user" && (!item.kind || item.kind === "none")) return { error: "schedule_required" };
     if (item.status === "done" && item.nextRunAt != null) {
         item.nextRunAt = null;

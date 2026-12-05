@@ -1,7 +1,4 @@
-/* tabyBot 웹 클라이언트: 할 일 캘린더 뷰.
-   일회성(at) 항목만 월간 그리드의 날짜 셀에 놓고, 반복(every/cron) 항목은 아래 배지 목록에 둔다.
-   일정이 없는 항목도 아래 목록에 남겨 리스트 뷰와 항목 수가 어긋나지 않게 한다.
-   날짜는 서버 시간대 기준이다(리스트의 시각 표기와 같은 기준). */
+/* tabyBot 웹 클라이언트: 할 일 캘린더 뷰. */
 ((T) => {
     "use strict";
 
@@ -9,7 +6,6 @@
     const C = T.todosCtx;
     const t = (k, v) => T.i18n.t(k, v);
 
-    // 보고 있는 달(서버 시간대 기준). 처음 열 때는 이번 달.
     let cursor = null;
 
     const pad = (n) => String(n).padStart(2, "0");
@@ -66,7 +62,6 @@
             byDay.get(key).push(item);
         }
 
-        // 달의 날짜 계산은 UTC 축으로 한다(달력 격자 자체는 시간대와 무관한 날짜 배열).
         const first = new Date(Date.UTC(y, m - 1, 1));
         const startOffset = first.getUTCDay(); // 일요일 시작
         const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
@@ -88,7 +83,6 @@
         });
 
         const grid = T.h("div", { class: "td-cal-grid", role: "grid" });
-        // 요일 머리: 서비스 로케일의 요일 이름(일~토)
         const weekBase = new Date(Date.UTC(2024, 0, 7)); // 일요일
         for (let w = 0; w < 7; w += 1) {
             const label = T.time.format(new Date(weekBase.getTime() + w * 86400000), { weekday: "short" });

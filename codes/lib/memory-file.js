@@ -6,6 +6,7 @@ import { agentMemoryDir, agentMemoryPath, ensureAgentMemory } from "./agents-sto
 
 const MEMORY_PATH = path.join(USER_DIR, "memory.md");
 const MEMORY_TEMPLATE_PATH = path.join(TEMPLATES_USER_DIR, "memory.md");
+const EMPTY_MEMORY_FILES_HINT = "- (none yet. Create files under this agent's memory/ folder)";
 
 function defaultMemoryContent() {
     if (fs.existsSync(MEMORY_TEMPLATE_PATH)) {
@@ -40,7 +41,7 @@ export function readAgentMemoryFile(agentId) {
 export function formatAgentMemoryFilesListForPrompt(agentId) {
     if (!agentId) return "";
     const dir = agentMemoryDir(agentId);
-    if (!fs.existsSync(dir)) return "- (none yet. Create files under this agent's memory/ folder)";
+    if (!fs.existsSync(dir)) return EMPTY_MEMORY_FILES_HINT;
     const items = fs
         .readdirSync(dir)
         .filter((f) => f.endsWith(".md"))
@@ -50,7 +51,7 @@ export function formatAgentMemoryFilesListForPrompt(agentId) {
             const short = summary.length > 120 ? `${summary.slice(0, 120)}…` : summary;
             return `- **${name.replace(/\.md$/, "")}**: ${short}`;
         });
-    if (!items.length) return "- (none yet. Create files under this agent's memory/ folder)";
+    if (!items.length) return EMPTY_MEMORY_FILES_HINT;
     return items.join("\n");
 }
 

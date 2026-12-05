@@ -1,4 +1,3 @@
-/* tabyBot 웹 클라이언트: 컨텍스트 메뉴 상태·상수와 메뉴 내용 만들기. */
 ((T) => {
     "use strict";
 
@@ -8,64 +7,62 @@
 
     const LONG_PRESS_MS = 400;
 
-    const PRESS_FEEDBACK_MS = 110; // 이 시간 뒤부터 대상이 눌려 보인다(스크롤 시작과 헷갈리지 않게)
+    const PRESS_FEEDBACK_MS = 110;
 
     const LONG_PRESS_MOVE_PX = 10;
 
-    const CLOSE_MS = 280; // 닫힘 전환(최대 220ms)이 다 끝난 뒤에 걷어 낸다. 중간에 끊기면 덜컥거린다
+    const CLOSE_MS = 280;
 
-    const PANE_MS = 280; // 하위 메뉴 전환(app.css의 .ctx-pane 전환 시간과 같게)
+    const PANE_MS = 280;
 
     const PANE_SHIFT_PCT = 100;
 
     const SHEET_MARGIN = 12;
 
-    const PRESS_SCALE = 0.96; // app.css의 .ctx-pressing과 같게
+    const PRESS_SCALE = 0.96;
 
-    const LIFT_MARGIN = 8; // 들어 올린 카드와 화면 가장자리 사이
+    const LIFT_MARGIN = 8;
 
-    const LIFT_GAP = 8; // 카드와 메뉴 사이
+    const LIFT_GAP = 8;
 
-    const LIFT_RADIUS = 14; // 모서리가 없는 대상(목록 행)을 카드로 띄울 때
+    const LIFT_RADIUS = 14;
 
-    const LIFT_MIN_H = 72; // 긴 메시지를 잘라 보여 줄 때의 최소 높이
+    const LIFT_MIN_H = 72;
 
-    const ANDROID_DUP_MS = 1200; // 길게 누르기 직후 OS가 쏘는 contextmenu는 같은 제스처다
+    const ANDROID_DUP_MS = 1200;
 
     const EDITABLE = "input, textarea, [contenteditable]";
 
     const providers = [];
 
-    const attached = new WeakMap(); // 엘리먼트 → 항목 배열(또는 그것을 돌려주는 함수)
+    const attached = new WeakMap();
 
-    const itemOf = new WeakMap(); // 버튼 엘리먼트 → 항목
+    const itemOf = new WeakMap();
 
     C.layer = null;
 
     C.menuEl = null;
 
-    C.cur = null; // { spec, sheet, stack: [항목 배열…], pane, lift, at }
+    C.cur = null;
 
     C.openedAt = 0;
 
     C.openedByPress = false;
 
-    C.lp = null; // 진행 중인 길게 누르기 { x, y, target, spec }
+    C.lp = null;
 
     C.lpTimer = 0;
 
     C.fbTimer = 0;
 
-    C.sliding = false; // 시트 위에 손가락이 붙어 있는 동안(강조가 손가락을 따라간다)
+    C.sliding = false;
 
-    C.slideFrom = "press"; // 그 터치가 시작된 곳: "press"(길게 누른 그 손가락) | "menu" | "backdrop"
+    C.slideFrom = "press";
 
     C.hl = null;
 
-    C.suppressClick = false; // 길게 눌러 연 뒤 손을 떼며 오는 합성 클릭 억제
+    C.suppressClick = false;
 
-    /* ── 햅틱 ───────────────────────────────────────────────── */
-    // Android는 진동 API, iOS Safari는 switch 체크박스 토글이 내는 시스템 햅틱을 쓴다.
     C.hapticLabel = null;
 
     function haptic() {
@@ -86,7 +83,6 @@
         }
     }
 
-    /* ── 닫기 ───────────────────────────────────────────────── */
     function close(instant) {
         if (!C.layer) return;
         const el = C.layer;
@@ -103,15 +99,12 @@
         spec.anchor?.setAttribute("aria-expanded", "false");
         const done = () => {
             el.remove();
-            // 들어 올린 복제본이 사라진 뒤에 원본을 다시 보인다(겹쳐 보이지 않게).
             if (state.lift) spec.source.classList.remove("ctx-source-hidden");
         };
         if (instant) done();
         else {
             el.classList.remove("in");
             el.classList.add("closing");
-            // 들어 올린 대상은 원래 자리·크기·모서리로 내려앉는다. 다 내려앉은 뒤 원본과 바꿔치기해야
-            // 이음매가 보이지 않는다.
             if (state.lift) {
                 const lift = state.lift;
                 lift.el.style.transform = "";
@@ -126,7 +119,7 @@
     }
 
     function onDocPointer(e) {
-        if (!C.layer || C.cur.sheet) return; // 시트는 레이어가 화면을 덮고 스스로 닫는다
+        if (!C.layer || C.cur.sheet) return;
         if (C.menuEl.contains(e.target) || C.cur.spec.anchor?.contains(e.target)) return;
         close();
     }
@@ -149,10 +142,9 @@
     }
 
     function onResize() {
-        close(true); // 회전/키보드로 좌표가 바뀌면 들어 올린 대상과 메뉴 위치가 어긋난다
+        close(true);
     }
 
-    /* ── 메뉴 내용 ──────────────────────────────────────────── */
     function itemEl(it) {
         const right = it.checked ? T.icon("check", "ctx-check") : it.children ? T.icon("chevron", "ctx-more") : it.icon ? T.icon(it.icon) : null;
         const el = T.h(
@@ -179,8 +171,6 @@
         return T.h("div", { class: "ctx-pane" }, kids);
     }
 
-    // 스택 맨 위의 항목들을 보여 준다. dir: 0 = 처음, +1 = 하위 메뉴로(새 내용이 오른쪽에서),
-    // -1 = 뒤로(새 내용이 왼쪽에서). 전환 중에는 두 내용이 함께 미끄러지고 메뉴 높이가 따라 변한다.
     function showPane(dir) {
         const prev = C.cur.pane;
         const pane = buildPane();
@@ -202,7 +192,7 @@
         C.layout(toH);
         void C.menuEl.offsetWidth;
         C.menuEl.style.height = `${toH}px`;
-        pane.style.removeProperty("--ctx-dx"); // 제자리로 미끄러져 들어온다
+        pane.style.removeProperty("--ctx-dx");
         setTimeout(() => {
             prev.remove();
             if (C.cur?.pane !== pane) return;
@@ -221,8 +211,6 @@
             C.cur.stack.push((typeof it.children === "function" ? it.children() : it.children) || []);
             showPane(1);
         } else {
-            // 화면을 바꾸는 항목(defer)은 메뉴가 다 닫힌 뒤 실행한다. 들어 올린 카드가 새 화면 위에
-            // 남거나 전환 애니메이션과 겹치지 않게. 그 밖(복사 등)은 사용자 제스처 안에서 바로 실행한다.
             const sheet = C.cur.sheet;
             const wait = close();
             if (it.defer && sheet) setTimeout(() => it.onSelect?.(), wait);
@@ -232,7 +220,6 @@
         if (!C.cur.sheet) C.cur.pane.querySelector(".ctx-item")?.focus({ preventScroll: true });
     }
 
-    // 다른 화면 요소(경고창 버튼 등)도 같은 햅틱을 쓴다.
     T.haptic = haptic;
 
     C.LONG_PRESS_MS = LONG_PRESS_MS;

@@ -111,7 +111,6 @@ export function registerComputerFileWriteRoutes(router) {
             try {
                 const stat = statOrNull(source);
                 if (!source || !stat) throw opError("not_found");
-                // 복사는 원본을 바꾸지 않으므로 앱 루트 자체도 원본이 될 수 있다.
                 assertWritable(source, { allowProtected: mode === "copy" });
                 assertWritable(dest);
                 if (stat.isDirectory() && (dest === source || dest.startsWith(`${source}${path.sep}`))) {
@@ -137,7 +136,6 @@ export function registerComputerFileWriteRoutes(router) {
         ctx.json200({ done, errors, mode, trash: trashState() });
     });
 
-    // mtime을 함께 보내면 그 사이 디스크에서 바뀐 파일을 덮어쓰지 않는다.
     router.add("POST", "/api/computer/files/write", async (ctx) => {
         const body = await ctx.json().catch(() => ({}));
         const full = resolveIncoming(body?.path);
@@ -169,7 +167,6 @@ export function registerComputerFileWriteRoutes(router) {
         }
     });
 
-    // 이름은 X-File-Name 헤더로 받는다(채팅 첨부와 같은 방식).
     router.add("POST", "/api/computer/files/upload", async (ctx) => {
         const dir = resolveIncoming(ctx.query.path);
         if (!dir || !statOrNull(dir)?.isDirectory()) return ctx.json404();
@@ -181,7 +178,6 @@ export function registerComputerFileWriteRoutes(router) {
         }
         const name = uniqueName(dir, sanitizeUploadName(originalName));
         const target = path.join(dir, name);
-        // 반쯤 쓴 파일이 폴더에 남지 않게 임시 이름에 받고 마지막에 바꾼다.
         const tmp = path.join(dir, `.upload-${process.pid}-${Date.now().toString(36)}-${Math.random().toString(16).slice(2)}`);
         let size = 0;
         const limiter = new Transform({

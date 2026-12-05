@@ -1,11 +1,8 @@
-// 에이전트 실행 상태(배정·대기·완료·재조정)와 시스템 프롬프트용 할 일 목록.
 import crypto from "node:crypto";
 import { MAX_REASON, MAX_RUNS, clip, readStore, writeStore } from "./persist.js";
 import { executorIdOf, isRunning, listTodos, publicTodo } from "./items.js";
 import { bumpNextRun, pendingSlotDelivered } from "./when.js";
 import { getUserTodosEnabled } from "../../user-settings.js";
-
-// ── 에이전트 실행 상태(배정·대기·완료·재조정). ──
 
 export function dispatchTodoRun(id, { advance = true, manual = false } = {}) {
     const store = readStore();
@@ -111,7 +108,6 @@ export function markTodoRun(id, { error = null, token = null, silent = false } =
     item.runs = [...(Array.isArray(item.runs) ? item.runs : []), { at: item.lastRunAt, silent: Boolean(silent), error: error || null }].slice(
         -MAX_RUNS,
     );
-    // 수동 실행(테스트 run): 슬롯/상태를 소비하지 않고 기록만 남긴다.
     if (running?.manual) {
         if (error && error !== "stopped_by_user") item.lastError = { at: item.lastRunAt, message: clip(error, 300) };
         else if (!error) item.lastError = null;
@@ -170,8 +166,6 @@ export function reconcileRuns() {
     return changed;
 }
 
-// ── 시스템 프롬프트에 넣을 할 일 목록 문자열. ──
-
 export function formatTodosForPrompt(agentId) {
     const { items, suggestions } = listTodos();
     const userOn = getUserTodosEnabled();
@@ -194,8 +188,6 @@ export function formatTodosForPrompt(agentId) {
         const who = row.agentName || row.agentId || "agent";
         return `- [${row.kind}] ${row.title || row.targetId}, ${who}${row.reason ? `: ${row.reason}` : ""}`;
     });
-    // 실행할 때마다 바뀌는 값(마지막 실행 시각, 실행 중 표시)은 넣지 않는다. 넣으면 자동화가 돌 때마다 이 목록이 바뀌어
-    // 다음 턴에 갱신 블록이 붙는다. 필요하면 todo_list가 돌려준다.
     const jobLines = jobs.map((row) => {
         const when = row.when ? ` · ${row.when}` : "";
         const paused = row.enabled === false ? " · paused" : "";

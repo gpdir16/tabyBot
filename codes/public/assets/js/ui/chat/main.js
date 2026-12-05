@@ -1,4 +1,3 @@
-/* tabyBot 웹 클라이언트: 대화 열기, 읽음 처리, 헤더, 이벤트 구독. */
 ((T) => {
     "use strict";
 
@@ -10,16 +9,12 @@
     const hdrAvatar = document.getElementById("hdrAvatar");
     const hdrName = document.getElementById("hdrName");
     const hdrNameWrap = hdrName?.parentElement;
-    // 헤더 아이콘을 손가락으로 눌렀는지. 손가락은 시트, 마우스는 버튼 아래 메뉴로 연다.
     let hdrTouchedWithTouch = false;
 
-    /* ── 대화 열기 ──────────────────────────────────────────── */
     const REVALIDATE_AFTER_MS = 3000;
 
-    // 할 일·컴퓨터 페이지는 자기 경로를 쓰므로, 채팅이 주소를 덮어쓰면 안 된다.
     const OTHER_ROUTE_RE = /^\/(?:t(?:\/|$)|c\/)/;
 
-    // 주소를 /a/<uuid>?m=&q= 로 맞춘다. 다른 페이지가 열려 있으면 건드리지 않는다.
     function syncUrlForChat(id, params) {
         if (OTHER_ROUTE_RE.test(location.pathname)) return;
         const bot = id ? state.chatByUuid(String(id)) : null;
@@ -31,8 +26,6 @@
         T.util.replaceUrl(path + (query ? `?${query}` : ""));
     }
 
-    // 캐시는 낡았을 수 있다. 방금 받은 게 아니면 서버 정본으로 재검증한다.
-    // 내용이 같으면 refreshTurns가 재렌더를 건너뛴다.
     async function revalidateConversation(id) {
         const c = state.conv(id);
         if (c.loaded && Date.now() - (c.fetchedAt || 0) <= REVALIDATE_AFTER_MS) return;
@@ -49,17 +42,12 @@
         open._token = token;
         state.setCurrent(id == null ? null : String(id));
         syncUrlForChat(id, o.params);
-        // 로컬 스냅샷에 이 대화의 최근 메시지가 있으면 서버를 기다리지 않고 바로 그린다.
         const cached = id != null && Boolean(state.conv(id)?.loaded && state.conv(id)?.turns?.length);
 
-        // 먼저 그린다. 캐시된 턴이 있으면 그대로, 없으면 빈 스레드. 로드를 기다렸다 그리면
-        // 그동안 이전 대화가 화면에 남아 "다른 대화가 떴다가 바뀌는" 것처럼 보인다.
-        // 그 대화에서 마지막으로 보던 위치로 돌아간다. 기억이 없으면 하단.
         C.renderConversation(id != null ? C.scrollMem.get(String(id)) || null : null);
 
         if (id != null && !state.state.offline) {
             const revalidate = revalidateConversation(id);
-            // 캐시가 있으면 서버 동기화는 백그라운드로 보낸다. 없을 때만 기다린다.
             if (!cached) {
                 await revalidate;
                 state.startOlderPrefetch?.(String(id));
@@ -67,9 +55,8 @@
                 void revalidate.finally(() => state.startOlderPrefetch?.(String(id)));
             }
         }
-        if (open._token !== token) return; // 로드 중 다른 대화로 전환됨
+        if (open._token !== token) return;
 
-        // 1회성 파라미터 적용: 특정 메시지 이동(m)
         if (o.params?.m != null) {
             C.revealIndex(Number(o.params.m));
             requestAnimationFrame(() => {
@@ -78,7 +65,6 @@
         }
     }
 
-    // 검색 결과 등에서 특정 메시지로 점프: 찾으면 중앙으로 스크롤하고 하이라이트.
     function scrollToMessage(selector) {
         const el = thread.querySelector(selector);
         if (!el) return false;
@@ -88,14 +74,10 @@
         return true;
     }
 
-    // 검색 결과를 클릭하면 그 대화를 열고 서버 인덱스(턴/메시지)의 행으로 이동한다.
-    // 다른 스페이스를 보고 있었어도 채팅 스페이스로 돌아간다. 열린 창들은 그대로 둔다.
     async function openMessageTarget(convId, t, m) {
         const target = `/a/${encodeURIComponent(convId)}`;
         if (location.pathname !== target) T.util.pushUrl(target);
-        // renderRoute가 채팅 스페이스로 옮기고 그 대화를 연다.
         await T.app?.renderRoute?.();
-        // 구간 화면은 최근 턴만 갖고 있어 옛 검색 결과의 인덱스가 없다. 점프할 때만 전체를 받는다.
         const targetConv = state.conv(convId);
         if (targetConv && targetConv.windowed !== false) {
             try {
@@ -105,10 +87,8 @@
             }
         }
         const sel = `[data-t="${Number(t)}"][data-m="${Number(m)}"]`;
-        // 라우트 전환과 대화 로드가 비동기라 행이 생길 때까지 짧게 기다린다.
         for (let i = 0; i < 40; i++) {
             if (scrollToMessage(sel)) return true;
-            // 오래된 메시지는 아직 그려지지 않았을 수 있음.
             if (state.state.currentId === String(convId)) C.revealTurnMessage(Number(t), Number(m));
             if (scrollToMessage(sel)) return true;
             await new Promise((r) => setTimeout(r, 100));
@@ -116,8 +96,6 @@
         return false;
     }
 
-    // SSE 재접속 직후 서버 스냅샷과 맞춘다.
-    // 정본은 서버 히스토리: refreshTurns가 실행 중 live/중간 발화와 병합해 적용한다.
     async function refreshCurrent() {
         const id = state.state.currentId;
         if (!id) return;
@@ -128,9 +106,6 @@
         }
     }
 
-    /* ── 읽음 처리 ──────────────────────────────────────────── */
-    // 사용자가 지금 이 대화를 실제로 보고 있는가: 현재 대화이고, 채팅 화면이 떠 있고
-    // (모바일은 목록이 아닌 채팅 패널), 탭이 보이는 상태.
     const mobileMq = window.matchMedia("(max-width: 860px)");
 
     function isViewing(id) {
@@ -138,7 +113,6 @@
         return !mobileMq.matches || document.body.classList.contains("mobile-chat");
     }
 
-    // 보고 있는 대화에 안 읽은 발화가 있으면 서버에 읽음으로 알린다(다른 기기 배지도 지워진다).
     const readInFlight = new Set();
 
     function syncRead() {
@@ -155,22 +129,17 @@
             .finally(() => readInFlight.delete(id));
     }
 
-    /* ── 헤더(봇 아바타/이름) ────────────────────────────────── */
     function refreshHeader() {
-        // 이 헤더는 채팅 판의 것이다. 할 일, 컴퓨터, 설정은 각자 판에 자기 헤더를 가진다.
         hdrAvatar.replaceChildren();
         hdrAvatar.classList.remove("group-wrap", "has-img");
         setHeaderInfo(false);
         const bot = T.state.currentChat();
         const name = bot ? bot.name : "";
-        // 그룹 대화방에는 봇 컴퓨터가 없다. 헤더의 컴퓨터 버튼을 자리는 둔 채 감춘다.
         document.body.classList.toggle("group-chat", Boolean(bot?.isGroup));
-        // 창 제목: 채팅 판이 보일 때만 쓴다(다른 판은 그 판의 이름을 제목으로 쓴다).
         if (T.spaces?.space?.() === "chat") document.title = name ? `${name} · tabyBot` : "tabyBot";
         const groupWrap = Boolean(bot?.isGroup && !bot.avatar);
         hdrAvatar.classList.toggle("group-wrap", groupWrap);
         if (groupWrap) {
-            // 사진이 없는 그룹 대화방: 멤버 아바타를 겹친 묶음. 바탕은 비워 두고 묶음이 칸을 채운다.
             hdrAvatar.append(T.groupAvatar(T.state.groupMembers(bot)));
             hdrAvatar.style.backgroundColor = "transparent";
         } else if (bot) {
@@ -184,7 +153,6 @@
         setHeaderInfo(Boolean(bot));
     }
 
-    // 대화방이 열려 있으면 헤더의 아바타와 이름을 눌러 활동/설정 메뉴를 연다(메신저처럼).
     function setHeaderInfo(on) {
         for (const el of [hdrAvatar, hdrNameWrap]) {
             if (!el) continue;
@@ -199,20 +167,16 @@
         }
     }
 
-    // 활동: 이 대화의 턴별 기록(모델·도구 호출, 토큰, 컨텍스트 사용량) 창.
     function openHeaderActivity() {
         if (T.computerUI?.isOpen?.() || T.todosUI?.isOpen?.()) return;
         T.chatInfo?.openActivity?.(T.state.currentChat());
     }
 
-    // 에이전트 편집: 이 대화 상대의 편집 화면.
-    // 에이전트는 설정 스페이스의 그 에이전트 편집 창을, 그룹은 그룹 정보 창(편집)을 연다.
     function openHeaderSettings(chat) {
         if (chat.isGroup) T.chatInfo?.open(chat);
         else if (chat.id) T.settingsUI?.open({ agentId: chat.id });
     }
 
-    // 헤더 아이콘: 턴 활동과 에이전트 편집 중에 고르게 한다(사이드바 + 버튼과 같은 메뉴).
     function headerMenuItems() {
         const chat = T.state.currentChat();
         if (!chat?.uuid) return [];
@@ -229,7 +193,6 @@
         else T.ctxmenu.open({ anchor: el, items });
     }
 
-    /* ── 구독 ───────────────────────────────────────────────── */
     function init() {
         for (const el of [hdrAvatar, hdrNameWrap]) {
             el?.addEventListener(
@@ -263,10 +226,8 @@
         state.on("settings", () => {
             refreshHeader();
         });
-        // 에이전트나 그룹 대화방이 바뀌면(이름, 색, 멤버) 헤더의 이름과 아바타도 다시 그린다.
         state.on("bots", refreshHeader);
 
-        // 서버 정본 갱신: 턴 순서/병합은 항상 서버 응답 기준으로 다시 그린다.
         state.on("turns", (p) => {
             if (p.id !== state.state.currentId) return;
             C.liveEls = null;
@@ -274,14 +235,12 @@
             C.updateJump();
         });
 
-        // 위로 올려 이전 구간을 받은 경우. 보던 위치를 앵커로 잡고 위에만 덧붙인다.
         state.on("turns_older", (p) => {
             if (p.id !== state.state.currentId) return;
             C.renderOlderTurns?.();
             C.updateJump();
         });
 
-        // 대기 메시지의 편집, 취소, 전달. 기록이 바뀌기 전에도 버블 표시를 바로 맞춘다.
         state.on("pending", (p) => {
             if (p.id !== state.state.currentId) return;
             C.renderConversation();
@@ -290,8 +249,6 @@
 
         state.on("turn_done", (p) => {
             if (p.id !== state.state.currentId) return;
-            // 라이브 DOM을 승격하지 않는다. 스트림이 없거나 비면 빈 껍데기만 남아
-            // 새로고침(서버 히스토리) 전까지 답이 안 보인다. 항상 turns 기준으로 그린다.
             C.liveEls = null;
             C.renderConversation();
             refreshHeader();
@@ -299,8 +256,6 @@
 
         state.on("conversations", syncRead);
         state.on("current", syncRead);
-        // 대화가 바뀌면 잠시 뒤 이전 구간 미리 받기를 시작한다. 서버 재검증(304 포함)이
-        // 끝난 뒤라야 hasOlder를 믿을 수 있어서 바로 부르지 않는다.
         state.on("current", (id) => {
             if (!id) return;
             setTimeout(() => state.startOlderPrefetch?.(String(id)), 800);
@@ -309,15 +264,11 @@
         T.i18n.onChange(() => {
             C.renderConversation();
         });
-        // 설정에서 시간대를 바꾸면 메시지 시각과 날짜 구분선을 다시 그린다.
         T.time.onChange(() => C.renderConversation());
         window.addEventListener("resize", () => C.fitBubblesIn(thread));
-        // 화면 전환(스페이스 이동, 설정 닫힘 등)으로 대화가 보이게 되면 읽음 처리한다.
-        // 스페이스는 화면을 지우지 않고 감추기만 하므로(visibility) 스크롤 위치는 되돌릴 것이 없다.
         new MutationObserver(() => {
             if (C.chatVisible()) syncRead();
         }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
-        // 숨김 복귀 시 버퍼된 스트림을 즉시 반영
         document.addEventListener("visibilitychange", () => {
             if (!document.hidden) {
                 const c = state.currentConv();

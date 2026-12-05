@@ -1,4 +1,3 @@
-/* tabyBot 웹 클라이언트: 터미널(xterm.js)과 특수키 바. */
 ((T) => {
     "use strict";
 
@@ -6,7 +5,6 @@
     const C = T.computerCtx;
     const t = (k, p) => T.i18n.t(k, p);
 
-    // 터미널 상태(xterm.js)
     C.termWs = null;
 
     let term = null;
@@ -21,13 +19,10 @@
 
     C.focusTermOnReady = false;
 
-    // 터미널 특수키 바의 스티키 수정자(다음 키 1회에 적용)
     let stickyCtrl = false;
 
     let stickyAlt = false;
 
-    /* ── 터미널 특수키 바(모바일 키보드가 열렸을 때만 표시) ── */
-    // 스티키 Ctrl/Alt: 누르면 켜지고 다음 키 하나에 적용된 뒤 꺼진다.
     const TERM_KEYS = [
         { label: "Esc", seq: "\x1b" },
         { label: "Ctrl", sticky: "ctrl" },
@@ -65,8 +60,6 @@
         syncStickyBtns();
     }
 
-    // 스티키 수정자를 시퀀스에 적용하고 소비한다(xterm 수정자 파라미터 규약:
-    // 1 + Shift? + Alt*2 + Ctrl*4: Shift는 모바일 키보드가 자체 처리).
     function consumeSticky(seq, kind) {
         let out = seq;
         if (stickyCtrl || stickyAlt) {
@@ -83,14 +76,12 @@
     }
 
     function buildTermKeys() {
-        // 채팅 입력 바와 같은 마크업: .composer > .composer-row, 내용만 특수키 버튼
         const row = T.h("div", { class: "composer-row" });
         const bar = T.h("div", { class: "composer cp-termkeys" }, [row]);
         for (const k of TERM_KEYS) {
             const btn = T.h("button", {
                 class: "cp-tk",
                 text: k.label,
-                // 포커스가 빠지면 가상 키보드와 함께 이 바도 닫힌다. 포커스 유지 필수.
                 onpointerdown: (e) => e.preventDefault(),
                 onmousedown: (e) => e.preventDefault(),
                 onclick: () => {
@@ -109,9 +100,6 @@
         return bar;
     }
 
-    /* ── 터미널(xterm.js) ─────────────────────────────────── */
-    // xterm(약 290KB)은 터미널 탭을 처음 열 때만 받는다. 앱 시작 경로에서 뺀다.
-    // index.html의 <link rel="lazy-script|lazy-style" data-group="xterm">가 URL을 들고 있다.
     let xtermLoading = null;
 
     function loadXterm() {
@@ -139,7 +127,7 @@
             .then(
                 () => true,
                 () => {
-                    xtermLoading = null; // 다음 시도에서 다시 받는다
+                    xtermLoading = null;
                     return false;
                 },
             );
@@ -148,8 +136,6 @@
 
     function ensureTerm() {
         if (term) return true;
-        // 벤더 xterm 에셋이 안 올라온 경우(캐시된 예전 index.html, 에셋 404 등)
-        // TypeError로 탭 전체가 죽지 않게 안내만 표시한다.
         if (!window.Terminal || !window.FitAddon?.FitAddon) {
             C.setMsg(C.termMsg, t("computerTerminalUnavailable"));
             return false;
@@ -192,14 +178,11 @@
         return true;
     }
 
-    // 서버가 PTY를 준비했다는 신호를 받았다. 크기가 다르면 맞추고, 탭 전환 직후라면 포커스한다.
     function onTermReady(ws, msg) {
         C.setMsg(C.termMsg, "");
         if (msg.cols && msg.rows && term.cols && term.rows && (msg.cols !== term.cols || msg.rows !== term.rows)) {
             ws.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
         }
-        // 탭을 막 전환했을 때만 포커스한다. 자동 재접속 때마다
-        // 키보드가 열리거나 다른 입력(URL 바 등)의 포커스를 뺏지 않게.
         if (C.focusTermOnReady) {
             C.focusTermOnReady = false;
             const ae = document.activeElement;

@@ -1,8 +1,3 @@
-// 에이전트의 브라우저 도구(browser_*). 모든 에이전트가 함께 쓰는 camofox 프로필(tabybot) 하나를 부른다.
-// 어떤 탭을 누가 열었는지는 browser-tabs 장부에 적고, 도구 결과와 탭 목록에 소유자로 붙인다.
-// 세션 기록을 보면 에이전트는 터미널에서 camofox CLI로 이동한 뒤 sleep으로 몇 초씩 기다렸다가 eval로 다시 읽었고,
-// 브라우저 시간의 절반 가까이가 그 sleep이었다. 그래서 페이지가 바뀔 수 있는 조작은 도구가 준비될 때까지 기다리고,
-// 결과에 URL, 제목, 짧은 스냅샷을 담아 확인용 왕복도 없앤다.
 import path from "node:path";
 import { isDockerRuntime } from "../runtime.js";
 import { USER_DIR } from "../paths.js";
@@ -18,11 +13,8 @@ import { setBrowserWindowOpen } from "../computer/browser-window-state.js";
 import { tabScreenshot } from "../web/computer/windows.js";
 import { clickAtPoint, withChallengeHint } from "./browser-click.js";
 
-// 조작 뒤 페이지 준비를 기다리는 최대 시간
 const SETTLE_TIMEOUT_MS = 10_000;
-// 조작 결과에 붙이는 스냅샷 길이. 매번 붙으므로 짧게 두고 나머지는 browser_snapshot으로 이어 본다.
 const ACTION_SNAPSHOT_CHARS = 6000;
-// browser_snapshot 한 번에 돌려주는 길이
 const PAGE_SNAPSHOT_CHARS = 20_000;
 const WAIT_DEFAULT_MS = 10_000;
 const WAIT_MAX_MS = 30_000;
@@ -141,17 +133,12 @@ export const browserToolDefinitions = [
 
 export const BROWSER_TOOL_NAMES = new Set(browserToolDefinitions.map((d) => d.function.name));
 
-/* ── 탭 고르기: tab_id를 안 주면 그 에이전트가 마지막으로 쓴 탭을 쓴다 ── */
-
-// 장부의 소유자 값을 사람이 읽을 이름으로. 사용자 탭이면 "".
-// 이름을 지운 에이전트도 누구 탭인지 알 수 있게 id로 대신한다.
 function ownerName(owner) {
     const id = agentIdOf(owner);
     if (!id) return "";
     return getAgent(id)?.name || id;
 }
 
-// 설정한 시간대의 "2026-10-29 17:50 (12 min ago)"
 function formatUsedAt(ms, now = Date.now()) {
     const tz = loadUserConfig().timezone;
     const parts = Object.fromEntries(
@@ -177,7 +164,6 @@ async function openTabs(user) {
     const list = await camofoxUserTabs(user);
     if (!list) return null;
     const tabs = list.map((t) => ({ tabId: t.tabId || t.targetId, url: t.url || "", title: t.title || "" })).filter((t) => t.tabId);
-    // 닫힌 탭은 장부에서 지우고, 장부에 없는 탭(사용자가 직접 연 탭)은 사용자 소유로 적는다.
     reconcile(tabs.map((t) => t.tabId));
     return tabs.map((t) => ({ ...t, owner: ownerOf(t.tabId) }));
 }
@@ -199,19 +185,16 @@ async function resolveTab(user, owner, requested) {
         touch(hit.tabId);
         return { tab: hit, tabs };
     }
-    // 내가 마지막으로 쓴 탭. 없으면(이번에 처음 쓰는 에이전트) 화면에 보이는 마지막 탭을 쓴다.
     const tab = tabs.find((t) => t.tabId === lastTabOf(owner)) || tabs[tabs.length - 1];
     touch(tab.tabId);
     return { tab, tabs };
 }
 
-/* ── camofox 호출 ── */
 const post = (apiPath, body, timeoutMs = 30_000) =>
     camofoxApi(apiPath, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), timeoutMs });
 
 const tabPath = (tabId, action) => `/tabs/${encodeURIComponent(tabId)}${action ? `/${action}` : ""}`;
 
-// ref가 없거나 이미 바뀌었을 때 서버는 "Internal server error"만 돌려준다. ref를 썼으면 흔한 원인을 덧붙인다.
 const STALE_REF_HINT = "If the ref came from an older result, the page has changed since. Use refs from the latest result or browser_snapshot.";
 
 function failure(r, what, ref) {
@@ -219,14 +202,12 @@ function failure(r, what, ref) {
     return ref ? { error, hint: STALE_REF_HINT } : { error };
 }
 
-// DOMContentLoaded, 네트워크 잠잠해짐, 프레임워크 렌더링 완료를 차례로 기다린다. 상한을 넘으면 그때 상태로 넘어간다.
 async function settle(user, tabId) {
     await post(tabPath(tabId, "wait"), { userId: user, timeout: SETTLE_TIMEOUT_MS, waitForNetwork: true }, SETTLE_TIMEOUT_MS).catch(() => {
-        // 기다림이 상한을 넘거나 실패해도 지금 상태를 돌려주면 된다
+        // 기다림이 실패해도 지금 상태를 돌려준다
     });
 }
 
-// 스냅샷의 offset부터 size자. 서버는 8만 자가 넘으면 offset부터 잘라 끝부분을 덧붙여 주므로 앞쪽 내용만 쓴다.
 async function readSnapshot(user, tabId, offset, size) {
     const r = await camofoxApi(`${tabPath(tabId, "snapshot")}?userId=${encodeURIComponent(user)}&offset=${offset}`, { timeoutMs: 30_000 }).catch(
         () => null,
@@ -236,7 +217,6 @@ async function readSnapshot(user, tabId, offset, size) {
     const start = truncated ? Number(r.json.offset) || 0 : Math.min(offset, snapshot.length);
     let text = truncated ? snapshot.slice(0, Math.min(size, totalChars - start)) : snapshot.slice(start, start + size);
     const more = start + text.length < totalChars;
-    // 줄 중간에서 끊기면 ref가 잘리므로 마지막 줄바꿈에서 자른다
     if (more) {
         const cut = text.lastIndexOf("\n");
         if (cut > size * 0.8) text = text.slice(0, cut + 1);
@@ -246,7 +226,6 @@ async function readSnapshot(user, tabId, offset, size) {
     return out;
 }
 
-// 조작 결과에 붙일 탭 상태
 async function pageState(user, tabId, extra = {}) {
     const [tabs, snap] = await Promise.all([openTabs(user), readSnapshot(user, tabId, 0, ACTION_SNAPSHOT_CHARS)]);
     const tab = tabs?.find((t) => t.tabId === tabId);
@@ -267,11 +246,9 @@ async function pageState(user, tabId, extra = {}) {
     return withChallengeHint(result);
 }
 
-/* ── 도구별 실행 ── */
 async function openTab(user, owner, args) {
     const url = normalizeUrl(args.url);
     if (!/^https?:\/\//i.test(url)) return { error: "url must be an http(s) URL." };
-    // Docker에서는 공유 화면에 창을 띄워 컴퓨터 화면에 보이게 하고, 로컬 설치는 화면 없이 띄운다
     let displayNum = null;
     let displayGeometry = null;
     if (isDockerRuntime()) {
@@ -282,14 +259,11 @@ async function openTab(user, owner, args) {
     }
     if (!(await ensureCamofoxServer(displayNum))) return { error: "The browser server did not start." };
     ensureProfilePrefs(user);
-    // Firefox가 기억한 마지막 창 위치가 화면 밖이면 화면 안으로 맞춘다.
     const fitWindow = async () => {
         if (displayNum == null) return;
         await fitBrowserWindow(displayNum, display.geometryDims(displayGeometry));
         setBrowserWindowOpen(true);
     };
-    // 탭을 최소로 쓴다: 내가 쓰던 탭이 있으면 새 탭을 열지 않고 그 탭에서 연다.
-    // 처음 쓰는 에이전트도 남의 탭을 빼앗지 않는다. 그럴 때는 새 탭을 연다.
     const mine = lastTabOf(owner);
     if (!args.new_tab && mine) {
         const nav = await post(tabPath(mine, "navigate"), { userId: user, url }, 40_000).catch(() => null);
@@ -299,7 +273,6 @@ async function openTab(user, owner, args) {
             await fitWindow();
             return pageState(user, mine);
         }
-        // 그 탭이 이미 닫혔거나 이동에 실패하면 아래에서 새 탭을 연다
     }
     const r = await post("/tabs", { userId: user, sessionKey: "default", url }, 60_000).catch(() => null);
     const tabId = r?.json?.tabId;
@@ -328,7 +301,6 @@ async function click(user, resolved, args) {
     const { tab, tabs } = resolved;
     if (!args.ref && !args.selector) {
         if (!isDockerRuntime()) return { error: "Clicking by x and y needs the shared display, which exists only in the Docker container." };
-        // turnstile은 지정한 탭이 없으면 확인 화면이 떠 있는 탭을 찾아 누른다(마지막으로 쓴 탭부터)
         const candidates = args.tab_id || args.target !== "turnstile" ? [tab] : [tab, ...tabs.filter((t) => t.tabId !== tab.tabId).reverse()];
         const result = await clickAtPoint(user, candidates, args);
         if (result.tab_id) touch(result.tab_id);
@@ -337,7 +309,6 @@ async function click(user, resolved, args) {
     const r = await post(tabPath(tab.tabId, "click"), { userId: user, ref: args.ref, selector: args.selector }, 40_000).catch(() => null);
     if (!r?.ok) return failure(r, "click", args.ref);
     await settle(user, tab.tabId);
-    // 클릭이 시작한 다운로드는 받기가 끝나면 그 프로필의 다운로드 폴더에 생긴다
     const downloads = r.json?.downloads?.length ? { downloads: r.json.downloads, download_folder: downloadFolder(user) } : {};
     return pageState(user, tab.tabId, downloads);
 }
@@ -439,7 +410,6 @@ async function listOrClose(user, owner, args) {
             notFound.push(tabId);
             continue;
         }
-        // 사용자나 다른 에이전트가 연 탭은 함부로 닫지 않는다. 사용자가 분명히 시켰을 때만 force로 닫는다.
         if (target.owner !== owner && !args.force) {
             kept.push({ tab_id: tabId, tab_owner: ownerName(target.owner) || "user" });
             continue;
@@ -456,7 +426,6 @@ async function listOrClose(user, owner, args) {
         } else notFound.push(tabId);
     }
     const tabs = closed.length ? (await openTabs(user)) || [] : before;
-    // GUI로 닫힌 탭이 아니라 도구로 닫은 탭은 앱이 곧 끝나도 다시 열리지 않게 스냅샷을 바로 갱신한다.
     if (closed.length)
         saveTabSnapshot(
             user,

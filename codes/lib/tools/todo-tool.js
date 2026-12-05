@@ -171,28 +171,18 @@ function defaultConversationId(args, ctx) {
     return "";
 }
 
-// 자기 리스트 항목만 만질 수 있다. 유저 리스트는 제안 경로로 안내.
-function ownItem(id, agentId) {
-    const item = getTodo(id);
-    if (!item) return { err: "not_found" };
-    const list = item.list || "user";
-    if (list === "user") return { err: "user_list_item" };
-    if (list !== agentId) return { err: "not_found" };
-    return { item };
-}
-
-// 일정 관련 인자(cron/every/at/timezone)를 그대로 골라낸다.
 const scheduleArgs = (args) => ({ cron: args?.cron, every: args?.every, at: args?.at, timezone: args?.timezone });
 
-// 자기 리스트의 항목을 찾는다. 못 찾거나 유저 항목이면 { error }.
 function ownItemOrError(id, agentId) {
-    const { item, err } = ownItem(id, agentId);
-    if (err === "user_list_item") return { error: "user todos need todo_suggest" };
+    const item = getTodo(id);
     if (!item) return { error: "not_found" };
+    const list = item.list || "user";
+    if (list === "user") return { error: "user todos need todo_suggest" };
+    if (list !== agentId) return { error: "not_found" };
     return { item };
 }
 
-// todo_update에서 conversationId: 비우면 연결 해제(""), 유효하지 않은 값은 무시(undefined).
+// conversationId: 비우면 연결 해제(""), 유효하지 않은 값은 무시(undefined).
 function conversationIdForUpdate(args) {
     if (args?.conversationId == null) return undefined;
     const value = String(args.conversationId).trim();
@@ -200,7 +190,6 @@ function conversationIdForUpdate(args) {
     return isAgentThreadId(value) ? value : undefined;
 }
 
-// 항목을 바꾼 도구 결과: 오류가 없으면 변경 이벤트를 내보낸다.
 function emitIfOk(result) {
     if (!result.error) emitChanged();
     return result;
@@ -314,7 +303,6 @@ const TODO_TOOL_HANDLERS = {
     },
 };
 
-// 사용자 할 일(직접 할 일)을 대상으로 하는 도구들. 설정에서 기능이 꺼져 있으면 아예 부르지 못하게 막는다.
 const USER_TODO_TOOLS = new Set(["todo_suggest", "todo_offer", "todo_withdraw", "todo_complete"]);
 
 export function executeTodoTool(name, args, ctx = {}) {

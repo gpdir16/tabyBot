@@ -1,4 +1,3 @@
-/* tabyBot 웹 클라이언트: 사이드바 목록(미리보기·검색·행·렌더·연결 상태 점). */
 ((T) => {
     "use strict";
 
@@ -31,9 +30,6 @@
         return "";
     }
 
-    // 마지막 발화를 보여 주고, 없으면 "아직 맡은 일이 없습니다"로 미리보기 줄을 채운다.
-    // 다음 순서로 먼저 있는 것을 쓴다: 아직 기록에 없는 내 메시지, 실행 중 발화(중간 say/스트리밍),
-    // 서버 메타, 봇 목록 스냅샷, 캐시된 턴.
     function previewOf(bot) {
         const c = state.conv(bot.uuid);
         const pending = c?.pending || [];
@@ -47,7 +43,6 @@
             const text = snippet(inter[i]);
             if (text) return text;
         }
-        // 자동 실행의 스트리밍 본문은 침묵으로 끝날 수 있어 답이 확정되기 전에는 미리보기로 쓰지 않는다.
         const liveText = live?.automated ? "" : snippet(live?.text);
         if (liveText) return liveText;
         const fromMeta = snippet(c?.meta?.preview);
@@ -59,19 +54,13 @@
         return "";
     }
 
-    // 클릭하지 않아도 미리보기가 보이도록, 비어 있는 스레드만 기록을 받아 채운다.
-    // 받은 턴은 대화 캐시에 그대로 남아(previewOf가 읽는다) 열 때 다시 받지 않는다.
-    // 기록이 정말 비어 있는 봇을 이벤트마다 다시 조회하지 않게 한 번만 시도한다.
     const hydrated = new Set();
 
     async function hydratePreviews() {
         if (state.state.offline) return;
-        // 미리보기는 화면을 막지 않는 작업이다. 느린 회선에서 여러 대화를 동시에 받으면
-        // 지금 보는 대화의 요청과 경쟁하므로, 한 번에 하나씩만 받는다.
         for (const bot of state.chats()) {
             const id = bot.uuid;
             if (!id || hydrated.has(id) || previewOf(bot)) continue;
-            // 이미 받았거나 지금 열려 있는(chat.open이 받는 중인) 대화는 다시 받지 않는다.
             if (id === state.state.currentId || state.conv(id).fetchedAt) continue;
             hydrated.add(id);
             try {
@@ -83,13 +72,13 @@
         }
     }
 
-    // 안 읽은 에이전트 발화 수. 지금 보고 있는 대화는 읽은 것으로 친다(읽음 처리가 곧 따라온다).
     function unreadOf(bot) {
         if (T.chat?.isViewing?.(bot.uuid)) return 0;
         return Number(state.state.convs.get(bot.uuid)?.meta?.unread) || 0;
     }
 
-    // 목록 행의 시각: 메신저처럼 오늘이면 시:분, 엿새 안이면 요일, 그보다 오래되면 날짜만 쓴다.
+    const unreadText = (n) => (n > 99 ? "99+" : String(n));
+
     function locale() {
         const lang = T.i18n.getLang();
         return lang === "ko" ? "ko-KR" : lang === "ja" ? "ja-JP" : "en-US";
@@ -115,8 +104,6 @@
         }
     }
 
-    // 봇 행: 아바타 + (이름 · 시각) + (대화 미리보기 · 안읽음 배지)
-    // inGroup: 목록 안의 폴더 묶음에 든 행. 폴더 밖의 행과 구별되게 들여 쓴다.
     function buildRow(bot, inGroup = false) {
         const live = state.conv(bot.uuid)?.live;
         const preview = previewOf(bot);
@@ -148,7 +135,7 @@
                         unread
                             ? T.h("span", {
                                   class: "bot-unread",
-                                  text: unread > 99 ? "99+" : String(unread),
+                                  text: unreadText(unread),
                                   "aria-label": t("unreadCount", { n: unread }),
                               })
                             : null,
@@ -156,10 +143,7 @@
                 ]),
             ],
         );
-        // 우클릭/길게 누르기 메뉴: 메신저처럼 행에 따로 ⋯ 버튼을 두지 않는다.
         T.ctxmenu.attach(row, () => (bot.isGroup ? groupMenuItems(bot) : botMenuItems(bot)));
-        // 누르는 순간 최근 구간을 미리 받아, 클릭 후 대화가 열리는 체감 지연을 줄인다.
-        // 이미 받은 대화는 다시 요청하지 않는다.
         row.addEventListener(
             "pointerdown",
             () => {
@@ -180,22 +164,17 @@
         return row;
     }
 
-    /* ── 컨텍스트 메뉴 항목 ─────────────────────────────────
-       우클릭과 길게 누르기가 같은 항목을 쓴다. 각 엘리먼트에 T.ctxmenu.attach로 붙인다. */
     function botMenuItems(bot) {
         return [
-            // 이 에이전트의 설정 창을 연다(본문 바로 옆).
             { label: t("botSettings"), icon: "settings", defer: true, onSelect: () => T.settingsUI.open({ agentId: bot.id }) },
             folderMenuItem(bot),
         ];
     }
 
-    // 그룹 대화방 행: 대화 정보 창의 그룹 정보를 연다.
     function groupMenuItems(group) {
         return [{ label: t("groupInfo"), icon: "settings", defer: true, onSelect: () => T.chatInfo.open(group) }, folderMenuItem(group)];
     }
 
-    // "폴더에 추가…": 폴더가 하나도 없으면 고를 것이 없으므로 곧장 만들기 폼으로 간다.
     function folderMenuItem(chat) {
         const newFolder = () => T.settingsUI.open({ tab: "folders", folderNew: true, folderChat: chat.uuid });
         return (state.state.folders || []).length
@@ -203,8 +182,6 @@
             : { label: t("folderAdd"), icon: "folder", defer: true, onSelect: newFolder };
     }
 
-    // "폴더에 추가…" 하위 메뉴: 지금 들어 있는 폴더에는 체크가 붙고, 다시 누르면 폴더에서 뺀다.
-    // 맨 아래 "새 폴더"는 설정의 폴더 탭에 있는 만들기 폼을 이 대화 상대를 미리 고른 채로 연다.
     function folderPickItems(chat, newFolder) {
         const current = C.folderOf(chat);
         return [
@@ -218,7 +195,6 @@
         ];
     }
 
-    // 폴더 탭: 설정의 폴더 탭으로 보낸다. "전체" 탭은 폴더 목록을, 폴더 탭은 그 폴더의 편집 폼을 연다.
     function tabMenuItems(folderId) {
         return [
             {
@@ -230,19 +206,14 @@
         ];
     }
 
-    // 목록 정렬 키: 대화 메타의 updatedAt. 기록이 없는 봇은 빈 문자열로 뒤에 둔다.
     function recencyOf(bot) {
         return state.state.convs.get(bot.uuid)?.meta?.updatedAt || "";
     }
 
-    /* ── 연결 상태 점: 끊겼을 때만 지금 스페이스 아이콘에 빨간 점 ───── */
     function renderConn() {
-        // 연결 중에는 끊김으로 표시하지 않는다. 실제 연결이 끊긴 상태만 경고한다.
         const lost = state.state.conn === "disconnected" && !state.state.offline;
         const label = t("connectionLost");
-        // 막대 버튼은 ui/spaces가 만든다(모듈을 읽는 시점에는 아직 없다). 점을 다는 자리는 스페이스 정의가 정한다.
         const spaceBtn = document.querySelector("#spaces .space[data-conn]");
-        // 점은 그 버튼 안에 있다. 막대가 아직 없으면 건너뛴다(다음 알림에서 다시 그린다).
         const dot = spaceBtn?.querySelector(".conn-dot") || null;
         if (dot) {
             dot.hidden = !lost;
@@ -253,17 +224,9 @@
         spaceBtn?.setAttribute("aria-label", lost ? `${t("settings")}, ${label}` : t("settings"));
     }
 
-    // 라우트에 맞춰 선택 표시를 동기화한다: /a/면 해당 봇 행이 선택된다.
-    // 설정 버튼의 선택 표시는 스페이스(ui/spaces/main.js)가 맡는다.
-    function syncRoute() {
-        render();
-    }
-
-    // 에이전트 행들. 폴더를 목록 안에 보이는 설정이면 폴더 묶음을 위에, 폴더에 없는 에이전트를 그 아래에 둔다.
     function botRows(bots, active) {
         if (!active && C.foldersInList()) {
             const rows = [];
-            // 묶음 안도 최근 메시지 순이다.
             for (const f of state.state.folders || []) {
                 const members = bots.filter((b) => C.folderOf(b) === f.id);
                 rows.push(C.buildFolderHeader(f, members));
@@ -276,12 +239,8 @@
         return shown.map((bot) => buildRow(bot));
     }
 
-    /* ── 렌더 ───────────────────────────────────────────────── */
-    // 대화 목록(채팅 스페이스의 왼쪽 칸)의 행들. 폴더를 미는 동안 옆 폴더를 미리 그릴 때도 쓴다.
     function listRows(active) {
         const rows = [];
-        // 최근 메시지 순: 안정 정렬이라 updatedAt이 없는 봇끼리는 에이전트 순서를 유지한다.
-        // 그룹 대화방도 에이전트와 같이 폴더에 든다.
         const bots = state.chats();
         bots.sort((a, b) => recencyOf(b).localeCompare(recencyOf(a)));
         rows.push(...botRows(bots, active));
@@ -289,9 +248,6 @@
         return rows;
     }
 
-    // 폴더 탭이 활성이면 그 폴더 소속만 보여 준다. 검색 중에는 폴더와 무관하게 전체 결과를 보여 준다.
-    // 손가락이 목록에 닿아 있는 동안에는 미뤘다가 떼면 그린다: 행을 갈아 끼우면 터치가 시작된 행이
-    // 떨어져 나가 이후의 움직임이 전달되지 않는다(폴더 넘기기·당겨서 검색·길게 누르기가 그 자리에서 멈춘다).
     C.listTouching = false;
 
     C.renderPending = false;
@@ -309,9 +265,9 @@
 
     C.hydratePreviews = hydratePreviews;
     C.unreadOf = unreadOf;
+    C.unreadText = unreadText;
     C.tabMenuItems = tabMenuItems;
     C.renderConn = renderConn;
-    C.syncRoute = syncRoute;
     C.listRows = listRows;
     C.render = render;
 })(window.Taby);

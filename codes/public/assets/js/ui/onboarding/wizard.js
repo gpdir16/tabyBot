@@ -1,4 +1,3 @@
-/* tabyBot 웹 클라이언트: 설정 마법사 뼈대(진입·종료·단계 표시·저장)와 공개 인터페이스. */
 ((T) => {
     "use strict";
 
@@ -9,20 +8,18 @@
 
     const STEP_TOTAL = 4;
 
-    C.draft = null; // 각 단계에서 수집한 값
+    C.draft = null;
 
-    let idx = 0; // 현재 단계(0 기반)
+    let idx = 0;
 
     C.visible = false;
 
     let saving = false;
 
-    // 온보딩 건너뛰기 상태는 브라우저가 아니라 서버 설정에서 읽는다.
     function isSkipped() {
         return T.state.state.settings?.onboardingDismissed === true;
     }
 
-    /* ── 단계 정의 ──────────────────────────────────────────── */
     const STEPS = [
         { title: "onbLangTitle", desc: "onbLangDesc", build: C.buildLangStep, done: () => true },
         { title: "onbProvTitle", desc: "onbProvDesc", build: C.buildProviderStep, done: C.providerPicked },
@@ -30,7 +27,6 @@
         { title: "onbPolicyTitle", desc: "onbPolicyDesc", build: C.buildPolicyStep, done: () => true },
     ];
 
-    /* ── 진입 / 종료 (app.js가 호출하는 공개 인터페이스) ────── */
     function wizard() {
         const s = T.state.state.settings || {};
         C.draft = {
@@ -54,7 +50,6 @@
         C.forgetModels();
     }
 
-    /* ── 공통 프레임: 진행바 + 제목 + 본문 + 버튼 ───────────── */
     function reveal() {
         C.visible = true;
         page.hidden = false;
@@ -98,7 +93,6 @@
                             render();
                         },
                     },
-                    // 모바일에서는 왼쪽 위의 둥근 뒤로 버튼(꺾쇠)으로, 데스크톱에서는 글자 버튼으로 보인다.
                     [T.icon("chevron-left"), T.h("span", { text: t("onbPrev") })],
                 ),
             );
@@ -133,14 +127,12 @@
         );
     }
 
-    // 다음 버튼 활성화 갱신(입력 변화 시 호출)
     function refreshGo() {
         if (!C.visible) return;
         const b = page.querySelector(".onb-actions .btn.primary");
         if (b) b.disabled = !STEPS[idx].done();
     }
 
-    /* ── 공통 컨트롤 ────────────────────────────────────────── */
     function labeled(label, control) {
         return T.h("div", { class: "field" }, [T.h("div", { class: "field-label", text: label }), control]);
     }
@@ -172,7 +164,6 @@
         return el;
     }
 
-    /* ── 저장 ───────────────────────────────────────────────── */
     async function save() {
         if (saving || !STEPS[idx].done()) return;
         saving = true;
@@ -214,15 +205,12 @@
         }
     }
 
-    /* ── 외부 변화 반영 ─────────────────────────────────────── */
     T.i18n.onChange(() => {
         if (C.visible) render();
     });
 
     T.state.on("oauth_done", () => {
         if (C.visible && C.draft && idx === 1) {
-            // 이 핸들러가 ui/settings/ 모듈보다 먼저 등록되므로, pending이 비워지기 전에
-            // 다시 그리는 것을 막기 위해 직접 비운다.
             T.settingsUI.resetOauth();
             render();
         }

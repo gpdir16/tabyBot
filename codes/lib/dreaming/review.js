@@ -79,7 +79,6 @@ export function maybeScheduleSessionReview({ sessionKey, agentId, result, automa
     if (getReviewConfig().enabled === false) return;
     if (!result || result.error === "stopped_by_user") return;
     if (String(sessionKey || "").startsWith("dream:")) return;
-    // 백그라운드 작업을 끈 에이전트
     if (!agentBackgroundEnabled(getAgentByUuid(sessionKey))) return;
 
     const minToolCalls = Number.isFinite(getReviewConfig().minToolCalls) ? getReviewConfig().minToolCalls : 5;
@@ -93,7 +92,6 @@ export function maybeScheduleSessionReview({ sessionKey, agentId, result, automa
     if (state.reviews[sessionKey] === turnAt) return;
     if (queued.has(sessionKey)) return;
 
-    // 실행 전에 기록해 크래시 루프에서 같은 턴을 반복 리뷰하지 않게 한다.
     state.reviews[sessionKey] = turnAt;
     saveDreamingState(state);
     queued.add(sessionKey);

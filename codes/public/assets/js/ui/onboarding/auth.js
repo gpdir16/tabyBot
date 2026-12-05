@@ -1,4 +1,3 @@
-/* tabyBot 웹 클라이언트: 계정 게이트(로그인·첫 계정 만들기). */
 ((T) => {
     "use strict";
 
@@ -7,8 +6,6 @@
     const t = (k, v) => T.i18n.t(k, v);
     const page = document.getElementById("onboardingPage");
 
-    // 계정 게이트. mode "login"(401/로그아웃) | "setup"(첫 방문, 계정 생성).
-    // 성공하면 세션 토큰을 저장하고 onSuccess로 부트를 다시 시도한다.
     const SETUP_SKIP_KEY = "tabybot.auth.setupSkipped";
 
     function setupSkipped() {
@@ -109,7 +106,6 @@
             ],
         );
 
-        // "인증 없이 사용"은 위험한 선택이라 모달로 한 번 더 확인한다.
         function showSkipConfirm() {
             const cancelBtn = T.h("button", { class: "btn ghost", type: "button", text: t("cancel"), onclick: close });
             const scrim = T.h(
@@ -133,7 +129,6 @@
                     ]),
                 ],
             );
-            // 모달에 포커스가 있을 때는 전역 단축키(/ 등)가 뒤 UI를 건드리지 않게 한다.
             scrim.addEventListener("keydown", (e) => {
                 e.stopPropagation();
                 if (e.key === "Escape") close();
@@ -198,7 +193,6 @@
             if (onSuccess) onSuccess();
         }
 
-        // 비밀번호가 맞으면 서버는 세션 대신 2단계 인증 flow를 준다.
         function showTwoFactor(challenge) {
             const errLine2 = T.h("p", { class: "onb-error", role: "alert" });
             const code = T.h("input", {

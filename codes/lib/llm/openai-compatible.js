@@ -1,7 +1,6 @@
 import { sanitizeMessagesForApi } from "./sanitize-messages.js";
 import { requestWithRetry, stoppedError, streamWithFallback, throwIfAborted } from "./transport.js";
 
-// openai SDK는 불러오기만 해도 메모리를 15MB쯤 쓴다. OpenAI 호환 업체를 처음 부를 때 불러온다.
 let OpenAI;
 
 export async function createOpenAIClient({ baseURL, apiKey, extraHeaders = {} }) {
@@ -24,13 +23,10 @@ function completionPayload(completion) {
             },
         ],
         usage: completion.usage ?? null,
-        // 실제로 답한 모델(OpenRouter 별칭이 넘겨 준 모델을 알아내는 데 쓴다)
         model: completion.model || null,
     };
 }
 
-// OpenAI 호환 업체 중에는 본문이 텍스트 블록 배열이면 받지 못하는 곳이 있다. 이미지가 없는 메시지는
-// 블록(하네스 블록과 사용자 글)을 빈 줄로 이어 문자열로 보낸다. 이미지가 있으면 원래대로 배열이다.
 function joinTextOnlyContent(messages) {
     return messages.map((m) =>
         Array.isArray(m.content) && m.content.every((part) => part?.type === "text")
@@ -47,7 +43,6 @@ function buildParams({ model, messages, tools, tool_choice, thinkingLevel, think
         params[thinkingParam || "reasoning_effort"] = level;
     }
 
-    // OpenRouter: 지정한 업스트림 프로바이더만 쓰고 폴백을 끈다.
     if (providerRouting) params.provider = providerRouting;
 
     if (tools?.length && tool_choice !== "none") {
@@ -59,18 +54,16 @@ function buildParams({ model, messages, tools, tool_choice, thinkingLevel, think
 
 const REASONING_TEXT_KEYS = new Set(["text", "summary", "data"]);
 
-// 스트림 조각을 모아 최종 응답 모양으로 만든다.
 class StreamAccumulator {
     constructor() {
         this.content = "";
         this.usage = null;
         this.finishReason = null;
-        this.toolCalls = new Map(); // delta의 index별로 이어 붙인다
+        this.toolCalls = new Map();
         this.model = null;
-        // 추론 내용. 다음 호출에 돌려주므로 버리지 않고 모은다(messages.js의 pickReasoning).
         this.reasoning = "";
         this.reasoningContent = "";
-        this.reasoningDetails = new Map(); // index별로 글을 이어 붙인다
+        this.reasoningDetails = new Map();
     }
 
     add(chunk, onTextDelta) {
@@ -95,7 +88,6 @@ class StreamAccumulator {
         }
     }
 
-    // 조각마다 같은 index의 글(text, summary, data)은 이어 붙이고 나머지(서명, 형식)는 최신 값으로 둔다.
     addReasoningDetail(detail) {
         if (!detail || typeof detail !== "object") return;
         const idx = Number.isInteger(detail.index) ? detail.index : 0;
@@ -153,9 +145,6 @@ export function chatCompletions({
     const params = buildParams({ model, messages, tools, tool_choice, thinkingLevel, thinkingParam, providerRouting });
     throwIfAborted(signal);
 
-    // headers: 요청마다 붙일 헤더(대화별 세션 id 등)
-    // maxRetries: 0 — 재시도는 tabyBot이 직접 한다(프리셋별 횟수). SDK 기본 재시도(2회)와 겹치면
-    // 실제 시도 횟수가 곱해지고, "재시도 안 함" 설정도 지킬 수 없다.
     const requestOptions = { signal, headers, maxRetries: 0 };
 
     const requestNonStream = async () => completionPayload(await client.chat.completions.create({ ...params, stream: false }, requestOptions));
@@ -177,10 +166,8 @@ export function chatCompletions({
     return requestWithRetry(signal, requestNonStream, { attempts });
 }
 
-// 모델별로 받아 준 출력 길이 제한 이름. OpenAI 추론 모델은 max_tokens를 거절하고 max_completion_tokens만 받는다.
 const pingCapField = new Map();
 
-// 캐시 유지 핑. 같은 앞부분으로 출력 1토큰만 받아 앞부분을 캐시에서 다시 읽게 한다. usage를 돌려준다.
 export async function chatCompletionsPing({
     client,
     model,
@@ -204,7 +191,6 @@ export async function chatCompletionsPing({
             pingCapField.set(id, field);
             return completion.usage ?? undefined;
         } catch (err) {
-            // 제한 이름을 거절한 경우(400)에만 다른 이름으로 다시 보낸다.
             if (signal?.aborted || err?.status !== 400) throw err;
             lastErr = err;
         }

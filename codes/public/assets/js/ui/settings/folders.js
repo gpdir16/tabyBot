@@ -1,5 +1,4 @@
-/* tabyBot 웹 클라이언트: 설정 > 폴더 탭("s.folders")과 폴더 편집 창("s.folder:<id>", 새 폴더는 "s.folder:new",
-   대화 상대를 미리 고른 새 폴더는 "s.folder:new.<uuid>"). */
+/* tabyBot 웹 클라이언트: 설정 > 폴더 탭과 폴더 편집 창. */
 ((T) => {
     "use strict";
 
@@ -8,14 +7,11 @@
     const { state } = T;
     const t = (k, v) => T.i18n.t(k, v);
 
-    /* ── 폴더 탭 ────────────────────────────────────────────
-       폴더 만들기·이름 변경·순서·삭제·소속 에이전트 지정은 전부 여기서 한다.
-       사이드바의 폴더 탭은 보기 전환만 담당한다. */
+    /* 폴더 탭: 만들기, 이름 변경, 순서, 삭제, 소속 에이전트 지정을 담당한다. */
     function folderList() {
         return state.state.folders || [];
     }
 
-    // 폴더에 넣을 수 있는 대화 상대: 에이전트와 그룹 대화방(state.chats와 같은 모양).
     function folderMembers(folderId) {
         return state.chats().filter((c) => (c.folder || "") === folderId);
     }
@@ -24,12 +20,10 @@
         state.applyAgents(r);
     }
 
-    // 대화 상대의 폴더를 바꾼다. 응답은 /api/agents 계열 전체 스냅샷이다.
     function setChatFolder(chat, folder) {
         return chat.isGroup ? T.api.updateGroup(chat.uuid, { folder }) : T.api.updateAgent(chat.id, { folder });
     }
 
-    // 확인을 받고 지운다. 지운 폴더의 편집 창은 대상이 사라져 같이 닫힌다.
     async function deleteFolder(f) {
         if (!(await C.confirmDelete(f.name))) return;
         try {
@@ -39,7 +33,6 @@
         }
     }
 
-    // 폴더 하나를 from번째에서 to번째로 옮긴다.
     function reorder(from, to) {
         const ids = folderList().map((x) => x.id);
         if (to < 0 || to >= ids.length || to === from) return;
@@ -53,11 +46,9 @@
             });
     }
 
-    // 손잡이를 잡고 끌어 순서를 바꾼다. 끄는 행은 포인터를 따라가고, 지나친 행들은 한 칸씩 비켜난다.
     function startDrag(e, row) {
         if (e.button) return;
         e.preventDefault();
-        // 길게 누르기 메뉴가 이 누름을 가져가지 않게 한다.
         e.stopPropagation();
         const handle = e.currentTarget;
         const rows = [...row.parentElement.querySelectorAll(".folder-row")];
@@ -71,7 +62,6 @@
         row.classList.add("dragging");
         const move = (ev) => {
             const dy = Math.max(minY, Math.min(maxY, ev.clientY - e.clientY));
-            // 끄는 행의 앞쪽 가장자리가 다른 행의 가운데를 넘으면 그 행이 비켜난다.
             const top = rects[from].top + dy;
             to = from;
             rows.forEach((r, i) => {
@@ -90,7 +80,6 @@
             row.classList.remove("dragging");
             for (const r of rows) r.style.transform = "";
             if (ev.type === "pointercancel" || to === from) return;
-            // 응답이 오기 전에도 놓은 자리에 그대로 있게 행을 먼저 옮겨 둔다.
             if (to > from) rows[to].after(row);
             else rows[to].before(row);
             reorder(from, to);
@@ -102,7 +91,6 @@
 
     function folderRow(f, idx, total, win) {
         const members = folderMembers(f.id);
-        // 순서 손잡이: 폴더가 둘 이상일 때만 둔다. 키보드로는 행의 메뉴(위로·아래로 이동)로 옮긴다.
         const grip = total > 1 ? T.h("span", { class: "drag-handle", "aria-hidden": "true" }, [T.icon("grip")]) : null;
         const row = C.itemRow({
             name: f.name,
@@ -119,13 +107,11 @@
         row.classList.add("folder-row");
         if (grip) {
             grip.addEventListener("pointerdown", (e) => startDrag(e, row));
-            // 손잡이를 끌고 난 뒤의 클릭이 편집 화면을 열지 않게 한다.
             grip.addEventListener("click", (e) => e.stopPropagation());
         }
         return row;
     }
 
-    // 편집 창. arg: 폴더 id, "new", "new.<대화 상대 uuid>"(그 상대를 미리 고른 새 폴더).
     T.windows.define("s.folder", (arg) => {
         if (!arg) return null;
         const isNew = arg === "new" || arg.startsWith("new.");
@@ -134,7 +120,6 @@
         return {
             title: () => (isNew ? t("folderNew") : find()?.name || t("folders")),
             on: ["folders", "bots"],
-            // 다른 기기에서 지워졌다.
             gone: () => !isNew && !find(),
             build(body, win) {
                 const sec = T.h("div", { class: "set-section" });
@@ -164,7 +149,6 @@
         });
         form.append(C.fieldOf(t("folderName"), nameInput));
 
-        // 소속 대화 상대: 에이전트와 그룹 대화방은 폴더 하나에만 들어간다. 다른 폴더 소속이면 그 이름을 보여 준다.
         const names = new Map(folderList().map((f) => [f.id, f.name]));
         const picks = new Map();
         const list = T.h("div", { class: "folder-agents" });
@@ -194,7 +178,6 @@
                 nameInput.focus();
                 return;
             }
-            // 응답마다 전체 스냅샷이 오므로 마지막 것만 반영한다. 중간 반영은 폼을 다시 그려 깜빡인다.
             let last = null;
             try {
                 let id = folder?.id;
@@ -213,15 +196,12 @@
                 if (last) applyFolderResult(last);
                 void win.close({ force: true });
             } catch (err) {
-                // 일부만 저장됐을 수 있다. 거기까지의 상태를 반영하고 폼은 열어 둔다.
                 if (last) applyFolderResult(last);
                 T.toast.show("error", T.api.errorText(err, t("saveFailed")));
             }
         });
         if (!isNew) form.append(C.actionRow(t("delete"), () => deleteFolder(folder), { danger: true, own: true }));
         C.trackForm(form);
-        // 모바일에서는 자동 포커스를 하지 않는다. 창이 미끄러져 들어오는 중에 포커스하면
-        // iOS가 입력을 보이게 하려고 화면을 밀어 전환이 깨지고 창이 반쯤 잘린다.
         if (isNew && !T.windows.isMobile()) requestAnimationFrame(() => nameInput.focus({ preventScroll: true }));
         return form;
     }
@@ -239,7 +219,6 @@
         }
         sec.append(C.actionRow(t("folderNew"), () => win.open("s.folder:new"), { icon: "plus" }));
         sec.append(T.h("hr", { class: "divider" }));
-        // 폴더를 탭 대신 목록 안의 묶음으로 보기
         sec.append(
             T.h("div", { class: "set-row" }, [
                 T.h("div", { class: "set-label", text: t("foldersInList") }),
@@ -247,7 +226,6 @@
             ]),
             T.h("div", { class: "set-desc", text: t("foldersInListDesc") }),
         );
-        // 전체 탭에서 폴더 소속 에이전트 제외. 묶음으로 볼 때는 전체 탭이 없다.
         if (!s.foldersInList) {
             sec.append(
                 T.h("hr", { class: "divider" }),

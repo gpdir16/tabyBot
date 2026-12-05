@@ -7,13 +7,8 @@ import { resolveExistingAgentPath } from "../paths.js";
 import { filePathParamDescription, filePatchDescription, fileReadDescription } from "../path-labels.js";
 import { isSecretStorePath } from "../secrets/store.js";
 
-function resolveFilePath(rawPath) {
-    return resolveExistingAgentPath(rawPath);
-}
-
 function getMaxFileReadTokens(ctx) {
     const window = getContextWindow(ctx.modelMeta);
-    // 루프가 주는 값은 마지막 호출에서 API가 센 입력 토큰이 기준이다. 없으면 메시지를 어림한다.
     const used = ctx.contextTokens ? ctx.contextTokens() : countRequestTokens(ctx.messages || [], { model: ctx.modelMeta?.model });
     const remaining = Math.max(0, window - used);
     const half = Math.floor(remaining * 0.5);
@@ -22,12 +17,8 @@ function getMaxFileReadTokens(ctx) {
 
 const fileReadCache = new Map();
 
-// file_read는 전체 파일을 메모리에 올리므로 상한을 둔다. 큰 파일은
-// terminal_run(sed/head/tail)으로 페이지 단위 읽기를 안내한다.
 const MAX_READ_BYTES = 8 * 1024 * 1024;
 
-// 이미지 파일은 글자 대신 그림으로 보여 준다. 브라우저(camofox) 스크린샷을 모델이 직접 확인하는 유일한
-// 길이라, 이게 없으면 접근성 스냅샷에 안 잡히는 것(다른 도메인 iframe, 캔버스, 덮개 창)을 못 본다.
 const VIEWABLE_IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif"]);
 // Claude API가 받는 이미지 한 장의 상한(5MB)에 맞춘다.
 const MAX_VIEW_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -144,12 +135,8 @@ export const fileToolDefinitions = [
     },
 ];
 
-function recordFileSnapshot(ctx, resolvedPath, content) {
-    ctx.fileSnapshots?.set(resolvedPath, content);
-}
-
 export function executeFileRead(args, ctx) {
-    const resolved = resolveFilePath(args?.path);
+    const resolved = resolveExistingAgentPath(args?.path);
     if (!resolved) return { error: "path is required" };
     if (isSecretStorePath(resolved)) return { error: "The secret vault files are off limits. Use {{secret:NAME}} placeholders instead." };
     if (!fs.existsSync(resolved)) return { error: "file not found", path: resolved };
@@ -180,7 +167,6 @@ export function executeFileRead(args, ctx) {
         endLine = limit;
     }
 
-    // Re-read dedup. Same path + range + mtime within one turn returns a stub.
     const cacheKey = `${resolved}:${startLine ?? 1}:${endLine ?? "end"}:${stat.mtimeMs}`;
     if (fileReadCache.has(cacheKey)) {
         const prev = fileReadCache.get(cacheKey);
@@ -206,7 +192,7 @@ export function executeFileRead(args, ctx) {
     }
 
     const content = fs.readFileSync(resolved, "utf8");
-    recordFileSnapshot(ctx, resolved, content);
+    ctx.fileSnapshots?.set(resolved, content);
 
     const lines = splitLines(content);
     const totalLines = lines.length;
@@ -244,8 +230,6 @@ export function clearFileReadCache() {
     fileReadCache.clear();
 }
 
-// @@ 머리의 줄 번호·줄 수는 위치를 찾는 힌트로만 쓴다. 모델은 줄 수를 자주 틀리게 적으므로 실제 적용은
-// 문맥(" ")·삭제("-") 줄의 내용으로 한다. 공백 없이 적힌 빈 줄은 빈 문맥 줄로 본다(모델이 흔히 이렇게 쓴다).
 function parseUnifiedDiff(diffText) {
     const lines = diffText.replace(/\r\n/g, "\n").split("\n");
     while (lines.length && lines[lines.length - 1] === "") lines.pop();
@@ -271,7 +255,6 @@ function parseUnifiedDiff(diffText) {
     return hunks;
 }
 
-// file_read가 붙이는 "  12|" 접두어. 모델이 diff에 그대로 베껴 오는 일이 있다.
 const LINE_NUMBER_PREFIX = /^\s*\d+\|/;
 
 function findBlock(fileLines, block, sameLine) {
@@ -302,7 +285,6 @@ function applyHunk(fileLines, hunk, index, offset) {
     let newLines = hunk.lines.filter((l) => l.startsWith(" ") || l.startsWith("+")).map((l) => l.slice(1));
     const expected = hunk.oldStart == null ? null : Math.max(0, hunk.oldStart - 1 + offset);
 
-    // 삭제·문맥 줄이 없는 순수 추가(빈 파일 채우기 포함)는 머리의 위치에 넣는다.
     if (!oldLines.length) {
         const at = Math.min(fileLines.length, expected ?? fileLines.length);
         return { ok: true, result: [...fileLines.slice(0, at), ...newLines, ...fileLines.slice(at)], offset: offset + newLines.length };
@@ -329,14 +311,13 @@ function applyHunk(fileLines, hunk, index, offset) {
             error: `Hunk ${index + 1}: its lines match ${found.length} places in the file. Add more unchanged context lines or a "@@ -LINE" header so the place is unique.`,
         };
     }
-    // 같은 내용이 여러 곳에 있으면 머리의 줄 번호에 가장 가까운 곳에 적용한다.
     const at = expected == null ? found[0] : found.reduce((best, i) => (Math.abs(i - expected) < Math.abs(best - expected) ? i : best));
     const result = [...fileLines.slice(0, at), ...newLines, ...fileLines.slice(at + oldLines.length)];
     return { ok: true, result, offset: offset + (at - (expected ?? at)) + newLines.length - oldLines.length };
 }
 
 export function executeFilePatch(args, ctx = {}) {
-    const resolved = resolveFilePath(args?.path);
+    const resolved = resolveExistingAgentPath(args?.path);
     if (!resolved) return { error: "path is required" };
     if (isSecretStorePath(resolved)) return { error: "The secret vault files are off limits. Use {{secret:NAME}} placeholders instead." };
     if (!fs.existsSync(resolved)) return { error: "file not found", path: resolved };
@@ -344,7 +325,6 @@ export function executeFilePatch(args, ctx = {}) {
     const stat = fs.statSync(resolved);
     if (!stat.isFile()) return { error: "not a file", path: resolved };
 
-    // 빈 파일("")도 읽은 기록으로 친다. 예전에는 빈 내용이 거짓으로 걸려, touch로 만든 파일을 채울 수 없었다.
     const snapshot = ctx.fileSnapshots?.get(resolved);
     if (snapshot === undefined) {
         return { error: "Must file_read this path in this turn before patching." };
@@ -361,7 +341,6 @@ export function executeFilePatch(args, ctx = {}) {
     const fileLines = splitLines(currentContent);
     let resultLines = fileLines;
     let offset = 0;
-    // 줄 번호가 없는 머리(@@ 만 쓴 경우)는 적힌 순서대로 둔다.
     const sorted = hunks.some((h) => h.oldStart == null) ? hunks : [...hunks].sort((a, b) => a.oldStart - b.oldStart);
     for (const [index, hunk] of sorted.entries()) {
         const applied = applyHunk(resultLines, hunk, index, offset);
@@ -370,7 +349,6 @@ export function executeFilePatch(args, ctx = {}) {
         offset = applied.offset;
     }
     const newContent = joinLines(resultLines, { trailingNewline: currentContent.endsWith("\n") });
-    // 부분 쓰기 상태가 남지 않도록 원자적으로 교체한다.
     writeFileAtomic(resolved, newContent);
     ctx.fileSnapshots?.set(resolved, newContent);
 

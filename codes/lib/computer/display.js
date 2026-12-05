@@ -1,6 +1,3 @@
-// 공유 X 디스플레이(Xvfb) 세션 관리.
-// xvfb_gui 도구와 웹 "컴퓨터" 화면이 같은 세션 파일(/tmp/tabybot-xvfb/session.json)을
-// 공유하므로 한 대의 가상 화면 위에서 브라우저·GUI 앱·xterm이 모두 보인다.
 import { exec, execFile, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -37,12 +34,11 @@ function isPidAlive(pid) {
     const n = Number(pid);
     if (!Number.isInteger(n) || n <= 0) return false;
     try {
-        // kill(0)은 좀비에도 성공하므로 Linux에서는 /proc 상태로 좀비를 걸러낸다.
         const stat = fs.readFileSync(`/proc/${n}/stat`, "utf8");
         const state = stat.slice(stat.lastIndexOf(")") + 2, stat.lastIndexOf(")") + 3);
         if (state === "Z" || state === "X") return false;
     } catch {
-        // /proc을 읽을 수 없는 환경이면 좀비 판별을 건너뛰고 kill(0) 결과만 본다
+        // /proc을 읽을 수 없으면 kill(0) 결과만 본다
     }
     try {
         process.kill(n, 0);
@@ -93,7 +89,6 @@ export function loadSession() {
             return null;
         }
         const alive = (sess.apps || []).filter((app) => isPidAlive(app.pid));
-        // 앱이 죽어 목록이 바뀐 경우에만 다시 쓴다. 입력/캡처 경로에서 매번 쓰면 낭비.
         if (alive.length !== (sess.apps || []).length) {
             sess.apps = alive;
             saveSession(sess);
@@ -143,8 +138,6 @@ export function geometryDims(geometry) {
     return m ? { w: parseInt(m[1], 10), h: parseInt(m[2], 10) } : { w: 1280, h: 800 };
 }
 
-// Xvfb는 셸+nohup 대신 직접 spawn한다. 직계 자식이면 죽을 때 libuv가 회수해
-// 좀비가 남지 않고, pid 추적도 정확하다. 로그는 /tmp/tabybot-xvfb/xvfb.log로.
 async function startXvfb(display, geometry) {
     cleanupStaleDisplay(display);
     ensureDirs();
@@ -194,8 +187,6 @@ function killPid(pid) {
     }, 2000);
 }
 
-// :99부터 순서대로 빈 디스플레이를 찾는다. 외부 X 서버(예: camofox 자체 Xvfb)가
-// 락을 쥐고 있으면 다음 번호로 넘어간다.
 async function newSession(geometry) {
     for (let display = DISPLAY; display < DISPLAY + 5; display++) {
         const lockFile = displayLockPath(display);
@@ -214,7 +205,6 @@ async function newSession(geometry) {
         if (!xvfbPid) continue;
         const sess = { display, geometry, xvfb_pid: xvfbPid, apps: [], created_at: new Date().toISOString() };
         saveSession(sess);
-        // 창 관리자가 없으면 브라우저 창이 (0,0)에 겹쳐 포커스도 받지 못한다.
         launchWindowManager(sess);
         await waitForWindowManager(sess);
         return { sess };
@@ -222,8 +212,6 @@ async function newSession(geometry) {
     return { error: `Failed to start Xvfb on :${DISPLAY}..:${DISPLAY + 4}. Check /tmp/tabybot-xvfb/xvfb.log` };
 }
 
-// 이미 떠 있으면 재사용, 없으면 새로 만든다. 도구와 웹이 같은 진입점을 쓴다.
-// 동시 호출 시 Xvfb가 중복으로 뜨지 않게 진행 중인 시작을 공유한다.
 let starting = null;
 export async function ensureSession(geometry) {
     const existing = loadSession();
@@ -237,8 +225,6 @@ export async function ensureSession(geometry) {
     return await starting;
 }
 
-// 화면을 열 때마다 사용자 설정을 한 번 더 맞춘다. 홈 볼륨이 비었거나 이전 세션에서
-// 파일이 지워진 경우에도 매번 정상 동작한다(네트워크를 쓰지 않으므로 비용이 없다).
 export function ensureUserConfig() {
     const home = process.env.HOME || "/root";
     const rcDir = path.join(home, ".config", "openbox");
@@ -250,14 +236,11 @@ export function ensureUserConfig() {
     }
 }
 
-// openbox가 읽는 사용자 설정을 시스템 사본으로 맞춘다.
 export function launchWindowManager(sess) {
     ensureUserConfig();
     return launchApp(sess, "openbox");
 }
 
-// openbox가 뜨기 전에 브라우저를 열면 창 관리 규칙이 적용되지 않아
-// 기본 위치(64,23 등)에 일반 창으로 남는다. WM 등록까지 짧게 기다린다.
 async function waitForWindowManager(sess) {
     for (let i = 0; i < 20; i++) {
         const r = await run(`DISPLAY=:${sess.display} xprop -root _NET_SUPPORTING_WM_CHECK`, { timeout: 1000 });
@@ -276,7 +259,6 @@ export async function screenshot(sess) {
     return { ok: true, action: "screenshot", shotPath: file, __image: file, imageBytes: stat.size, viewport: { width: w, height: h } };
 }
 
-// 스트림 경로용: 프레임을 stdout으로 직접 받아 임시 파일 I/O를 없앤다.
 function runFileBuffer(file, args, display, timeoutMs = 15_000) {
     return new Promise((resolve) => {
         execFile(
@@ -297,7 +279,6 @@ export async function screenshotJpegBuf(sess, quality = 75) {
     return { ok: true, jpeg: r.buf };
 }
 
-// 셸을 거치지 않고 직접 실행: 입력 이벤트는 초당 수십 건이라 spawn 비용을 줄인다.
 function xdotoolArgs(display, args) {
     return new Promise((resolve) => {
         execFile("xdotool", args, { env: { ...process.env, DISPLAY: `:${display}` }, timeout: 15_000 }, (err, _stdout, stderr) => {
@@ -314,7 +295,6 @@ export function sleep(ms) {
     return new Promise((res) => setTimeout(res, ms));
 }
 
-// GUI 앱도 직계 자식으로 띄운다(dash sh -c는 단일 명령을 exec하므로 pid=앱).
 export function launchApp(sess, appCmd) {
     if (!appCmd) return { error: "app is required for launch" };
     if (/[\r\n]/.test(appCmd)) return { error: "app command must be a single line" };
@@ -409,7 +389,6 @@ export async function doAction(sess, args) {
         case "kill_app": {
             const pid = boundedInt(args.pid, null, { min: 1, max: 9999999 });
             if (!pid) return { error: "numeric pid required for kill_app" };
-            // 이 세션에서 launch로 띄운 앱만 죽일 수 있다. 임의 PID(예: 1)는 거부.
             if (!(sess.apps || []).some((a) => a.pid === pid)) {
                 return { error: `pid ${pid} is not an app launched in this session. Use a pid from a launch result.` };
             }
@@ -423,7 +402,6 @@ export async function doAction(sess, args) {
     }
 }
 
-// 포인터 이동·클릭 입력(click, move, mousedown, mouseup)을 xdotool 인자로 바꿔 보낸다.
 async function sendPointerInput({ display }, input) {
     const type = input.type;
     const x = coord(input.x);
@@ -465,7 +443,6 @@ async function sendKeyInput({ display }, input) {
     return { ok: r.ok };
 }
 
-// keydown/keyup: 누르고 있기·떼기만 따로 보낸다(수정자 키를 누른 채 다른 입력을 할 때).
 async function sendKeyEdgeInput({ display }, input) {
     const key = String(input.key || "");
     if (!validKey(key)) return { error: "bad key" };
@@ -473,7 +450,6 @@ async function sendKeyEdgeInput({ display }, input) {
     return { ok: r.ok };
 }
 
-// xdotool type은 ASCII만 안정적이다. 한글 같은 멀티바이트는 X 클립보드에 넣고 붙여넣는다.
 function setClipboard(display, text) {
     return new Promise((resolve) => {
         let settled = false;
@@ -501,7 +477,6 @@ async function sendTextInput({ display }, input) {
     if (text.length > 4096) return { error: "text too long" };
     if ([...text].some((ch) => ch.codePointAt(0) > 0x7f)) {
         if (!(await setClipboard(display, text))) return { error: "clipboard unavailable" };
-        // Firefox의 서식 없는 붙여넣기이자 xterm의 붙여넣기 단축키다.
         const r = await xdotoolArgs(display, ["key", "--clearmodifiers", "ctrl+shift+v"]);
         return { ok: r.ok, stderr: r.stderr || "" };
     }
@@ -522,8 +497,6 @@ const INPUT_HANDLERS = new Map([
     ["drag", (sess, input) => doAction(sess, { action: "drag", x1: input.x1, y1: input.y1, x2: input.x2, y2: input.y2 })],
 ]);
 
-// 웹 포인터/키보드 입력을 xdotool로 보낸다. doAction과 달리 자동 스크린샷은 하지 않는다.
-// 셸을 거치지 않는 execFile 경로라 따옴표 이스케이프 걱정 없이 인자를 넘긴다.
 export function sendInput(sess, input) {
     const handler = INPUT_HANDLERS.get(input?.type);
     return handler ? handler(sess, input) : { error: "unknown input type" };

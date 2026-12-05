@@ -1,4 +1,3 @@
-/* tabyBot 웹 클라이언트: 컴퓨터 화면의 라우팅과 페이지 뼈대. */
 ((T) => {
     "use strict";
 
@@ -6,24 +5,20 @@
     const C = T.computerCtx;
     const t = (k, p) => T.i18n.t(k, p);
 
-    C.page = undefined; // #computerPage
+    C.page = undefined;
 
     let built = false;
 
-    // 터미널을 붙일 에이전트(id 또는 uuid). 채팅에서 고른 에이전트를 따라가지 않는다.
     C.termAgent = null;
 
     C.activeTab = "screen";
 
     let statusChecked = false;
 
-    /* ── 공통 ─────────────────────────────────────────────── */
-    // 컴퓨터 스페이스가 보이고 있는가. 숨겨도 화면과 연결은 살아 있다.
     function isOpen() {
         return T.spaces?.space?.() === "computer";
     }
 
-    /* ── DOM 빌드 ─────────────────────────────────────────── */
     C.els = {};
 
     function build() {
@@ -31,7 +26,6 @@
         built = true;
         C.page.replaceChildren();
 
-        // 탭과 상태는 판 헤더(#cmpHeader) 안에 있다(index.html). 여기서는 그 자리에 붙인다.
         const status = document.getElementById("cmpStatus");
         const tabScreen = T.h("button", {
             class: "cp-tab",
@@ -54,9 +48,6 @@
         const tabs = document.getElementById("cmpTabs");
         tabs?.replaceChildren(tabScreen, tabFiles, tabTerm);
 
-        /* 화면 탭: 화면 안에 브라우저 주소창이 있으므로 별도 URL 바는 두지 않는다 */
-        // 모바일용: 공유 화면에 키를 보낼 가상 키보드 입력기. canvas는 tabindex라
-        // 가상키보드가 안 뜨므로 숨은 textarea를 대신 포커스한다.
         const kbdInput = T.h("textarea", {
             class: "cp-kbd",
             "aria-label": t("computerKeyboard"),
@@ -72,8 +63,6 @@
                 class: "btn-icon cp-tool cp-kbdbtn",
                 "data-tip": t("computerKeyboard"),
                 "aria-label": t("computerKeyboard"),
-                // 버튼으로 포커스가 옮겨가면 mousedown 단계에서 kbdInput blur가 먼저
-                // 발생해 data-on이 리셋되고 이어지는 click이 다시 켠다(토글 불가).
                 onpointerdown: (e) => e.preventDefault(),
                 onmousedown: (e) => e.preventDefault(),
                 onclick: () => {
@@ -89,7 +78,6 @@
             },
             [T.icon("keyboard")],
         );
-        // 조작 모드 전환: 트랙패드(상대 커서) ↔ 직접 터치
         const modeBtn = T.h(
             "button",
             {
@@ -100,7 +88,6 @@
             },
             [T.icon("cursor")],
         );
-        // 브라우저 창 전환: 프로필과 탭마다 창이 따로 떠서 (0,0)에 겹치므로, 고른 창을 맨 앞으로 올린다.
         let winTouch = false;
         const winBtn = T.h(
             "button",
@@ -126,10 +113,8 @@
         const screenStage = T.h("div", { class: "cp-stage" }, [C.canvas, C.screenMsg, kbdInput, cursorEl, tools]);
         const screenPane = T.h("div", { class: "cp-pane cp-screen" }, [screenStage]);
 
-        /* 파일 탭: Finder처럼 위치 목록 + 상세 목록 + 미리보기(ui/computer/files/) */
         const filePane = T.compFiles.create();
 
-        /* 터미널 탭 */
         const restartBtn = T.h("button", { class: "btn-icon cp-tool", title: t("computerRestart"), onclick: () => C.restartTerminal() }, [
             T.icon("refresh"),
         ]);
@@ -144,7 +129,6 @@
         C.page.append(screenPane, filePane, termPane);
         C.els = {
             status,
-            tabs,
             tabScreen,
             tabFiles,
             tabTerm,
@@ -158,11 +142,8 @@
             modeBtn,
             cursor: cursorEl,
             screenStage,
-            termKeys,
         };
 
-        // 숨은 키보드 입력기: input=인쇄 문자, keydown=특수키.
-        // 한글 IME는 조합이 끝난 글자만 보내야 하고, 조합 중에 textarea를 비우면 조합이 깨진다.
         let composing = false;
         const sendTyped = () => {
             const v = kbdInput.value;
@@ -198,10 +179,9 @@
         });
 
         C.bindScreenInput(C.canvas);
-        C.setTouchMode(C.touchMode); // 아이콘·커서 표시 초기화
+        C.setTouchMode(C.touchMode);
     }
 
-    /* ── 브라우저 창 전환 ─────────────────────────────────── */
     async function raiseWindow(user, tabId) {
         try {
             await T.api.computerRaiseWindow(user, tabId);
@@ -210,7 +190,6 @@
         }
     }
 
-    // 브라우저 창은 하나다. 탭마다 누가 열었는지(사용자/에이전트)를 붙여 하위 메뉴로 고른다.
     async function openWindowMenu(btn, touch) {
         let profiles = [];
         try {
@@ -240,11 +219,9 @@
         else T.ctxmenu.open({ anchor: btn, items });
     }
 
-    /* ── 파일 탭: 화면은 ui/computer/files/가 맡는다 ────────── */
     C.pendingFilePath = null;
     C.pendingRoute = null;
 
-    // 주소 파라미터: c=탭(files|terminal), p=폴더, t=1(휴지통). 화면 탭은 기본값이다.
     function routeFromUrl() {
         const q = new URLSearchParams(location.search);
         const tab = q.get("c");
@@ -341,7 +318,6 @@
     }
 
     function setMsg(el, text) {
-        // 첫 자식은 안내 텍스트 노드로 유지한다(뒤에 버튼이 붙어 있을 수 있음).
         if (el.firstChild?.nodeType !== 3) el.prepend(document.createTextNode(""));
         el.firstChild.textContent = text;
         el.classList.toggle("hidden", !text);

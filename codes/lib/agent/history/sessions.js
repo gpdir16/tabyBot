@@ -1,4 +1,3 @@
-// 세션 단위 기록: 읽기/교체, 압축 후 새 세션, 지난 세션 요약.
 import path from "node:path";
 import { USER_DIR } from "../../paths.js";
 import { readJsonFile, writeJsonAtomic } from "../../atomic-file.js";
@@ -12,22 +11,17 @@ import {
     sessionPayload,
     writeActiveSessionData,
 } from "./files.js";
-import { isInternalStoredMessage, isSilentMarkedText } from "./messages.js";
-import { PENDING_USER_PREFIX, isScheduledTurnText, stripAttachedFiles } from "./messages.js";
+import { PENDING_USER_PREFIX, isInternalStoredMessage, isScheduledTurnText, isSilentMarkedText, stripAttachedFiles } from "./messages.js";
 
 export function loadChatHistory(chatId) {
     return readActiveSessionData(chatId).turns;
 }
 
-// 화면 표시용 전체 기록: 아카이브된 과거 세션 + 활성 세션을 시간순으로 합친다.
-// 모델 컨텍스트(loadChatHistory)는 활성 세션만 쓰고, 여기는 채팅 화면·검색 전용이다.
 export function loadFullChatHistory(chatId) {
     const archived = listArchivedSessionFiles(chatId)
         .slice()
         .sort((a, b) => String(a.startedAt || "").localeCompare(String(b.startedAt || "")));
     const turns = [];
-    // 압축이 이전 세션의 꼬리 턴을 새 세션 앞에 그대로 복사하므로,
-    // 합칠 때 완전히 같은 턴은 한 번만 넣는다.
     const seen = new Set();
     const pushAll = (list) => {
         for (const t of list || []) {
@@ -47,7 +41,6 @@ export function replaceChatHistory(chatId, turns) {
     writeActiveSessionData(chatId, turns);
 }
 
-// 압축 요약은 디스크(새 세션 첫 턴)와 진행 중 요청 양쪽에 같은 형태로 들어간다.
 export function compressedSummaryTurn(summary) {
     return {
         at: new Date().toISOString(),
@@ -60,8 +53,6 @@ export function compressedSummaryTurn(summary) {
     };
 }
 
-// After compression: archive full session on disk; active file keeps recent turns.
-// The compressed summary is stored as a system-message turn at the start of the new session.
 export function replaceChatHistoryAfterCompression(chatId, recentTurns, summary, { reason = "context_compression" } = {}) {
     if (!chatId) return null;
     const root = conversationDir(chatId);
@@ -133,7 +124,6 @@ export function extractSessionTextLines(turns) {
                 text = stripAttachedFiles(text);
             }
             text = text.trim();
-            // 그룹 방의 에이전트 발화는 누가 말했는지(speaker: 에이전트 uuid)를 함께 남긴다.
             if (text) lines.push({ role: m.role, at: turn.at || null, text, ...(turn.speaker ? { speaker: turn.speaker } : {}) });
         }
     }

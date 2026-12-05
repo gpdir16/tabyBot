@@ -1,4 +1,3 @@
-/* tabyBot 웹 클라이언트: 에이전트 제안 카드. */
 ((T) => {
     "use strict";
 
@@ -11,7 +10,6 @@
 
     const actingSug = new Set();
 
-    /* ── 제안 카드 ─────────────────────────────────────────── */
     function suggestionAtDate(row) {
         if (!row?.at) return null;
         const hasOffset = /[zZ]|[+-]\d{2}:?\d{2}$/.test(String(row.at));
@@ -37,7 +35,6 @@
             .trim()
             .slice(0, 120);
 
-    // 수정 제안이 바꾸려는 항목 이름들(changes)과 바뀌는 값의 미리보기(previews).
     function summarizeEdit(patch, target) {
         const changes = [];
         const previews = [];
@@ -54,7 +51,6 @@
         return { changes, previews };
     }
 
-    // 카드 아래에 보이는 부연 줄들: 대상, 일정, 지난 시각 경고, 이유, 연쇄 삭제, 변경 요약.
     function describeSuggestion(row, kind, target, patch) {
         const subs = [];
         if (kind !== "add") {
@@ -81,7 +77,6 @@
         return { subs, previews };
     }
 
-    // 승인·거절 버튼과 그 동작. 같은 제안에 대한 동작은 동시에 하나만 돈다.
     function suggestionActions(row, kind, targetGone, title) {
         const name = String(title || "").trim() || t("todos");
         const approveLabel = kind === "delete" ? t("delete") : kind === "edit" ? t("todosApply") : t("todosApprove");
@@ -138,10 +133,8 @@
                 actingSug.delete(row.id);
             }
         };
-        // 묻기와 고친 것 저장은 잠그기 전에(prepare), 서버에 보내기는 잠근 뒤에(send) 한다.
         const approveFlow = {
             async prepare() {
-                // 삭제 제안을 승인하면 그 할 일이 지워진다. 되돌릴 수 없으므로 한 번 더 묻는다.
                 if (kind === "delete") {
                     const ok = await T.confirm({
                         title: t("confirmDeleteTitle", { name }),
@@ -151,19 +144,16 @@
                     });
                     if (!ok) return false;
                 }
-                // 고치는 제안이면 그 할 일의 창에서 고친 내용을 먼저 저장한다.
                 const ed = C.eds.get(row.targetId);
                 return !(ed?.draft && kind !== "delete" && !(await C.commitDraft(ed)));
             },
             async send() {
                 const res = await T.api.approveTodo(row.id, { timezone: C.serverTz() });
-                // 지우는 제안이면 고친 것을 버린다(창들은 대상이 없어 닫힌다).
                 const ed = C.eds.get(row.targetId);
                 if (kind === "delete" && ed) ed.draft = null;
                 return res;
             },
         };
-        // 거절한 제안은 다시 불러올 수 없다.
         const rejectFlow = {
             prepare: () =>
                 T.confirm({

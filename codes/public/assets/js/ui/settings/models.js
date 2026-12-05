@@ -1,6 +1,3 @@
-/* tabyBot 웹 클라이언트: 설정 > 모델과 프로바이더 탭.
-   모델 프리셋: 프로바이더, 모델, 추론 깊이, OpenRouter 고정을 묶어 이름을 붙여 둔 것. 에이전트와 그 밖의 모든 곳은 프리셋을 고른다.
-   프로바이더: 로그인과 API 키(접속 정보)만 담는다. 프리셋이 그중 하나를 가리킨다. */
 ((T) => {
     "use strict";
 
@@ -9,17 +6,8 @@
     const { state } = T;
     const t = (k, v) => T.i18n.t(k, v);
 
-    /* 창 종류:
-       s.model          탭 첫 화면(프리셋과 프로바이더 목록)
-       s.preset:<uid>   프리셋 편집("new"면 새 프리셋). 초안은 창이 들고 있다(win.draft). 저장 버튼을 눌러야 저장한다.
-       s.pick:<what>:<프리셋 창 id>  프리셋 편집 안의 고르기(profile, model, pin, thinking, ctx). 고르면 그 창의 초안에 담고 닫힌다.
-       s.profile:<uid>  프로바이더(로그인, 키) 편집
-       s.profile-add    프로바이더 추가
-       s.adv            고급 설정 */
     const MODEL_KINDS = ["s.model", "s.preset", "s.pick", "s.profile", "s.profile-add"];
 
-    // 모델에 관한 창이 모두 닫히면 로그인 확인을 멈추고 받아 둔 모델 목록을 버린다(다시 열면 새로 받는다).
-    // OAuth 대기 상태(oauthPending)는 남겨 둔다. 다시 열면 oauthSection이 확인을 다시 시작한다.
     function leaveModels() {
         if (!C.noneOpen((w) => MODEL_KINDS.includes(w.kind))) return;
         C.stopOauthPoll();
@@ -63,7 +51,6 @@
         return profile?.type === "claude-agent-sdk";
     }
 
-    // 요청을 보내고 돌아온 설정을 반영한다. 성공하면 돌아온 설정, 실패하면 null.
     async function request(run) {
         try {
             const s = await run();
@@ -75,11 +62,9 @@
         }
     }
 
-    /* ── 모델 목록(프로바이더마다) ──────────────────────────── */
-    const modelLists = new Map(); // key → { models, routingModels } | { loading } | { failed, error }
-    const modelLoads = new Map(); // key → 받는 중인 Promise
+    const modelLists = new Map();
+    const modelLoads = new Map();
 
-    // 주소나 키가 바뀌면 키가 달라져 목록을 다시 받는다.
     function listKey(profile) {
         return `${profile.uid}\n${profile.id}\n${profile.baseURL}\n${profile.apiKeySet}`;
     }
@@ -88,7 +73,6 @@
         modelLists.set(key, { loading: true });
         try {
             const r = await T.api.models({ profile: profile.uid });
-            // 입력한 주소에 /v1을 붙여야 목록이 나왔다: 그 주소로 저장해 대화 요청도 같은 곳으로 가게 한다.
             if (r?.suggestedBaseURL && profile.baseURL && r.suggestedBaseURL !== profile.baseURL) {
                 await request(() => T.api.updateProviderProfile(profile.uid, { provider: { baseURL: r.suggestedBaseURL } }));
                 T.toast.show("info", t("baseURLAdjusted", { url: r.suggestedBaseURL }));
@@ -103,15 +87,11 @@
         refreshView();
     }
 
-    // 목록이 도착하면 그 목록을 보이는 창들을 다시 그린다. 프리셋 편집과 고르기 창은 입력을 초안(창이 들고 있다)에
-    // 모아 두므로 고친 것이 있어도 다시 그린다(그냥 refresh는 고친 창을 건너뛰어 고르기 창이 "받는 중"에 머문다).
-    // 입력 중이면 건드리지 않는다.
     function refreshView() {
         T.windows.refresh((w) => (w.kind === "s.preset" || w.kind === "s.pick") && !C.typingIn(w), { force: true });
         T.windows.refresh((w) => w.kind === "s.model" || w.kind === "s.efficiency" || w.kind === "s.agent");
     }
 
-    // 프로필의 모델 목록 상태. 아직 받지 않았으면 받기 시작한다. { models, routingModels, loading, failed, error }
     function modelsOf(profile) {
         if (!profile) return { models: [], routingModels: [], loading: false };
         const key = listKey(profile);
@@ -120,13 +100,6 @@
             modelLoads.set(key, run);
         }
         return { models: [], routingModels: [], ...(modelLists.get(key) || { loading: true }) };
-    }
-
-    // 목록이 준비되면 그 상태로 풀리는 Promise. 설정 밖의 화면(에이전트 정보 창)이 기다린다.
-    function modelsReady(profile) {
-        const now = modelsOf(profile);
-        const run = profile ? modelLoads.get(listKey(profile)) : null;
-        return run ? run.then(() => modelsOf(profile)) : Promise.resolve(now);
     }
 
     function retryModels(profile, win) {
@@ -145,7 +118,6 @@
         return modelsOf(profile).models.find((m) => m.id === modelId)?.label || modelId;
     }
 
-    // 프리셋 이름. 이름을 비워 두면 모델 이름이 이름이 된다.
     function presetName(preset) {
         if (!preset) return "";
         if (preset.name) return preset.name;
@@ -161,7 +133,6 @@
         return thinkingLevelsFor(providerId).find((l) => l.value === level)?.label || level || "";
     }
 
-    /* ── 압축 시점: 프리셋마다 고르고, 고르지 않으면 기본값을 쓴다 ── */
     function globalCtxPercent() {
         return Number(settings().contextTriggerPercent) || 75;
     }
@@ -175,7 +146,6 @@
         return pct ? `${pct}%` : t("presetCtxDefault", { pct: globalCtxPercent() });
     }
 
-    /* ── 오류 시 재시도: 이 프리셋의 요청이 일시적 오류로 실패했을 때 더 시도할 횟수 ── */
     function retryOptions() {
         const list = settings().retryCountOptions;
         return Array.isArray(list) && list.length ? list : [0, 1, 2, 3, 4, 5];
@@ -185,13 +155,11 @@
         return Number(n) > 0 ? t("retryCountTimes", { n }) : t("retryCountOff");
     }
 
-    // 모델의 컨텍스트 크기를 알면 실제로 압축을 시작하는 토큰 수를 함께 보여 준다.
     function ctxTokens(profile, modelId, pct) {
         const size = Number(modelsOf(profile).models.find((m) => m.id === modelId)?.contextWindow) || 0;
         return size ? `~${Math.round((size * pct) / 100).toLocaleString()}` : "";
     }
 
-    // 프리셋 한 줄 설명: 프로바이더, 추론 깊이(이름이 따로 있으면 모델도).
     function presetSummary(preset) {
         const profile = profileByUid(preset.profile);
         const parts = [profile?.name || ""];
@@ -200,8 +168,7 @@
         return parts.filter(Boolean).join(", ");
     }
 
-    /* ── OpenRouter 업스트림 프로바이더 고정(모델마다) ────────── */
-    const pinLists = new Map(); // `${uid}\n${model}` → { providers, alias, resolved } | { loading } | { failed, error }
+    const pinLists = new Map();
 
     function pinsOf(profile, model) {
         const key = `${profile.uid}\n${model}`;
@@ -229,9 +196,6 @@
         return pinsOf(profile, model).providers?.find((p) => p.tag === tag)?.name || tag;
     }
 
-    /* ── 검색할 수 있는 고르기 목록 ──────────────────────────
-       모델과 업스트림 프로바이더는 수백 개일 수 있다. 검색창 아래에 걸러 낸 항목만 그린다.
-       filter: 검색어를 담아 두는 칸({ q }). 고르기 창이 들고 있어 다시 그려도 검색어가 남는다. */
     function searchList({ items, current, placeholder, onPick, emptyText, filter = { q: "" }, search: withSearch = true }) {
         const panel = T.h("div", { class: "models-panel" });
         const search = T.h("input", {
@@ -291,21 +255,18 @@
         const items = models.map((m) => ({
             value: m.id,
             label: m.label || m.id,
-            // 이름 아래 한 줄에 id와 컨텍스트 크기를 적는다. 비전 지원 모델은 그 줄 끝에 눈 아이콘이 붙는다.
             sub: Number(m.contextWindow) > 0 ? `${m.id}, ${Number(m.contextWindow).toLocaleString()}` : m.id,
             extra:
                 m.supportsVision === true
                     ? T.h("span", { class: "model-vision", "data-tip": t("visionSupported"), "aria-label": t("vision") }, [T.icon("eye")])
                     : null,
         }));
-        // GitHub Copilot은 요청마다 모델을 골라 주는 자동 모델이 있다.
         if (profile?.id === "github-copilot" && !items.some((it) => it.value === "auto")) {
             items.unshift({ value: "auto", label: t("autoModel"), sub: t("autoModelUseDesc") });
         }
         return items;
     }
 
-    // 목록을 받지 못한 프로바이더: 모델 id를 직접 적는다.
     function manualModelInput(current, onSave) {
         const input = T.h("input", {
             class: "input",
@@ -326,27 +287,20 @@
         return [C.labeledRow(t("manualModel"), input), C.actionRow(t("save"), commit)];
     }
 
-    /* ── 프리셋 편집 ─────────────────────────────────────────
-       편집은 초안(draft)에 모았다가 저장 버튼으로 한 번에 보낸다. 모델과 고정은 다음 화면에서 고르고 돌아온다. */
     function draftOf(preset) {
         const fallbackProfile = defaultPreset()?.profile || profiles()[0]?.uid || "";
         return {
             name: preset?.name || "",
             profile: preset?.profile || fallbackProfile,
             model: preset?.model || "",
-            // 새 프리셋은 기본 프리셋의 추론 깊이에서 시작한다.
             thinkingLevel: preset ? preset.thinkingLevel || "" : defaultPreset()?.thinkingLevel || "",
             openRouterPin: preset?.openRouterPin || "",
             autoModelCandidates: preset?.autoModelCandidates ? [...preset.autoModelCandidates] : [],
-            // 0이면 기본 압축 시점을 쓴다.
             contextTriggerPercent: Number(preset?.contextTriggerPercent) || 0,
-            // 오류 시 추가로 시도할 횟수. 없으면 기본값(1회).
             retryCount: Number.isFinite(Number(preset?.retryCount)) ? Number(preset.retryCount) : 1,
         };
     }
 
-    // 프리셋 편집 창 "s.preset:<uid>"("new"면 새 프리셋). 초안은 이 창이 들고 있어 다시 그려도 남는다.
-    // 고르기 창이 그 초안을 읽고 고칠 수 있게 win.draft에 걸어 둔다.
     T.windows.define("s.preset", (arg) => {
         if (!arg) return null;
         const uid = arg === "new" ? null : arg;
@@ -355,7 +309,6 @@
         return {
             title: () => (uid ? presetName(presetByUid(uid)) || t("modelsTab") : t("addPreset")),
             on: ["settings"],
-            // 다른 기기에서 지워졌다.
             gone: () => Boolean(uid && state.state.settings && !presetByUid(uid)),
             onClose: leaveModels,
             build(body, win) {
@@ -378,7 +331,6 @@
 
     function buildPresetEditor(sec, win, preset, draft, orig) {
         const profile = profileByUid(draft.profile);
-        // 고르기 창은 이 창 오른쪽에 열린다. 초안은 그대로 두고 간다(묻지 않는다).
         const pick = (what) => () => win.open(`s.pick:${what}:${win.id}`);
 
         const name = T.h("input", {
@@ -395,7 +347,6 @@
         name.addEventListener("keydown", (e) => e.stopPropagation());
         sec.append(C.labeledRow(t("presetName"), name));
 
-        // 프로바이더, 모델, 고정, 추론 깊이는 모두 행을 눌러 다음 창에서 고른다.
         sec.append(C.navRow(t("provider"), profile?.name || "", pick("profile")));
         if (profile && !profileReady(profile)) sec.append(T.h("div", { class: "set-desc", text: t("presetProviderNotReady") }));
         sec.append(C.navRow(t("model"), modelLabel(profile, draft.model) || t("modelNotChosen"), pick("model")));
@@ -404,7 +355,6 @@
         }
         const levels = thinkingLevelsFor(profile?.id);
         if (levels.length) {
-            // 이 프로바이더에 없는 단계면 중간(없으면 첫 단계)으로 맞춘다.
             if (!levels.some((l) => l.value === draft.thinkingLevel)) {
                 draft.thinkingLevel = levels.find((l) => l.value === "medium")?.value || levels[0].value;
             }
@@ -423,11 +373,9 @@
         }
 
         C.headAction(preset ? t("save") : t("create"), () => savePreset(win, preset?.uid || null, draft));
-        // 모델을 골라야 저장할 수 있다. 고친 프리셋은 바뀐 것도 있어야 한다.
         T.windows.slot.dirty = () => Boolean(draft.model) && (!preset || JSON.stringify(draft) !== orig);
     }
 
-    // GitHub Copilot 자동 모델: 자동으로 고를 후보 모델.
     function autoCandidateRows(sec, profile, draft) {
         sec.append(C.fieldLabel(t("autoModelRouting")), T.h("div", { class: "set-desc", text: t("autoModelRoutingDesc") }));
         const list = modelsOf(profile);
@@ -455,7 +403,6 @@
         }
     }
 
-    // 저장하면 편집 창을 닫는다. 탭 창은 설정 이벤트로 다시 그려진다.
     async function savePreset(win, uid, draft) {
         if (!draft.model) {
             T.toast.show("error", t("modelNotChosen"));
@@ -477,9 +424,6 @@
         void win.close({ force: true });
     }
 
-    /* ── 고르기 창 "s.pick:<what>:<프리셋 창 id>" ─────────────
-       프리셋 편집 창의 초안(win.draft)에서 하나를 고른다. 고르면 그 초안에 담고, 편집 창을 다시 그린 뒤 이 창을 닫는다.
-       편집 창이 닫히면 같이 닫힌다. */
     const PICK_TITLES = {
         model: "model",
         pin: "openRouterPin",
@@ -496,7 +440,6 @@
         const parentId = arg.slice(i + 1);
         if (!PICK_TITLES[what]) return null;
         const parent = () => T.windows.get(parentId);
-        // 주소로 되살릴 때 편집 창이 없으면 열지 않는다.
         if (!parent()) return null;
         const filter = { q: "" };
         return {
@@ -517,7 +460,6 @@
         };
     });
 
-    // 모델, 고정, 추론 깊이, 압축 시점, 프로바이더 고르기. p: { what, draft, filter, done, win }
     function buildPick(sec, p) {
         const { draft, filter, done } = p;
         if (p.what === "profile") {
@@ -621,7 +563,6 @@
         if (!list.models.length) sec.append(...manualModelInput(draft.model, pick));
     }
 
-    // 프리셋의 프로바이더 고르기. 바꾸면 그 프로바이더에서 쓸 수 없는 모델, 고정, 추론 깊이는 비운다.
     function buildProfilePick(sec, draft, done) {
         sec.append(
             searchList({
@@ -645,7 +586,6 @@
         );
     }
 
-    // 업스트림 프로바이더 고정. 별칭 모델(~…-latest)은 실제로 넘겨 받은 모델의 목록을 보여 준다.
     function buildPinPick(sec, { draft, filter, done, win }, profile) {
         sec.append(T.h("div", { class: "set-desc", text: t("openRouterPinDesc") }));
         const pins = pinsOf(profile, draft.model);
@@ -692,13 +632,10 @@
         );
     }
 
-    /* ── 프로바이더(로그인과 키) ───────────────────────────── */
-    // 키나 로그인이 없어 아직 쓸 수 없는지. 로그인 상태는 서버에 따로 물어야 해서 여기서는 키만 본다.
     function profileReady(profile) {
         return profile.apiKeySet || isOauthProfile(profile) || isCliProfile(profile);
     }
 
-    // 목록에 적을 상태: 키가 필요한 프로바이더는 키 여부, 로그인하는 프로바이더는 종류.
     function profileStatus(profile) {
         let where = profile.label;
         if (profile.providerId === "custom" && profile.baseURL) {
@@ -719,8 +656,6 @@
         return input;
     }
 
-    // API 키 행. 저장된 키가 있으면 값은 보여 주지 않고, 행을 눌렀을 때만 입력칸을 연다(editKey).
-    // keyOpen: 저장된 키를 다시 입력하는 중인지(창이 들고 있다). 입력칸이 있으면 그 input을 같이 돌려준다(저장 버튼이 읽는다).
     function apiKeyRows(profile, meta, { keyOpen, editKey, onEnter }) {
         const rows = [];
         let input = null;
@@ -741,15 +676,12 @@
         return { rows, input };
     }
 
-    // 프로바이더 편집 창 "s.profile:<uid>". 프리셋 편집과 같이 고친 것을 모았다가 위쪽 저장 버튼으로 한 번에 저장한다.
-    // 로그인(OAuth, CLI)은 저장할 값이 아니라 바로 하는 동작이라 그 자리에서 진행한다.
     T.windows.define("s.profile", (uid) => {
         if (!uid) return null;
-        let keyOpen = false; // 저장된 API 키를 다시 입력하는 중
+        let keyOpen = false;
         return {
             title: () => profileByUid(uid)?.name || t("provider"),
             on: ["settings"],
-            // 다른 기기에서 지워졌다.
             gone: () => Boolean(state.state.settings && !profileByUid(uid)),
             onClose: leaveModels,
             build(body, win) {
@@ -801,7 +733,6 @@
         sec.append(T.h("hr", { class: "divider" }));
         if (profile.presets) sec.append(T.h("div", { class: "set-desc", text: t("profileUsedBy", { n: profile.presets }) }));
         const del = C.actionRow(t("delete"), () => deleteProfile(win, profile), { danger: true, own: true });
-        // 이 프로바이더를 쓰는 프리셋이 있으면 지울 수 없다.
         del.row.disabled = profile.presets > 0 || profiles().length <= 1;
         sec.append(del);
 
@@ -812,7 +743,6 @@
     async function saveProfile(win, profile, { name, url, key }) {
         const body = {};
         const n = name.value.trim();
-        // 비우면 서버가 프로바이더 이름으로 되돌린다.
         if (n !== profile.name) body.name = n;
         const provider = {};
         if (url && url.value.trim() !== (profile.baseURL || "")) provider.baseURL = url.value.trim();
@@ -821,7 +751,6 @@
         if (Object.keys(provider).length) body.provider = provider;
         if (!Object.keys(body).length) return;
         if (!(await request(() => T.api.updateProviderProfile(profile.uid, body)))) return;
-        // 프리셋 편집과 같이 저장하면 창을 닫는다.
         if (apiKey) T.toast.show("info", t("apiKeySavedToast"));
         void win.close({ force: true });
     }
@@ -832,7 +761,6 @@
         void win.close({ force: true });
     }
 
-    // 프로바이더 추가 창: 고르면 그 프로바이더를 만들고 이 창 자리에 그 편집 창(로그인이나 키)을 연다.
     T.windows.define("s.profile-add", (arg) =>
         arg == null
             ? {
@@ -860,7 +788,6 @@
             : null,
     );
 
-    // 고급 설정 창.
     T.windows.define("s.adv", (arg) =>
         arg == null
             ? {
@@ -880,7 +807,6 @@
             : null,
     );
 
-    /* ── 탭 첫 화면 ───────────────────────────────────────── */
     function presetRows(sec, win) {
         sec.append(C.fieldLabel(t("modelPresets")), T.h("div", { class: "set-desc", text: t("modelPresetsDesc") }));
         for (const p of presets()) {
@@ -934,8 +860,5 @@
     C.modelPresetByUid = presetByUid;
     C.defaultModelPreset = defaultPreset;
     C.modelPresetName = presetName;
-    C.modelPresetSummary = presetSummary;
-    C.modelsOf = modelsOf;
-    C.modelsReady = modelsReady;
     C.forgetModelLists = forgetModelLists;
 })(window.Taby);

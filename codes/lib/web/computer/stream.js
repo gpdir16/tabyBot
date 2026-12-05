@@ -1,4 +1,3 @@
-// 화면 스트림·터미널 WebSocket 연결과 컴퓨터 화면 HTTP API.
 import crypto from "node:crypto";
 import { createWsServer } from "../ws.js";
 import * as display from "../../computer/display.js";
@@ -14,9 +13,7 @@ import { registerComputerFileRoutes } from "./files.js";
 import { browserDataSummary, browserTabsSummary, clearBrowserData } from "./browser-data.js";
 import { listOpenTabs, raiseTabWindow } from "./windows.js";
 
-// ── 화면 스트림과 터미널 WebSocket 연결. ──
-
-const FRAME_TARGET_MS = 90; // 캡처 시간 포함 목표 주기: 느려도 최소 간격으로 자연 감속
+const FRAME_TARGET_MS = 90;
 
 const FRAME_MIN_GAP_MS = 30;
 
@@ -24,9 +21,8 @@ const MAX_INPUT_MSG_BYTES = 64 * 1024;
 
 let wsServer = null;
 
-/* ── 화면 스트림 허브: 캡처는 하나만 돌리고 모든 접속자에게 같은 프레임을 보낸다 ── */
-const screen = { clients: new Set(), timer: null, busy: false, lastHash: "", lastDims: null };
-// 한 번 캡처해서 모든 접속자에게 보낸다. 바뀐 프레임만 해시로 걸러 보낸다.
+const screen = { clients: new Set(), timer: null, busy: false, lastHash: "" };
+
 async function screenTick() {
     if (!screen.clients.size) return;
     if (screen.busy) return;
@@ -51,8 +47,6 @@ async function screenTick() {
     }
 }
 
-// 캡처 완료 시점부터 다시 재는 자기재스케줄 루프: 고정 인터벌보다 응답이 빠르고
-// 캡처가 느린 환경에서는 저절로 느려진다.
 async function screenLoop() {
     while (screen.clients.size) {
         const t0 = Date.now();
@@ -61,13 +55,6 @@ async function screenLoop() {
         await new Promise((res) => setTimeout(res, wait));
     }
     screen.timer = null;
-}
-
-function ensureScreenLoop() {
-    if (!screen.timer) {
-        screen.timer = true; // 루프 진입 표시(종료 시 null)
-        void screenLoop();
-    }
 }
 
 async function handleScreenConn(conn) {
@@ -85,15 +72,15 @@ async function handleScreenConn(conn) {
     const sess = r.sess;
     process.env.DISPLAY = `:${sess.display}`;
     const dims = display.geometryDims(sess.geometry);
-    screen.lastDims = dims;
     conn.sendJson({ type: "ready", display: sess.display, width: dims.w, height: dims.h });
     screen.clients.add(conn);
     screen.lastHash = "";
-    ensureScreenLoop();
+    if (!screen.timer) {
+        screen.timer = true;
+        void screenLoop();
+    }
     void ensureBrowserWindow();
 
-    // 입력은 접속별 큐로 순서대로 처리한다. move는 처리 중 사이에 쌓인 것을
-    // 최신 것으로 합치고, 큐가 빌 때마다 즉시 프레임을 뽑아 반응성을 높인다.
     const inputQueue = [];
     let inputBusy = false;
     async function pumpInput() {
@@ -162,8 +149,6 @@ export function shutdownComputer() {
     killAllSessions();
 }
 
-// ── 컴퓨터 화면 HTTP API. ──
-
 function statusPayload() {
     const sess = display.loadSession();
     const dims = display.geometryDims(sess?.geometry);
@@ -174,9 +159,6 @@ function statusPayload() {
     };
 }
 
-// 앱이 살아 있는 동안 브라우저 창을 유지한다. 사용자가 GUI로 창을 닫아도 몇 초 안에 다시 띄우고,
-// 탭 스냅샷이 있으면 닫기 전 탭과 소유자를 복원한다. 컴퓨터 화면을 보고 있지 않아도 동작한다.
-// camofox 서버가 아직 없으면(한 번도 브라우저를 쓰지 않았으면) 새로 띄우지 않는다.
 let browserKeepTimer = null;
 
 function startBrowserKeepAlive() {
@@ -216,8 +198,6 @@ export function registerComputerRoutes(router) {
         ctx.json200(statusPayload());
     });
 
-    // 공유 화면에 뜬 브라우저 탭. 모두가 프로필 하나를 쓰므로 탭마다 누가 열었는지(사용자/에이전트)를 붙여 내려준다.
-    // 에이전트가 CLI로 예전 프로필을 열어 둔 경우 그 탭도 함께 보인다.
     router.add("GET", "/api/computer/windows", async (ctx) => {
         const tabs = (await listOpenTabs()) || [];
         const shared = camofoxUser();
@@ -257,12 +237,10 @@ export function registerComputerRoutes(router) {
         ctx.json200(r);
     });
 
-    // 설정 > 브라우저: 모두가 함께 쓰는 프로필(로그인, 쿠키), 다운로드, 추적과 탭 장부를 관리한다.
     router.add("GET", "/api/browser/data", async (ctx) => {
         ctx.json200(await browserDataSummary());
     });
 
-    // 화면이 몇 초마다 물어보는 가벼운 상태. 탭 수는 브라우저에서 직접 읽는다.
     router.add("GET", "/api/browser/tabs", async (ctx) => {
         ctx.json200(await browserTabsSummary());
     });

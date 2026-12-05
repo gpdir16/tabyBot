@@ -1,7 +1,3 @@
-// 봇별 상주 PTY 셸 세션.
-// 웹 터미널 탭은 WebSocket으로 여기에 붙고, 세션은 접속이 끊겨도 살아 있어
-// 재접속 시 같은 셸과 출력 백로그를 이어 본다. python3 브리지(리사이즈 지원)를
-// 우선 쓰고, 없으면 script(1)로 폴백한다.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -28,7 +24,6 @@ function buildEnv() {
         HOME: isDockerRuntime() ? USER_DIR : process.env.HOME || USER_DIR,
         TERM: "xterm-256color",
         COLORTERM: "truecolor",
-        // 이 셸의 camofox 호출도 모두가 함께 쓰는 브라우저 프로필을 쓰게 한다.
         CAMOFOX_CLI_USER: camofoxUser(),
     });
 }
@@ -74,7 +69,6 @@ function spawnSession(sess) {
         sess.mode = "pty";
     }
     if (!proc) {
-        // 폴백: util-linux script(리눅스) / BSD script(macOS)
         const args = process.platform === "darwin" ? ["-q", "/dev/null", sess.shell] : ["-qefc", sess.shell, "/dev/null"];
         proc = spawn("script", args, { stdio: ["pipe", "pipe", "pipe"], env, cwd });
         sess.ctrl = null;
@@ -90,14 +84,12 @@ function spawnSession(sess) {
         broadcast(sess, chunk);
     });
     proc.stderr.on("data", (chunk) => {
-        // 브리지 자체 에러만 표준 에러로 온다. 출력 경로를 오염시키지 않는다.
         const msg = chunk.toString().trim();
         if (msg) console.error(`tabyBot pty(${sess.agentId}): ${msg.slice(0, 300)}`);
     });
     proc.on("error", (err) => {
         if (sess.proc !== proc) return;
         if (sess.mode === "pty" && err?.code === "ENOENT" && !sess.everHadData) {
-            // python3가 없는 환경: script 폴백으로 재시도
             sess.mode = null;
             sess.proc = null;
             spawnSessionFallback(sess, env);
@@ -146,7 +138,6 @@ function getSession(agentId) {
         sess = {
             agentId: key,
             shell: pickShell(),
-            // 봇의 terminal_run 도구와 같은 기본 작업 디렉터리(USER_DIR)를 쓴다.
             cwd: USER_DIR,
             cols: 80,
             rows: 24,
@@ -195,17 +186,14 @@ function resize(sess, requestedCols, requestedRows) {
     sess.rows = rows;
     if (sess.dead) return;
     if (!writeCtrl(sess, { type: "resize", cols, rows })) {
-        // script 폴백: 셸 안에서 stty로 크기를 맞춘다(에코는 감수한다).
         writeRaw(sess, `stty rows ${rows} cols ${cols}\n`);
     }
 }
 
-// 에이전트 설정에서 터미널이 꺼져 있으면 웹 터미널도 열지 않는다(terminal_run과 같은 정책).
 export function terminalEnabled() {
     return loadAgentConfig().terminalEnabled !== false;
 }
 
-// WS 연결을 봇의 PTY 세션에 붙인다. 반환값은 detach 함수.
 export function attachTerminal(agentId, conn) {
     if (!terminalEnabled()) {
         conn.sendJson({ type: "error", error: "terminal_disabled" });
@@ -273,8 +261,6 @@ export function killSession(agentId) {
     } catch {
         // 이미 닫혔거나 정리된 대상이면 무시한다
     }
-    // 재시작 경합: spawnSession이 sess.proc를 새 셸로 교체한 뒤 타임아웃이 발동하면
-    // 새 셸이 죽는다. 반드시 "지금의" proc만 잡아 둔다.
     const oldProc = sess.proc;
     setTimeout(() => {
         try {

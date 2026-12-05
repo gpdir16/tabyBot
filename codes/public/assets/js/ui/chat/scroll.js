@@ -1,4 +1,3 @@
-/* tabyBot 웹 클라이언트: 채팅 스레드의 스크롤 고정·위치 기억·복원. */
 ((T) => {
     "use strict";
 
@@ -15,26 +14,22 @@
 
     C.rafPending = false;
 
-    C.liveEls = null; // 현재 대화의 라이브 블록 참조
+    C.liveEls = null;
 
-    C.renderedId = null; // 스레드에 그려진 대화 id: 스크롤 메모리 키
+    C.renderedId = null;
 
-    const scrollMem = new Map(); // convId → { top, midx, dy, pinned }: 대화별 스크롤 위치
+    const scrollMem = new Map();
 
     let memRaf = 0;
 
-    /* ── 스크롤 ─────────────────────────────────────────────── */
-    // 채팅 스레드가 보이는가. 채팅 스페이스가 아니면 스크롤 이벤트는 채팅 위치가 아니다
-    // (판을 감추기만 하므로 위치 자체는 그대로 남는다).
     function chatVisible() {
         return (T.spaces?.space?.() || "chat") === "chat";
     }
 
     scroller.addEventListener("scroll", () => {
-        if (!chatVisible()) return; // 다른 판을 보고 있는 동안의 스크롤은 무시
+        if (!chatVisible()) return;
         C.pinnedBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 64;
         updateJump();
-        // 위치 기록은 프레임당 한 번: 스크롤 이벤트는 연속으로 쏟아진다.
         if (memRaf || !C.renderedId) return;
         memRaf = requestAnimationFrame(() => {
             memRaf = 0;
@@ -44,7 +39,6 @@
 
     jump.addEventListener("click", () => {
         const c = T.state.currentConv();
-        // 예전 구간(검색 점프 등)에서 아래 화살표를 누르면 최신 40턴을 받아 맨 아래로 간다.
         if (c?.windowed !== false && (c.turnsNewer > 0 || c.newerGap) && T.state.loadLatestWindow) {
             T.state
                 .loadLatestWindow(c.meta?.id || T.state.state.currentId)
@@ -55,8 +49,6 @@
         scrollToBottom(true);
     });
 
-    // 마크다운 이미지(.md img)는 크기가 정해져 있지 않아 로드되며 내용을 밀어낸다.
-    // 하단 고정 중이면 따라간다. (load는 버블링하지 않아 캡처 단계에서 잡는다)
     thread.addEventListener(
         "load",
         (e) => {
@@ -70,15 +62,11 @@
         if (chatVisible()) {
             scroller.scrollTo({ top: scroller.scrollHeight, behavior: smooth ? "smooth" : "auto" });
         } else if (C.renderedId) {
-            // 숨겨진 동안의 하단 이동 의도를 남겨 둔다. 다시 보일 때 복원된다.
             scrollMem.set(C.renderedId, { pinned: true });
         }
         updateJump();
     }
 
-    // 현재 스크롤 위치를 복원용 메모리로 캡처한다.
-    // 뷰포트 상단(--hdr-h 아래)에 걸린 메시지를 앵커로 기억해 두면
-    // 이미지 로딩 등으로 높이가 달려져도 같은 메시지 위치를 복원할 수 있다.
     function captureScroll() {
         if (!chatVisible()) return (C.renderedId && scrollMem.get(C.renderedId)) || { pinned: C.pinnedBottom };
         if (C.pinnedBottom) return { pinned: true };
@@ -87,7 +75,6 @@
         const padTop = parseFloat(getComputedStyle(scroller).paddingTop) || 0;
         const line = rect.top + padTop;
         const cx = rect.left + rect.width / 2;
-        // 행 사이 간격에 포인트가 걸릴 수 있으므로 아래로 조금씩 더 파본다.
         for (const probe of [2, 30, 90]) {
             const y = line + probe;
             if (y > rect.bottom - 4) break;
@@ -104,8 +91,6 @@
 
     function restoreScroll(mem) {
         if (!chatVisible()) {
-            // 숨겨진 스크롤러에 쓰면 위치가 리셋되거나 다른 페이지를 밀어버린다.
-            // 의도만 메모리에 남기고, 다시 보일 때 아래 MutationObserver가 복원한다.
             if (C.renderedId) scrollMem.set(C.renderedId, mem && !mem.pinned ? mem : { pinned: true });
             return;
         }
@@ -129,7 +114,6 @@
     }
 
     function updateJump() {
-        // 응답 생성 중이 아니어도 현재 위치가 하단에서 벗어나면 표시한다.
         const show = !C.pinnedBottom;
         jump.setAttribute("aria-hidden", String(!show));
         jump.tabIndex = show ? 0 : -1;

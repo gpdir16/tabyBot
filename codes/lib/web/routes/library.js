@@ -1,4 +1,3 @@
-// 스킬 목록과 MCP 서버 설정 API.
 import fs from "node:fs";
 import path from "node:path";
 import { USER_DIR } from "../../paths.js";
@@ -7,10 +6,7 @@ import { collectAvailableSkills, resolveSkillPath } from "../../skills-catalog.j
 import { loadMcpConfig, saveMcpConfig } from "../../config-loader.js";
 import { getMcpServerStatus, syncMcpServers, validServerEntry } from "../../mcp/servers.js";
 
-// ── 스킬 목록 관리 API. ──
-
 function registerSkillsRoutes(router) {
-    // 스킬 이름은 디렉터리 이름으로 쓰인다. 경로 탈출 문자를 허용하지 않는다.
     const SKILL_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
     function skillsPayload() {
@@ -48,7 +44,6 @@ function registerSkillsRoutes(router) {
         const content = String(body?.content ?? "");
         if (!SKILL_NAME_RE.test(name)) return ctx.json400("invalid_skill_name");
         if (!content.trim()) return ctx.json400("empty_skill");
-        // 새 스킬은 항상 사용자 스킬 디렉터리에 만든다. 같은 이름의 시스템/공유 스킬이 있으면 거절.
         if (resolveSkillPath(name, null)) return ctx.json409("skill_exists");
         try {
             writeFileAtomic(path.join(USER_DIR, "skills", name, "SKILL.md"), content);
@@ -90,11 +85,7 @@ function registerSkillsRoutes(router) {
     });
 }
 
-// ── MCP 서버 설정(user/mcp.json) API. ──
-
 function registerMcpRoutes(router) {
-    // env 값은 비밀일 수 있어 목록에는 키 이름만 보낸다. 수정은 부분 패치 의미:
-    // 값 null = 그 키 삭제, 문자열 = 그 키 설정, 미언급 키 = 유지.
     function mcpPayload() {
         const status = getMcpServerStatus();
         const raw = loadMcpConfig()?.servers;
@@ -110,7 +101,6 @@ function registerMcpRoutes(router) {
         };
     }
 
-    // body를 검증된 서버 항목으로 바꾼다. prev가 있으면 누락 필드는 기존 값을 이어 받는다.
     function normalizeMcpEntry(body, prev) {
         const name = String(body?.name ?? prev?.name ?? "").trim();
         const command = String(body?.command ?? prev?.command ?? "").trim();
@@ -134,8 +124,7 @@ function registerMcpRoutes(router) {
         return { entry };
     }
 
-    // 저장 뒤 연결 동기화는 백그라운드로 한다. stdio 접속 타임아웃(최대 20초) 동안
-    // 응답을 붙잡아 두지 않는다. 상태는 다음 GET에서 반영된다.
+    // stdio 접속 타임아웃(최대 20초) 동안 응답을 붙잡지 않도록 동기화는 백그라운드로 돌린다.
     function saveMcpAndSync(conf) {
         saveMcpConfig(conf);
         void syncMcpServers().catch((err) => console.error("tabyBot: MCP sync failed:", err?.message || err));
@@ -163,7 +152,6 @@ function registerMcpRoutes(router) {
         const idx = list.findIndex((s) => s?.name === ctx.params.name);
         if (idx < 0) return ctx.json404();
         const body = await ctx.json();
-        // 이름 변경은 지원하지 않는다. URL의 이름이 정본이다.
         const result = normalizeMcpEntry({ ...body, name: ctx.params.name }, list[idx]);
         if (result.error) return ctx.json400(result.error);
         list[idx] = result.entry;

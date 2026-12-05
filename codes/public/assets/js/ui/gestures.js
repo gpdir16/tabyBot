@@ -1,15 +1,3 @@
-/* tabyBot 웹 클라이언트: 뒤로/앞으로 제스처(모바일).
-   OS가 제공하는 "밀어서 뒤로/앞으로"(iOS 화면 가장자리 스와이프)는 막고, 앱이 같은 제스처를
-   직접 처리한다. OS 것은 화면 전체를 스냅샷으로 밀어내지만, 앱이 처리하면 화면이 손가락을 따라 움직인다.
-
-   - 뒤로: 채팅·할 일 등 메인 화면에서 오른쪽으로 민다(왼쪽 가장자리에서든, 화면 어디서든).
-     메인 화면이 손가락을 따라 밀려 나가고 그 밑에서 목록이 드러난다. 충분히 밀거나 튕기면
-     목록으로 돌아가고, 아니면 제자리로 돌아온다.
-   - 창(설정, 할 일 상세, 대화 정보: ui/windows.js)은 한 겹씩 더 올라온 화면이다. 뒤로 밀면 맨 위 창만 밀려 나가고
-     그 밑의 창(창이 하나면 채팅이나 대화 목록)이 드러난다.
-   - 앞으로: 목록에서 오른쪽 가장자리를 잡고 왼쪽으로 밀면 방금 보던 화면이 따라 들어온다.
-
-   데스크톱에는 화면을 밀어 넘기는 개념이 없어 아무것도 하지 않는다. */
 ((T) => {
     "use strict";
 
@@ -17,21 +5,18 @@
     const sidebarEl = document.getElementById("sidebar");
     const mobileMq = window.matchMedia("(max-width: 860px)");
 
-    const EDGE_PX = 20; // 이 안에서 시작한 터치는 시스템 제스처를 막는다
-    const LOCK_PX = 10; // 방향을 정하는 최소 이동
-    const COMMIT_RATIO = 0.33; // 화면 폭의 이만큼 밀면 넘어간다
-    const FLICK_PX_MS = 0.5; // 빠르게 튕기면 짧은 거리도 인정
+    const EDGE_PX = 20;
+    const LOCK_PX = 10;
+    const COMMIT_RATIO = 0.33;
+    const FLICK_PX_MS = 0.5;
     const FLICK_MIN_PX = 30;
-    const PARALLAX_PCT = 30; // 밑에 깔린 목록은 이만큼만 따라 움직인다
-    const SETTLE_MS = 420; // 손을 뗀 뒤 자리 잡는 시간(app.css의 --nav-dur와 같게)
-    const SETTLE_EASE = "cubic-bezier(0.32, 0.72, 0, 1)"; // app.css의 --nav-ease와 같게
+    const PARALLAX_PCT = 30;
+    const SETTLE_MS = 420;
+    const SETTLE_EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
     const TAP_MAX_MS = 500;
-    // 이 화면들이 떠 있는 동안에는 뒤 화면을 움직이지 않는다.
     const BLOCKERS = ".ctx-layer, .nt-modal, .fv-overlay, .onb-page:not([hidden]), .onb-modal";
-    // 가로 드래그를 스스로 쓰는 곳: 여기서 시작한 드래그는 화면 전환으로 보지 않는다(가장자리 제스처는 예외).
     const OWN_DRAG = "input, textarea, select, [contenteditable], .computer-page, .xterm, .drag-handle";
 
-    /* ── 공통 ───────────────────────────────────────────────── */
     function isMobile() {
         return mobileMq.matches;
     }
@@ -42,7 +27,6 @@
         return !!document.querySelector(BLOCKERS);
     }
 
-    // el에서 위로 올라가며 가로로 스크롤되는 요소를 찾는다.
     function scrollsX(el, stopAt) {
         for (let n = el; n && n !== stopAt && n !== document.body; n = n.parentElement) {
             if (!(n instanceof Element) || n.scrollWidth <= n.clientWidth + 1) continue;
@@ -52,18 +36,16 @@
         return null;
     }
 
-    /* ── 모바일: 화면이 손가락을 따라가는 뒤로/앞으로 ─────────── */
-    let g = null; // 진행 중인 터치 { x, y, at, edge, lock, mode, dx, w, guarded, target, page(컴퓨터), api·views(설정·할 일 상세) }
-    let forwardPath = ""; // 목록으로 돌아오기 전에 보던 화면
+    let g = null;
+    let forwardPath = "";
     let settleTimer = 0;
-    let settleDone = null; // 겹친 화면(설정·할 일 상세)이 자리 잡은 뒤 할 마무리. 그 전에 다시 만지면 바로 실행한다
+    let settleDone = null;
 
     function setPanels(mainX, listPct) {
         mainEl.style.transform = `translateX(${mainX}px)`;
         sidebarEl.style.transform = `translateX(${listPct}%)`;
     }
 
-    // 인라인 변형을 걷어 낸다. 클래스가 정한 위치로 "미끄러져" 돌아가지 않게 전환을 잠깐 끈다.
     function clearPanels() {
         document.body.classList.add("mobile-route-sync");
         document.body.classList.remove("gest-drag", "gest-settle");
@@ -74,7 +56,6 @@
 
     function pickMode(cur, dx) {
         if (!isMobile() || blocked()) return null;
-        // 창(ui/windows.js)은 메인 화면 밖(맨 위 층)에 떠 있다. 그 위에서의 밀기는 맨 위 창을 밀어낸다.
         const layer = T.windows?.gesture;
         if (layer?.canPop() && layer.host()?.contains(cur.target)) {
             if (dx <= 0) return null;
@@ -86,7 +67,6 @@
             if (dx <= 0) return null;
             const back = "back";
             if (cur.edge === "left") return back;
-            // 화면 어디서든: 메인 화면 안이고, 가로 드래그를 스스로 쓰는 곳이 아닐 때만.
             if (!mainEl.contains(cur.target) || cur.target.closest?.(OWN_DRAG) || scrollsX(cur.target, mainEl)) return null;
             return back;
         }
@@ -100,7 +80,6 @@
         document.body.classList.add("gest-drag");
         if (cur.mode === "panel") cur.views = cur.api.begin();
         if (cur.mode === "forward") {
-            // 들어올 화면을 미리 준비한다: 위치는 인라인 변형이 쥐고 있어 화면은 아직 오른쪽 밖에 있다.
             setPanels(cur.w, 0);
             T.util.pushUrl(forwardPath);
             T.sidebar?.showChat?.();
@@ -132,20 +111,16 @@
             finishPanel(cur, commit);
             return;
         }
-        // 메인 화면이 최종적으로 보이는가.
         const mainShown = cur.mode === "back" ? !commit : commit;
         document.body.classList.remove("gest-drag");
         document.body.classList.add("gest-settle");
         setPanels(mainShown ? 0 : cur.w, mainShown ? -PARALLAX_PCT : 0);
         settleTimer = setTimeout(() => {
-            // 다 자리 잡은 뒤에 실제 화면 상태를 바꾼다(변형은 이미 그 모양이라 눈에 띄는 변화가 없다).
             if (!mainShown) T.sidebar?.showList?.();
             clearPanels();
         }, SETTLE_MS);
     }
 
-    // 겹쳐 놓인 두 화면(위: 밀려 나가는 화면, 밑: 드러나는 화면)의 위치. 설정과 할 일 상세가 같이 쓴다.
-    // 설정 화면 두 겹(위: 상세, 밑: 목록)의 위치. settle이면 손을 뗀 뒤 자리 잡는 전환을 건다.
     function setViews({ top, under }, topX, underPct, settle) {
         const transition = settle ? `transform ${SETTLE_MS}ms ${SETTLE_EASE}` : "none";
         top.style.transition = transition;
@@ -170,7 +145,6 @@
         settleTimer = setTimeout(() => settleDone?.(), SETTLE_MS);
     }
 
-    // 가장자리 터치는 시스템 제스처를 막느라 기본 동작(클릭 포함)까지 막혔다. 탭이었으면 대신 눌러 준다.
     function tapThrough(cur) {
         const el = document.elementFromPoint(cur.x, cur.y);
         if (!el) return;
@@ -182,7 +156,6 @@
         document.addEventListener(
             "touchstart",
             (e) => {
-                // 설정 화면이 자리 잡는 중이면 지난 제스처를 먼저 끝낸다(안 그러면 깔아 둔 화면이 남는다).
                 if (settleDone) {
                     clearTimeout(settleTimer);
                     settleDone();
@@ -195,7 +168,6 @@
                 const w = window.innerWidth;
                 const edge = t.clientX < EDGE_PX ? "left" : t.clientX > w - EDGE_PX ? "right" : null;
                 g = { x: t.clientX, y: t.clientY, at: e.timeStamp, edge, lock: null, mode: null, dx: 0, w, guarded: false, target: e.target };
-                // iOS의 가장자리 스와이프(브라우저 뒤로/앞으로)는 touchstart를 막아야만 꺼진다.
                 if (edge && e.cancelable) {
                     e.preventDefault();
                     g.guarded = true;
@@ -219,7 +191,6 @@
                     }
                 }
                 if (!g.mode) return;
-                // 화면 전환 중에는 아래 내용이 스크롤되거나 다른 스와이프(폴더 전환)가 먹지 않게 한다.
                 if (e.cancelable) e.preventDefault();
                 e.stopPropagation();
                 update(g, dx);
@@ -242,8 +213,6 @@
         };
         document.addEventListener("touchend", end, { passive: false, capture: true });
         document.addEventListener("touchcancel", end, { passive: true, capture: true });
-        // 대신 눌러 주기는 다른 처리기들이 다 지나간 뒤에 한다. 이미 누가 이 터치를 처리했으면
-        // (컨텍스트 메뉴 항목, 경고창 버튼 등은 touchend에서 직접 실행하고 기본 동작을 막는다) 겹치지 않게.
         document.addEventListener("touchend", (e) => {
             const cur = pendingTap;
             pendingTap = null;
@@ -251,8 +220,6 @@
         });
     }
 
-    // 미는 도중이나 자리 잡는 도중에 폭이 모바일과 데스크톱 사이를 오가면(폴더블을 펼치거나 접음) 제스처를 버린다.
-    // 손가락을 따라 걸어 둔 인라인 위치가 남으면 새 배치에서 화면이 엉뚱한 자리에 머문다.
     function cancel() {
         clearTimeout(settleTimer);
         settleDone = null;

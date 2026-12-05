@@ -1,6 +1,3 @@
-// user_ask 도구: 에이전트가 작업 중 사용자에게 질문하고 답변을 기다린다.
-// 사용자가 직접 정해야 하는 선택(옵션 고르기, 선호도, 진행 방향)에 쓰고,
-// 외부 사이드이펙트(메일 발송, 결제, 계정 삭제 등) 승인 요청에도 사용한다.
 import { askUser, attachAskToToolCall, cancelPendingAsk } from "../agent/user-ask.js";
 
 const USER_ASK_DESCRIPTION = [
@@ -11,8 +8,6 @@ const USER_ASK_DESCRIPTION = [
     "Pass short options (e.g. ['승인', '취소']). The user can also type a custom answer. The wait stays open until the user answers or sends a new message, so ask only what blocks you. For passwords, tokens, or codes, use secret_request instead.",
 ].join(" ");
 
-// 모델이 질문 칸에 배경 설명을 함께 넣는 경우가 있다. 빈 줄로 나뉜 문단 중
-// 마지막 물음표 문단(없으면 마지막 문단)을 질문으로 보고, 나머지는 앞선 발화로 분리한다.
 function splitAskQuestion(raw) {
     const text = String(raw || "").trim();
     if (!text) return { question: "", preamble: "" };

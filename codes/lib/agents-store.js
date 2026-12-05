@@ -26,7 +26,6 @@ function newUuid() {
 }
 
 function withSeed(stored) {
-    // 봇이 하나도 없을 때만 첫 봇을 만든다. 특정 id를 특권 봇으로 취급하지 않는다.
     const agents = stored.length ? stored : [{ id: DEFAULT_AGENT_ID, name: DEFAULT_AGENT_NAME, persona: "", createdAt: new Date().toISOString() }];
     let mutated = false;
     for (const a of agents) {
@@ -38,7 +37,6 @@ function withSeed(stored) {
     return { agents, mutated };
 }
 
-// 폴더 목록을 읽어 {id, name}만 남긴다. 순서 = 표시 순서.
 function normalizeFolders(raw) {
     const seen = new Set();
     const out = [];
@@ -72,7 +70,6 @@ function loadAgentsStore() {
     const { agents, mutated } = withSeed(Array.isArray(raw?.agents) ? raw.agents.filter((a) => a && typeof a.id === "string") : []);
     const folders = normalizeFolders(raw?.folders);
     const folderIds = new Set(folders.map((f) => f.id));
-    // 지워진 폴더를 가리키는 에이전트는 미분류로 되돌린다.
     for (const a of agents) {
         if (a.folder && !folderIds.has(a.folder)) {
             a.folder = "";
@@ -127,7 +124,6 @@ export function updateFolder(id, { name }) {
     return { folder };
 }
 
-// 폴더를 지우고 소속 에이전트는 미분류로 되돌린다.
 export function removeFolder(id) {
     const store = loadAgentsStore();
     const idx = store.folders.findIndex((f) => f.id === id);
@@ -140,7 +136,6 @@ export function removeFolder(id) {
     return { ok: true };
 }
 
-// ids 순서대로 폴더를 재배열한다. 누락된 폴더는 끝에 유지한다.
 export function setFoldersOrder(ids) {
     if (!Array.isArray(ids)) return { error: "invalid_ids" };
     const store = loadAgentsStore();
@@ -268,14 +263,12 @@ function applyPersonaPatch(agent, patch) {
     return { agent };
 }
 
-// 빈 문자열은 "전역 설정을 따른다"는 뜻. 선택형 오버라이드 공통 규칙.
 function normalizeAgentModel(model) {
     const trimmed = String(model || "").trim();
     if (trimmed.length > MAX_MODEL) return { error: "model_too_long", max: MAX_MODEL };
     return { model: trimmed };
 }
 
-// 에이전트가 쓸 모델 프리셋 uid. 빈 문자열은 기본 프리셋을 따른다.
 function normalizeAgentModelPreset(value) {
     const v = String(value || "").trim();
     if (v.length > 64 || /[^\w-]/.test(v)) return { error: "invalid_model_preset" };
@@ -301,7 +294,6 @@ function normalizeAgentColor(value) {
 }
 
 export const AVATAR_COLORS = ["#0a84ff", "#5e5ce6", "#bf5af2", "#ff375f", "#ff9f0a", "#32d74b", "#64d2ff"];
-// 자동 체크인, 세션 리뷰, 드림 스윕을 이 에이전트에서 돌리는지. 따로 끄지 않았으면 켜져 있다.
 export function agentBackgroundEnabled(agent) {
     return agent?.backgroundTasks !== false;
 }
@@ -332,10 +324,6 @@ export function ensureAgentMemory(id) {
     return file;
 }
 
-function canAddAgent() {
-    return listAgents().length < MAX_AGENTS;
-}
-
 export function addAgent({
     name,
     persona,
@@ -360,7 +348,7 @@ export function addAgent({
     if (thinking.error) return thinking;
     const col = normalizeAgentColor(color);
     if (col.error) return col;
-    if (!canAddAgent()) return { error: "too_many", max: MAX_AGENTS };
+    if (listAgents().length >= MAX_AGENTS) return { error: "too_many", max: MAX_AGENTS };
 
     const store = loadAgentsStore();
     const id = slugifyAgentId(
@@ -437,7 +425,6 @@ export function updateAgent(id, patch) {
         if (patch.backgroundTasks === false) current.backgroundTasks = false;
         else delete current.backgroundTasks;
     }
-    // 프로필 사진의 버전(내용 해시). 사진 저장은 avatars-store가 하고 여기에는 버전만 남긴다. 빈 값이면 사진이 없다.
     if (patch.avatar !== undefined) {
         if (patch.avatar) current.avatar = String(patch.avatar);
         else delete current.avatar;

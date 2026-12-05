@@ -96,7 +96,7 @@ export function clearGithubCopilotTokens() {
     try {
         fs.unlinkSync(AUTH_FILE);
     } catch {
-        // ignore
+        // 이미 없으면 무시
     }
 }
 

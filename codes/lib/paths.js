@@ -14,7 +14,6 @@ function resolvePathEnv(envKey, derived) {
     if (!raw) return derived;
     const resolved = path.resolve(raw);
     if (MANAGED_INSTALL) return resolved;
-    // Dev/checkout run: ignore managed-install path env leaked from the shell.
     return resolved === derived ? resolved : derived;
 }
 
@@ -40,8 +39,8 @@ export function resolveAgentPath(rawPath) {
     return path.normalize(path.resolve(base));
 }
 
-// 한글 파일명은 macOS·iOS에서 올리면 자모가 분리된 형태(NFD)로, 모델이 적으면 합쳐진 형태(NFC)로 오는 일이 많다.
-// 눈으로는 같은 이름이라 모델이 "file not found"를 이해하지 못하므로, 그대로는 없으면 다른 정규화 형태로도 찾는다.
+// macOS와 iOS는 한글 파일명을 NFD로 주고 모델은 NFC로 보내는 일이 많다. 눈으로는 같아 보여서 찾지 못하면
+// 다른 정규화 형태로도 찾는다.
 export function resolveExistingAgentPath(rawPath) {
     const resolved = resolveAgentPath(rawPath);
     if (!resolved || fs.existsSync(resolved)) return resolved;

@@ -46,8 +46,6 @@ function snippetAround(text, idx, queryLen) {
     return `${start > 0 ? "…" : ""}${text.slice(start, end).replace(/\s+/g, " ")}${end < text.length ? "…" : ""}`;
 }
 
-// 찾을 곳: 에이전트 스레드와 그룹 방의 화면 기록(방 안의 모든 발화가 이름과 함께 들어 있다).
-// agentQuery를 주면 그 에이전트의 스레드와 그 에이전트가 든 방만 찾는다.
 function searchSources(agentQuery) {
     let agents = listAgents();
     let groups = listGroups();

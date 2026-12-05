@@ -96,7 +96,6 @@ export function parseCron(expr) {
     const month = parseCronField(parts[3], 1, 12, MONTH_ALIAS);
     const dow = parseCronField(parts[4], 0, 7, DOW_ALIAS);
     if (!minute || !hour || !dom || !month || !dow) return null;
-    // 7도 일요일
     if (dow.has(7)) {
         dow.add(0);
         dow.delete(7);
@@ -153,8 +152,7 @@ function zonedParts(date, timeZone) {
     };
 }
 
-// 현지 달력의 그날(wy-wm-wday)이 크론의 월·일·요일 조건에 맞는가.
-// 일과 요일이 둘 다 지정되면 둘 중 하나만 맞아도 된다(표준 크론 규칙).
+// 현지 달력의 그날이 크론 월·일·요일 조건에 맞는가. 일과 요일을 둘 다 지정하면 둘 중 하나만 맞아도 된다(표준 크론 규칙).
 function cronDayMatches(parsed, wy, wm, wday, timeZone) {
     if (!parsed.month.has(wm)) return false;
     const noonMs = wallClockUtcMs(wy, wm, wday, 12, 0, timeZone);
@@ -167,7 +165,6 @@ function cronDayMatches(parsed, wy, wm, wday, timeZone) {
     return domHit || dowHit;
 }
 
-// 그날의 시·분 조합 중 fromMs 이후에서 가장 이른 실제 시각(ms). 없으면 null.
 // 서머타임으로 같은 현지 시각이 두 번 있거나 없을 수 있어 한 시간 앞뒤 후보도 현지 시각으로 되짚어 확인한다.
 function earliestCronTimeOnDay(hours, minutes, [wy, wm, wday], timeZone, fromMs) {
     let bestMs = null;

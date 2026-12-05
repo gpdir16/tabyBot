@@ -1,4 +1,3 @@
-// 할 일 API.
 import { getAgent } from "../../agents-store.js";
 import { getUserTodosEnabled } from "../../user-settings.js";
 import {
@@ -20,7 +19,6 @@ import { emit } from "../bus.js";
 export function registerTodosRoutes(router) {
     function todoPayload() {
         const payload = listTodos();
-        // 직접 할 일이 꺼져 있으면 목록·제안 모두 자동화만 남긴다(UI도 이 응답을 그대로 쓴다).
         if (getUserTodosEnabled()) return payload;
         return {
             ...payload,
@@ -29,7 +27,6 @@ export function registerTodosRoutes(router) {
         };
     }
 
-    // 대상이 사용자 할 일인데 기능이 꺼져 있으면 true(호출자는 400을 돌려준다).
     function disabledUserTodo(id) {
         if (getUserTodosEnabled()) return false;
         const item = getTodo(id);

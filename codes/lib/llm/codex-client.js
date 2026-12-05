@@ -21,9 +21,6 @@ function getAuth() {
     return ensureFreshToken(stored);
 }
 
-/**
- * Codex Responses API client. Same interface as chatCompletions().
- */
 export async function codexComplete({
     model,
     messages,
@@ -43,11 +40,8 @@ export async function codexComplete({
     const headers = buildHeaders(accessToken, accountId);
     const baseURL = "https://chatgpt.com/backend-api/codex";
     const payload = buildPayload({ model, messages, tools, tool_choice, thinkingLevel, thinkingParam });
-    // 같은 대화의 요청이 같은 프롬프트 캐시로 가도록 대화 키를 싣는다.
     if (cacheKey) payload.prompt_cache_key = String(cacheKey);
 
-    // 스트리밍 중에도 function_call 이벤트를 조립할 수 있으므로 툴 라운드에서도 스트리밍한다.
-    // 비활성화하면 중간 라운드 텍스트가 프론트엔드에 도달하지 않는다.
     const useStream = Boolean(stream && onTextDelta);
 
     const requestOptions = { method: "POST", headers, signal };
@@ -74,8 +68,7 @@ export async function codexComplete({
     return requestWithRetry(signal, () => codexCompleteCollected({ baseURL, headers, payload, signal }), { attempts });
 }
 
-// 캐시 유지 핑. Codex 백엔드는 출력 길이 제한(max_output_tokens)을 받지 않으므로 같은 요청을 스트리밍으로
-// 보내고 모델이 출력을 시작하면 바로 끊는다. 앞부분은 그때 이미 캐시에서 읽혔다.
+// 캐시 유지 핑. Codex 백엔드는 max_output_tokens를 무시하므로 스트리밍으로 보내고 출력이 시작되면 끊는다.
 export async function codexPing({ model, messages, tools, tool_choice, signal, thinkingLevel, thinkingParam = "reasoning_effort", cacheKey }) {
     const { accessToken, accountId } = await getAuth();
     const payload = buildPayload({ model, messages, tools, tool_choice, thinkingLevel, thinkingParam });
@@ -102,7 +95,7 @@ export async function codexPing({ model, messages, tools, tool_choice, signal, t
 }
 
 async function codexCompleteCollected({ baseURL, headers, payload, signal }) {
-    // Codex backend requires stream=true; collect without onTextDelta
+    // Codex 백엔드는 stream=true만 받는다.
     const res = await fetch(`${baseURL}/responses`, {
         method: "POST",
         headers,

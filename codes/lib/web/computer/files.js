@@ -16,17 +16,13 @@ import {
 import { registerComputerFileWriteRoutes } from "./files-write.js";
 import { trashSummary } from "./trash.js";
 
-function contentDisposition(inline, name) {
-    return `${inline ? "inline" : "attachment"}; filename="${encodeURIComponent(name)}"`;
-}
-
 function sendFile(ctx, fullPath, stat) {
     const inline = ctx.query.inline === "1" && INLINE_OK.test(MIME[path.extname(fullPath).toLowerCase()] || "");
     const type = MIME[path.extname(fullPath).toLowerCase()] || "application/octet-stream";
     ctx.res.writeHead(200, {
         "Content-Type": type,
         "Content-Length": stat.size,
-        "Content-Disposition": contentDisposition(inline, path.basename(fullPath)),
+        "Content-Disposition": `${inline ? "inline" : "attachment"}; filename="${encodeURIComponent(path.basename(fullPath))}"`,
         "Cache-Control": "private, no-store",
     });
     if (ctx.req.method === "HEAD") {

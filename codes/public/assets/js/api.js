@@ -1,6 +1,4 @@
-/* tabyBot 웹 클라이언트: REST 클라이언트.
-   계정이 있으면 모든 요청에 Authorization: Bearer <세션 토큰> 헤더.
-   세션 토큰은 localStorage('tabybot.web.token')에 보관. */
+/* tabyBot 웹 클라이언트: REST 클라이언트. 세션 토큰은 Authorization 헤더로 보낸다. */
 ((T) => {
     "use strict";
 
@@ -31,7 +29,6 @@
         }
     }
 
-    // API 응답에서 사용자에게 보여줄 오류 원인을 추출한다.
     function errorDetail(err) {
         if (err?.network) return T.i18n?.t("networkError") || "Network request failed. Check the server connection.";
         const payload = err?.payload;
@@ -74,18 +71,15 @@
         }
         const tk = getToken();
         if (tk) headers.Authorization = `Bearer ${tk}`;
-        // 대화 구간은 내용이 그대로면 서버가 304만 보낸다(본문 전송 없음).
         if (o.etag) headers["If-None-Match"] = o.etag;
 
         let res;
         try {
-            // keepalive: 페이지가 숨겨지거나 닫히는 순간에 보낸 요청도 끝까지 보낸다.
             res = await fetch(path, { method: o.method || "GET", headers, body, keepalive: Boolean(o.keepalive) });
         } catch (_) {
             throw new ApiError(0, null, true);
         }
         if (res.status === 401) T.app?.handleUnauthorized?.();
-        // o.meta: 응답 본문과 ETag를 함께 돌려준다(대화 구간 캐시 재검증용).
         if (o.meta) {
             const etag = res.headers.get("etag") || "";
             if (res.status === 304) return { notModified: true, etag };
@@ -110,7 +104,6 @@
                 data = txt;
             }
         }
-        // 세션 중 401(토큰 변경/만료)은 토스트만으론 복구 불가: 토큰 입력 화면을 띄운다.
         if (!res.ok) throw new ApiError(res.status, data);
         return data;
     }
@@ -136,7 +129,6 @@
         accountUpdate: (b) => request("/api/account", { method: "PUT", json: b }),
 
         conversations: () => request("/api/conversations"),
-        // 대화 구간(기본 최근 40턴). full이면 전체 기록(검색 점프 등 드문 경우만).
         conversation: (id, opt = {}) => {
             const qs = new URLSearchParams();
             if (opt.full) qs.set("full", "1");
@@ -148,9 +140,7 @@
             const query = qs.toString();
             return request(`/api/conversations/${enc(id)}${query ? `?${query}` : ""}`, { meta: true, etag: opt.etag });
         },
-        // 활동 창의 턴 목록: 자동 실행 턴까지 포함한 원본 턴 요약을 받는다.
         activity: (id) => request(`/api/conversations/${enc(id)}/activity`),
-        // 턴 상세: 기본은 화면용 index, raw=true면 활동 창의 원본 턴 index다.
         turnDetail: (id, index, raw) => request(`/api/conversations/${enc(id)}/turn/${Number(index)}${raw ? "?raw=1" : ""}`),
 
         sendMessage: (id, text, attachmentIds, clientId) => {
@@ -220,7 +210,6 @@
         createGroup: (b) => request("/api/groups", { method: "POST", json: b }),
         updateGroup: (id, b) => request(`/api/groups/${enc(id)}`, { method: "PATCH", json: b }),
         deleteGroup: (id) => request(`/api/groups/${enc(id)}`, { method: "DELETE" }),
-        // 프로필 사진. key는 에이전트 uuid나 그룹 방 id. 응답은 /api/agents와 같은 전체 스냅샷이다.
         setAvatar: (key, blob) => request(`/api/avatars/${enc(key)}`, { method: "PUT", raw: blob, rawType: blob.type || "application/octet-stream" }),
         removeAvatar: (key) => request(`/api/avatars/${enc(key)}`, { method: "DELETE" }),
         avatarPresets: () => request("/api/avatar-presets"),
@@ -302,13 +291,11 @@
             request("/api/push/presence", { method: "POST", json: { endpoint, clientId, visible }, keepalive: true }),
         pushTest: (endpoint) => request("/api/push/test", { method: "POST", json: { endpoint } }),
 
-        // img src / 일반 링크는 Authorization 헤더를 못 붙이므로 쿼리 토큰을 쓴다.
         fileHref: (id) => {
             const path = `/api/files/${enc(id)}`;
             const tk = getToken();
             return tk ? `${path}?token=${encodeURIComponent(tk)}` : path;
         },
-        // 사진이 바뀌면 버전(v)이 바뀌어 주소도 바뀐다. img는 헤더를 못 붙이므로 토큰은 쿼리로 보낸다.
         avatarHref: (key, version) => {
             const qs = new URLSearchParams({ v: String(version || "") });
             const tk = getToken();

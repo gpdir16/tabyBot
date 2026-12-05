@@ -1,4 +1,3 @@
-/* tabyBot 웹 클라이언트: 메시지·도구·질문 카드 같은 말풍선 조각 만들기. */
 ((T) => {
     "use strict";
 
@@ -7,18 +6,14 @@
     const { state } = T;
     const t = (k, v) => T.i18n.t(k, v);
     const thread = document.getElementById("thread");
-    // askId → { answer, error, resolved }: 서버 정본이 다시 그려지기 전까지 이력 카드에 보여 줄 값.
     C.askOverlay ??= new Map();
 
-    // 질문이 답 없이 끝난 이유. 서버 도구 결과의 error 값을 번역 키로 바꾼다.
     function askErrorKey(error) {
         if (error === "timeout") return "askExpired";
         if (error === "user_sent_message" || error === "aborted" || error === "superseded") return "askUnanswered";
         return "";
     }
 
-    /* ── 빌더 ───────────────────────────────────────────────── */
-    // 한 줄이면 pill, 두 줄 이상(또는 블록 요소)이면 radius-l
     function isTallBubble(el) {
         const cs = getComputedStyle(el);
         let line = parseFloat(cs.lineHeight);
@@ -29,8 +24,6 @@
         return !!block || inner > line + 2;
     }
 
-    // 모두 잰 뒤에 한꺼번에 바꿈. 재고 바꾸기를 버블마다 번갈아 하면 매번 레이아웃을 새로 계산해
-    // 긴 대화에서는 버블 수의 제곱만큼 느려짐(아이폰에서 화면이 멈춤).
     function fitBubbles(els) {
         const list = els.filter(Boolean);
         const tall = list.map(isTallBubble);
@@ -49,7 +42,6 @@
 
     C.bubbleRo = null;
 
-    // 처음 크기도 ResizeObserver가 레이아웃 직후(그리기 전)에 한꺼번에 알려 줌. 여기서 바로 재지 않음.
     function watchBubble(el) {
         if (!el) return;
         if (!window.ResizeObserver) {
@@ -64,14 +56,9 @@
         C.bubbleRo.observe(el);
     }
 
-    function fileHref(id) {
-        return T.api.fileHref(id);
-    }
-
     function buildAttachmentTile(attachment) {
-        const src = attachment.objUrl || (attachment.id ? fileHref(attachment.id) : attachment.url || "");
+        const src = attachment.objUrl || (attachment.id ? T.api.fileHref(attachment.id) : attachment.url || "");
         const name = attachment.name || t("file");
-        // 첨부 클릭은 새 탭/다운로드가 아니라 앱 내 미리보기 뷰어로 연다.
         const openViewer = (resolved) => {
             if (T.viewer) T.viewer.open({ name, mime: attachment.mime, url: resolved || src });
         };
@@ -109,7 +96,6 @@
         const atts = buildMessageAttachments(items);
         if (atts) stack.append(atts);
         if (visibleText) {
-            // 받은 글과 같은 경로로 그린다: 마크다운 전체, 링크, 실제 파일 경로 링크.
             const bubble = T.h("div", { class: "bubble" }, [T.md.render(visibleText)]);
             enhanceFileLinks(bubble);
             bubble.querySelectorAll("img").forEach((img) => {
@@ -121,10 +107,7 @@
         return T.h("div", { class: `msg-row user${optimistic ? " optimistic" : ""}` }, [stack]);
     }
 
-    /* ── 실제 파일 경로 링크 ───────────────────────────────────
-       에이전트가 인라인 코드로 적은 경로 중 실제로 존재하는 것만 눌러서 컴퓨터 파일 탭으로 연다.
-       존재 여부는 서버에 한 번 모아 묻고, 결과를 캐시해 다시 그려도 요청을 반복하지 않는다. */
-    C.filePathCache ??= new Map(); // path → true(존재) | 확인 시각(없음, 30초 뒤 재확인)
+    C.filePathCache ??= new Map();
     const FILE_PATH_MISS_TTL_MS = 30_000;
 
     function pathCandidate(text) {
@@ -137,7 +120,6 @@
         return absolute || relative || bare ? s : null;
     }
 
-    // 본문에 그냥 적힌 절대 경로("/…", "~/…")도 찾는다. 상대 경로와 파일 이름은 인라인 코드일 때만 본다.
     const ABS_PATH_RE = /(?:~\/|\/)[^\s<>"'`]+/g;
 
     function plainPathNodes(root) {
@@ -171,7 +153,7 @@
                 const before = text[m.index - 1] || "";
                 if (before === ":" || before === "/") {
                     m = ABS_PATH_RE.exec(text);
-                    continue; // URL 조각은 건드리지 않는다
+                    continue;
                 }
                 const cached = C.filePathCache.get(path);
                 if (cached !== true && (cached == null || Date.now() - cached > FILE_PATH_MISS_TTL_MS)) pending.add(path);
@@ -180,7 +162,6 @@
         }
     }
 
-    // 존재가 확인된 절대 경로만 링크로 감싼다. 코드/링크 안의 글자는 건드리지 않는다.
     function wrapPlainPaths(root) {
         for (const node of plainPathNodes(root)) {
             const text = node.nodeValue;
@@ -255,11 +236,9 @@
             });
     }
 
-    // 그룹 대화방에서 말한 에이전트의 이름표. 지워진 에이전트면 기록에 남은 이름(fallbackName)을 회색으로 단다.
     function buildSpeakerLabel(uuid, fallbackName = "") {
         const bot = T.state.botByUuid(uuid);
         const name = bot?.name || fallbackName || "";
-        // 지워진 에이전트는 색 없이(회색) 기록에 남은 이름의 첫 글자만 둔다.
         const face = T.h("span", { class: "msg-speaker-avatar", "aria-hidden": "true" });
         if (bot) T.avatarFace(face, bot);
         else face.textContent = T.initial(name);
@@ -296,7 +275,6 @@
         });
 
         const stack = T.h("div", { class: "msg-stack" }, [bubble]);
-        // 그룹 대화방: 누가 말했는지 버블 위에 이름을 단다.
         if (o.speaker) stack.prepend(buildSpeakerLabel(o.speaker, o.speakerName));
         const atts = buildMessageAttachments(o.attachments);
         if (atts) stack.append(atts);
@@ -304,33 +282,6 @@
         if (verify) stack.append(verify);
         C.placeTime(C.msgTimeEl(o.at), stack, bubble);
         return T.h("div", { class: "msg-row assistant" }, [stack]);
-    }
-
-    function buildToolCard(tool) {
-        const card = T.h("div", { class: "tool-card" });
-        const sum = T.h("span", { class: "tool-sum", text: tool.argsSummary || "" });
-        const chevron = T.icon("chevron", "icon-sm tool-chevron");
-        const head = T.h(
-            "button",
-            {
-                class: "tool-head",
-                "aria-expanded": "false",
-                onclick() {
-                    card.classList.toggle("open");
-                    head.setAttribute("aria-expanded", String(card.classList.contains("open")));
-                },
-            },
-            [
-                T.h("span", { class: "tool-glyph", text: "\uD83D\uDD27" }),
-                T.h("span", { class: "tool-name", text: tool.name || "" }),
-                T.h("span", { class: "tool-sep", text: "·" }),
-                sum,
-                chevron,
-            ],
-        );
-        const body = T.h("div", { class: "tool-body" }, [T.h("pre", { text: tool.argsSummary || "" })]);
-        card.append(head, body);
-        return card;
     }
 
     function appendAnswerSummary(card, ask) {
@@ -347,7 +298,6 @@
         if (text) card.append(T.h("div", { class: "ask-answer", text }));
     }
 
-    // 질문 카드의 선택지 버튼들. 고르면 onPick({ choiceIndex })로 답한다.
     function askOptionButtons(ask, onPick) {
         const opts = T.h("div", { class: "ask-opts" });
         ask.options.forEach((label, i) => {
@@ -364,11 +314,9 @@
         return opts;
     }
 
-    // 자유 입력 줄. 확인 질문(confirm)에는 쓰지 않는다.
     function askInputRow(ask, sendText) {
         const secret = Boolean(ask.secret);
         const input = T.h("input", {
-            // 비밀번호 관리자가 강력한 비밀번호를 제안하지 않게 type=text로 두고 점으로 가린다.
             class: `ask-input${secret ? " secret-masked" : ""}`,
             type: "text",
             name: secret ? "secret-value" : null,
@@ -403,13 +351,11 @@
     }
 
     function buildAskCard(original) {
-        // 서버 정본에는 아직 답이 반영되지 않았을 수 있다. 방금 보낸 답을 우선 보여 준다.
         const overlay = original.askId ? C.askOverlay.get(original.askId) : null;
         const ask = overlay ? { ...original, ...overlay } : original;
         const card = T.h("div", { class: `ask-card${ask.confirm ? " confirm" : ""}`, dataset: { askId: ask.askId, expires: ask.expiresAt || "" } });
         const q = T.h("div", { class: "ask-q" });
         if (ask.secret) {
-            // 시크릿 이름은 라벨이므로 마크다운으로 해석하지 않는다.
             q.textContent = ask.question;
         } else {
             q.append(T.md.render(ask.question, { extraClass: "ask-md" }));
@@ -419,15 +365,12 @@
 
         const done = () => ask.answer != null || ask.resolved || !!ask.error;
 
-        // askId가 없는 예전 기록은 서버에 답할 대상이 없으므로 입력칸 없이 상태만 남긴다.
         if (!done() && ask.askId) {
             if (ask.options.length) card.append(askOptionButtons(ask, answer));
-            // 확인 질문(시크릿 삭제 등)은 선택지만 남긴다. 자유 입력은 의도치 않은 답을 만들기 쉽다.
             if (!ask.confirm) {
                 const { row, input } = askInputRow(ask, sendText);
                 card.append(row);
                 if (ask.secret) card.append(T.h("div", { class: "ask-hint", text: t("secretAskHint") }));
-                // Enter에서 input blur로 인한 이벤트 유실 방지: 카드에 입력 보관
                 card._input = input;
             }
         } else {
@@ -439,11 +382,10 @@
         const time = T.h("span", { class: "ask-time" });
         card.append(T.h("div", { class: "ask-foot" }, [status, time]));
         card._status = status;
-        card._ask = ask; // 라이브 상태가 없어도(새로고침) 남은 시간을 계속 갱신한다.
+        card._ask = ask;
 
         async function answer(body) {
             if (done()) return;
-            // 시크릿 값은 요청 본문에만 싣고 화면 상태에는 마스크만 남긴다.
             const optimistic = ask.secret ? { text: "••••••••" } : body;
             const liveAsk = state.currentConv()?.live?.asks.find((a) => a.askId === ask.askId);
             if (liveAsk) {
@@ -452,12 +394,10 @@
             }
             C.askOverlay.set(ask.askId, { resolved: true, answer: optimistic });
             C.requestSync();
-            // 라이브 카드/이력 카드 모두 입력칸을 즉시 답변 상태로 바꾼다.
             card.replaceWith(buildAskCard(original));
             try {
                 await T.api.answerAsk(ask.askId, body);
             } catch (err) {
-                // 롤백: 입력칸이 돌아오고 서버 정본과 다시 맞춘다.
                 C.askOverlay.delete(ask.askId);
                 if (liveAsk) {
                     liveAsk.answer = null;
@@ -465,7 +405,6 @@
                 }
                 C.requestSync();
                 document.querySelector(`.ask-card[data-ask-id="${ask.askId}"]`)?.replaceWith(buildAskCard(original));
-                // 시크릿 값이 금고 규칙에 안 맞으면 사유를 알려 다시 입력하게 한다.
                 const secretKey = {
                     value_too_long: "secretValueTooLong",
                     invalid_value: "secretInvalidValue",
@@ -474,7 +413,6 @@
             }
         }
         function sendText() {
-            // 시크릿은 공백도 값의 일부일 수 있어 다듬지 않는다.
             const raw = card._input?.value || "";
             const v = ask.secret ? raw : raw.trim();
             if (v) answer({ text: v });
@@ -484,9 +422,7 @@
         return card;
     }
 
-    // 남은 시간/만료 갱신(전역 티커가 매초 호출)
     function tickAsk(card, ask, status, time) {
-        // 끝난 질문은 만료 시각이 없어도(예전 기록) 상태를 보여 준다.
         if (ask.resolved || ask.answer != null || ask.error) {
             time.textContent = "";
             const errorKey = askErrorKey(ask.error);
@@ -528,8 +464,6 @@
         });
     }, 1000);
 
-    /* ── 빈 상태 ────────────────────────────────────────────── */
-    // 메신저 톤: 거대 인사/제안칩 대신 한 줄 안내
     function buildEmptyState() {
         const bot = T.state.currentChat();
         if (bot?.isGroup) {
@@ -546,7 +480,6 @@
     C.buildUserMessage = buildUserMessage;
     C.buildAssistant = buildAssistant;
     C.buildSpeakerLabel = buildSpeakerLabel;
-    C.buildToolCard = buildToolCard;
     C.buildAskCard = buildAskCard;
     C.buildEmptyState = buildEmptyState;
     C.enhanceFileLinks = enhanceFileLinks;

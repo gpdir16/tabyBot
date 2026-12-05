@@ -1,6 +1,6 @@
 import { getMergedProvider, loadUserConfig, saveUserConfig } from "../config-loader.js";
 import { defaultPreset, ensurePresets } from "../model-presets.js";
-import { normalizeThinkingLevel } from "../user-settings.js";
+import { normalizeThinkingLevel } from "../thinking-levels.js";
 import { restartUpdateScheduler } from "../update/scheduler.js";
 
 // 생성 정책과 보안 설정은 에이전트가 스스로 바꿀 수 없게 config_set에서 제외한다. 사용자는 설정 화면에서만 바꿀 수 있다.
