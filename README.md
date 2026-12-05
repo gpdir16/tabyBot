@@ -2,121 +2,50 @@ English | [한국어](README.ko.md)
 
 # tabyBot
 
-A personal open-source agent program inspired by the concept of Grok Bot and the usability of Telegram.
+tabyBot is an AI agent that runs on your computer. It answers questions, manages its own memory, skills, todos, and schedules, and uses the browser, files, terminal, and desktop apps on the machine.
 
-**Balanced:** Strikes a middle ground between ease of use and customizability. It’s not as complex as Hermes or as simple as Grok Bot.
+**Balanced:** a middle ground between easy to use and easy to customize. Not as complex as Hermes, not as simple as Grok Bot.
 
-**Persistent:** Give it a task, and it’ll find a way to get it done, no matter how many hours it takes or what problems come up.
+**Persistent:** give it a task, and it finds a way to get it done, however many hours it takes or whatever goes wrong.
 
-**Simple:** Features like memory, skills, self-improvement, scheduled tasks, to-do lists, web browsing, and GUI app usage work right out of the box.
+**Smart:** it remembers better than you do, speaks up first, and acts first. Asked something yesterday and forgot? No problem. tabyBot knows you forgot and tells you again.
 
-**Comfortable:** No noisy interjections. You no longer have to watch your agent spit out unnecessary stuff every turn.
+**Useful:** memory, skills, self-improvement, scheduled tasks, todo lists, web browsing, and GUI app control work without setup.
 
-Want to skip the explanation and jump straight to installation? Click [here](#quick-start).
+**Comfortable:** no noisy interjections. You no longer have to watch the agent clutter every turn with things you do not need.
 
-<img width="1599" height="1103" alt="CleanShot 2026-10-24 at 4 46 09 PM" src="https://github.com/user-attachments/assets/06a90fc5-c668-41b4-9d29-62f726cb1150" />
+**Safe:** you self-host it, so there are no rules to block you, no company to suspend you, and no broker to sell your data.
 
-## What it can do
+[**Install**](#quick-start) | [Features](#what-it-can-do) | [Screenshots](#screenshots) | [Examples](#example-prompts) | [License](#license)
 
-- **Everyday chat:** Get answers in the browser. It accepts text, images, files, and almost any other format.
-- **Spaces:** Chats, Todos, Computer, and Settings each keep their own window and address, so back, refresh, and links stay inside the space.
-- **Inference providers:** Connect OpenAI, OpenRouter, OrcaRouter, Synthetic, Upstage, Ollama (local and Cloud), ZenMux, OpenCode Go, Codex OAuth, Grok OAuth, GitHub Copilot OAuth, Claude OAuth (Pro/Max), or your own API endpoint.
-- **Skills, MCP:** Add the capabilities and tools you want to the agent. Even if you don't install anything yourself, the agent finds and installs what it needs.
-- **Scheduled tasks:** Recurring jobs run on a schedule, report when they finish, and skip when they are not needed.
-- **Todos:** Manages todo lists for both you and the agents. You use it like a regular todo app. Agents watch the list, schedule work, and handle your tasks for you.
-- **Multiple agents:** Create specialist agents for different roles and have them work together.
-- **Computer screen:** Browse and edit files on the machine, watch and drive the browser, and use a terminal from the same page.
-- **Run it anywhere:** Run it in a Docker container or on local Node.js. It supports macOS and Linux natively. Windows can work through Docker, but that is not guaranteed.
-- **Self-improvement:** tabyBot learns from how it solved past problems and from your corrections. It also learns what you do regularly and reminds you when you forget.
-- **Secret vault:** Keep passwords and API keys in an encrypted vault. Agents use them without ever seeing the values, and ask you through a masked field when they need a new one.
-- **Two-step verification:** Sign-in can require a 6-digit code from an authenticator app, so a password alone is not enough.
-- **Generation policy:** Customize convenience and security, including the NSFW level, which actions run without asking, answer verification, prompt injection defense, and high security mode.
-- **Storage:** Shows where disk space goes: conversation history, uploads, browser data, temporary files, and other files.
-- **Cost efficiency:** Keeps the prompt cache warm during short breaks only when that saves money, compacts sessions that sit idle, and shows token usage and cache hit rate by day and model.
+[![Latest release](https://img.shields.io/github/v/release/gpdir16/tabyBot?style=flat-square)](https://github.com/gpdir16/tabyBot/releases)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue?style=flat-square)](LICENSE)
+[![Node](https://img.shields.io/badge/node-%3E%3D22-green?style=flat-square)](https://nodejs.org)
+[![Docker image](https://img.shields.io/badge/image-ghcr.io%2Fgpdir16%2Ftabybot-blue?style=flat-square)](https://github.com/gpdir16/tabyBot/pkgs/container/tabybot)
 
-## Differences
-
-- Differences between tabyBot and tabyAgent: (1) tabyBot runs in its own web UI while tabyAgent runs on Telegram. (2) Many features, like improved self-improvement and dreaming, are only in tabyBot for now and will be ported to tabyAgent later. (3) tabyBot is not tied to a specific platform, so it gets new features faster.
-
-| Feature                 | tabyBot                     | Grok Bot             | OpenClaw         | Hermes           | ChatGPT (Chat)  |
-| ----------------------- | --------------------------- | -------------------- | ---------------- | ---------------- | --------------- |
-| Everyday chat           | ✅ Yes                      | ✅ Yes               | ✅ Yes           | ✅ Yes           | ✅ Yes          |
-| Multiple agents         | ✅ Yes                      | ✅ Yes               | ✅ Yes           | ✅ Yes           | ❌ No           |
-| Search                  | ✅ Yes                      | ✅ Yes               | ✅ Yes           | ✅ Yes           | ✅ Yes          |
-| Multiple providers      | ✅ Yes                      | ❌ No                | ✅ Yes           | ✅ Yes           | ❌ No           |
-| Smart todo list         | ✅ User + agents            | ❌ No                | ❌ No            | ❌ No            | ❌ No           |
-| Remote computer control | ✅ Browser, files, terminal | ✅ Browser, terminal | ❌ No            | ❌ No            | ❌ No           |
-| Proactive outreach      | ✅ Yes                      | ❌ No                | ❌ No            | ❌ No            | ❌ No           |
-| Skills                  | ✅ Yes                      | ✅ Yes               | ✅ Yes           | ✅ Yes           | ❌ No           |
-| MCP                     | ✅ Yes                      | ✅ Yes               | ✅ Yes           | ✅ Yes           | ✅ Dev mode     |
-| Scheduled tasks         | ✅ Yes                      | ✅ Yes               | ✅ Yes           | ✅ Yes           | ✅ Yes          |
-| Self-improvement        | ✅ Yes                      | ✅ Yes               | ✅ Yes           | ✅ Yes           | ❌ No           |
-| Terminal                | ✅ Yes                      | ✅ Yes               | ✅ Yes           | ✅ Yes           | ❌ Sandbox only |
-| Browser                 | ✅ Yes                      | ✅ Yes               | ✅ Yes           | ✅ Yes           | ❌ No           |
-| GUI apps                | ✅ Yes                      | ✅ Yes               | ✅ Yes           | ✅ Yes           | ❌ No           |
-| Local execution         | ✅ Yes                      | ❌ No                | ✅ Yes           | ✅ Yes           | ❌ No           |
-| NSFW level              | ✅ Allow, block             | ❌ Not available     | ❌ Not available | ❌ Not available | ❌ Block        |
-| License                 | ✅ AGPL-3.0                 | ❌ Proprietary       | ✅ MIT           | ✅ MIT           | ❌ Proprietary  |
-
-> Tests used the Grok OAuth provider and the Grok 4.6 model.
-
-## Example prompts
-
-- "What's last month's DigitalOcean bill?"
-- "Find every file in Documents that contains the word report and summarize them all."
-- "Run gemma4 e4b and e2b on this machine yourself, then compare them."
-- "Organize next week's schedule."
-- "Delete the sales row in this Excel file and highlight the columns that have values."
-- "Cancel my ChatGPT Plus subscription for me."
-- "Is this actually real? (X/Reddit link)"
-- "Summarize this (long pasted text)."
-- "Remember my email account so you can use it later. The address is ()."
-- "Sign up for Spotify with the email account I told you about earlier."
-- "Visualize this paper so it's easy to understand. (paper link)"
-- "Compare privatestater analytics and privatestater captcha with Google Analytics and reCAPTCHA."
-- "What's a privacy-respecting Gmail alternative?"
-- "What should I eat for lunch in a bit? I have 4,328 won in my account."
-- "Every morning at 8, send me today's weather and my todos."
-- "Let me know when a new one drops. (manga/channel link)"
-- "If there's anything on my todo list you can handle, just do it."
-- "I study Japanese around 9pm every night. Nudge me if I forget."
-- "What was that thing we talked about before?"
-- "Make a translation specialist bot and have it translate this whole document."
-- "That thing you did earlier was wrong. Do it this way from now on."
-- "Take as long as you need. Organize every photo in this folder by date."
-- "Before I get off work, summarize what I did today."
+![tabyBot main chat screen](assets/screenshots/main.png)
 
 ## Quick start
 
-### Option A: Installer script
+### Requirements
 
-#### 1. Install (Linux / macOS)
+- macOS or Linux
+- Docker (not needed for a local run)
+- Node.js 22 or later
+- A keyboard and a mouse
 
-Paste the line below into a terminal and press Enter. Installation can take a while, so wait for it to finish.
-
-You can choose Docker or a local run. Docker is recommended for security and isolation.
-
-**Requirements.** With Docker, the installer sets up everything you need. For a local run, install Node.js 22 or later first.
-
-The installer does not support Windows. If you are on Windows, consider switching your main OS to a Linux-based distribution. In most cases it is faster and more private, and it leaves you more freedom.
+### Install (Linux / macOS)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/gpdir16/tabyBot/main/scripts/install.sh | bash
 ```
 
-To update tabyBot later, run the same command again. Settings and memory are kept.
+Installation takes a while. Wait a few minutes for it to finish.
 
-By default the web UI listens on all interfaces, so other devices on your network can reach it at `http://<your-LAN-IP>:8999`. To restrict it to this machine only, reinstall with `TABYBOT_BIND=127.0.0.1`. When it is open to the network, create an account on the first-visit screen so the UI requires sign-in. Until an account exists, the UI and API are open.
+<details>
+<summary>[Click to expand] Install with Docker Compose</summary>
 
-#### 2. Set up in the web UI
-
-1. Open `http://localhost:8999` in a browser. It asks you to create an account with a username and password. You can skip this step.
-2. The setup wizard walks you through language, LLM provider, API key, and model.
-3. When setup is done, you can start chatting.
-
-You can change language, model, thinking level, and more in settings at any time.
-
-### Option B: Docker Compose (not recommended)
+Use this when you manage the container yourself. The install script is easier.
 
 ```bash
 git clone https://github.com/gpdir16/tabyBot.git
@@ -124,6 +53,101 @@ cd tabyBot
 cp .env.example .env
 docker compose up -d
 ```
+
+</details>
+
+<details>
+<summary>[Click to expand] Should I choose Docker or local?</summary>
+
+> Choose Docker. If you are installing on the computer you use every day, choose Docker. If you are installing on a dedicated agent machine (home server), choose Docker. Actually, choose Docker in every case.
+
+<details>
+<summary>[Click to expand] Why? I like local.</summary>
+
+> Computer view, the browser, and other main features work properly only in the Docker install.
+
+<details>
+<summary>[Click to expand] Why did you design it that way?</summary>
+
+> In Docker, supporting those things is a matter of listing what to install and calling it done. Supporting them locally means handling every OS and every environment. I do not want to do that. Just use Docker.
+
+</details>
+
+</details>
+
+</details>
+
+### Set up in the web UI
+
+1. Open `http://localhost:8999`. On the first screen, set a username and password.
+2. The setup wizard asks for your language, provider, API key, and model.
+3. You are ready to chat.
+
+<details>
+<summary>[Click to expand] Which provider and model should I use?</summary>
+
+> If you already pay for an AI provider (ChatGPT, Claude, and so on), use that. If you do not, use OpenCode Go ($10/mo) with DeepSeek V4.1 Flash. It is the best value.
+
+</details>
+
+### Update and backup
+
+To update, run the install script again. It replaces the code (the app) and leaves the data alone.
+
+To back up a Docker install, copy the `tabybot-user` volume. To back up a local install, copy `~/.tabybot/user`. Config, sessions, memory, skills, todos, and the encrypted secret store all live there. Keep the copy safe and do not leak it.
+
+The install script writes settings to `~/.tabybot/.env`. Change `TABYBOT_PORT` or `TABYBOT_BIND` there and run the script again.
+
+## What it can do
+
+### Chat and agents
+
+- **Chat:** of course it answers in chat. It also does the work.
+- **Providers:** connect OpenAI, OpenRouter, OpenCode Go, Codex OAuth, Claude OAuth, and others.
+- **Multiple agents:** an agent is like an assistant. You can also put several agents in a group chat.
+- **Skills and MCP:** add capabilities and tools to the agent, and let it find and install what it needs.
+- **Generation policy:** customize convenience and security: the NSFW level, which actions run without asking, answer verification, prompt injection defense, and high security mode.
+- **Secret vault:** passwords and API keys stay in a vault, and agents use them without seeing the values.
+
+### Work and automation
+
+- **Todos:** you and the agents share one todo list.
+- **Long tasks:** it keeps going through tool calls until the task is done.
+- **Verification:** it checks the agent's answer one more time.
+- **Self-improvement:** it learns from how it solved past problems and from your corrections, and reminds you about habits you dropped.
+
+### Computer use
+
+- **Browser:** the agent uses the browser itself.
+- **Files and terminal:** find, view, edit, upload, and download files, and run commands on the machine.
+
+### Cost optimization
+
+- **Cache keepalive:** it sends keepalive pings so the provider cache does not expire and raise costs. There is nothing to set up; tabyBot learns your usage as you go and applies the best setting automatically.
+
+## Screenshots
+
+| Chat                                                             | Todos                                                                        |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| ![Chat with memory and attachments](assets/screenshots/chat.png) | ![Todo list shared by the user and the agents](assets/screenshots/todos.png) |
+
+| Providers                                          | Secrets                                                   |
+| -------------------------------------------------- | --------------------------------------------------------- |
+| ![Provider list](assets/screenshots/providers.png) | ![Encrypted secret vault](assets/screenshots/secrets.png) |
+
+| Generation policy                                                       | Computer                                                         |
+| ----------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| ![Generation policy settings](assets/screenshots/generation-policy.png) | ![Browser, files, and terminal](assets/screenshots/computer.png) |
+
+## Example prompts
+
+- "What's last month's DigitalOcean bill?"
+- "Find every file in Documents that has the word report in it, then summarize them all."
+- "Delete the sales row in this Excel file and highlight the columns with values."
+- "Cancel my ChatGPT Plus subscription for me."
+- "Compare privatestater analytics with Google Analytics."
+- "Every day at 8, send me today's weather and my todos."
+- "Let me know when a new one drops. (channel link)"
 
 ## Third-party licenses
 
