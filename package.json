@@ -4,6 +4,10 @@
     "type": "module",
     "scripts": {
         "start": "node codes/index.js",
+        "test": "node --test test/",
+        "test:invariants": "node --test test/invariants/",
+        "test:coverage": "node scripts/test-coverage.mjs",
+        "test:watch": "node --test --watch test/",
         "lint": "biome check .",
         "lint:fix": "biome check --write .",
         "format": "biome format --write . && prettier --write \"**/*.{md,yml,yaml,html}\"",
