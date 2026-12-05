@@ -384,7 +384,7 @@ export function prepareAgentRemoval(agentUuid) {
     }
 }
 
-// 에이전트를 지운 뒤: 남은 방마다 "○○이(가) 나갔어요" 안내를 남긴다. 지워진 방은 실행도 멈춘다.
+// 에이전트를 지운 뒤: 남은 방마다 "○○ 님이 나갔습니다" 안내를 남긴다. 지워진 방은 실행도 멈춘다.
 export function afterAgentRemoved(name, touched) {
     for (const { id, removed } of touched) {
         if (removed) {

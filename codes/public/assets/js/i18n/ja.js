@@ -37,6 +37,8 @@
         invalidColor: "色が不正です",
         settings: "設定",
         chats: "チャット",
+        spaces: "スペース",
+        sidebar: "サイドバー",
         search: "検索",
         general: "一般",
         model: "モデル",

@@ -477,7 +477,7 @@
                 <!-- 채팅: 대화 목록 + 대화 -->
                 <section class="pane" data-pane="chat">
                     <!-- ── 사이드바(대화 목록) ─────────────────────────── -->
-                    <aside id="sidebar" aria-label="tabyBot sidebar">
+                    <aside id="sidebar" data-i18n-aria="sidebar">
                         <div class="sb-top">
                             <span class="logo-word">tabyBot</span>
                             <button id="btnAddBot" class="btn-icon" data-i18n-tip="newMenu" data-i18n-aria="newMenu">
@@ -487,9 +487,9 @@
 
                         <!-- 폴더 탭 줄: 폴더는 여기서 고르고, 새로 만들기는 오른쪽 + 메뉴에서 한다 -->
                         <div class="sb-tabs-row">
-                            <div id="folderTabs" class="sb-tabs" role="tablist" aria-label="agent folders"></div>
+                            <div id="folderTabs" class="sb-tabs" role="tablist" data-i18n-aria="folders"></div>
                         </div>
-                        <nav id="botList" class="sb-scroll" aria-label="agents"></nav>
+                        <nav id="botList" class="sb-scroll" data-i18n-aria="agents"></nav>
 
                         <div id="sbResize" class="sb-resize" aria-hidden="true"></div>
                     </aside>
@@ -558,7 +558,7 @@
                             <span class="hdr-title" data-i18n="todos"></span>
                         </header>
                         <div id="todosScroll" class="space-scroll">
-                            <section id="todosPage" class="todos-page thread" aria-label="todos" tabindex="-1"></section>
+                            <section id="todosPage" class="todos-page thread" data-i18n-aria="todos" tabindex="-1"></section>
                         </div>
                         <div id="todosDock" class="pane-dock"></div>
                     </div>
@@ -573,7 +573,7 @@
                             <span id="cmpStatus" class="cp-status"></span>
                             <div id="cmpTabs" class="cp-tabs" role="tablist"></div>
                         </header>
-                        <section id="computerPage" class="computer-page" aria-label="computer" tabindex="-1"></section>
+                        <section id="computerPage" class="computer-page" data-i18n-aria="computer" tabindex="-1"></section>
                     </div>
                 </section>
 
