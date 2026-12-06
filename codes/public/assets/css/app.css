@@ -7575,6 +7575,35 @@ body.kb-open .cp-terminal:not(.hidden) .cp-termkeyswrap {
     color: var(--text-tertiary);
     font-size: var(--fs-s);
 }
+.fv-document {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+}
+.fv-document .fv-head {
+    gap: var(--sp-2);
+    padding: calc(env(safe-area-inset-top) + var(--sp-2)) var(--sp-3) var(--sp-2);
+}
+.fv-document .fv-body {
+    display: block;
+    overscroll-behavior: contain;
+    padding: var(--sp-5) var(--sp-4) calc(var(--sp-5) + var(--spaces-h, 0px));
+}
+.fv-document .md {
+    max-width: 740px;
+    margin: 0 auto;
+    font-size: var(--fs-m);
+}
+.fv-document .md h1 {
+    font-size: clamp(1.5rem, 3vw, 2rem);
+}
+.fv-document .md table {
+    display: block;
+    overflow-x: auto;
+}
 body.viewer-open {
     overflow: hidden;
 }

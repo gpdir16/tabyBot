@@ -14,7 +14,7 @@
     const SETTLE_MS = 420;
     const SETTLE_EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
     const TAP_MAX_MS = 500;
-    const BLOCKERS = ".ctx-layer, .nt-modal, .fv-overlay, .onb-page:not([hidden]), .onb-modal";
+    const BLOCKERS = ".ctx-layer, .nt-modal, .onb-page:not([hidden]), .onb-modal";
     const OWN_DRAG = "input, textarea, select, [contenteditable], .computer-page, .xterm, .drag-handle";
 
     function isMobile() {
@@ -24,7 +24,7 @@
         return document.body.classList.contains("mobile-chat");
     }
     function blocked() {
-        return !!document.querySelector(BLOCKERS);
+        return T.viewer?.isOpen() || Boolean(document.querySelector(BLOCKERS));
     }
 
     function scrollsX(el, stopAt) {

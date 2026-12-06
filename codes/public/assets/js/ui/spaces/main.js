@@ -173,6 +173,7 @@
         dock: "composerDock",
         enter: (_opt, o) => T.app?.enterChat?.(undefined, { instant: true, view: o?.switching ? chatView : "list" }),
         leave: () => {
+            T.viewer?.close();
             chatView = document.body.classList.contains("mobile-chat") ? "chat" : "list";
         },
     });

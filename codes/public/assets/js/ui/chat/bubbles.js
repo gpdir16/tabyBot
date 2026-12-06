@@ -60,7 +60,7 @@
         const src = attachment.objUrl || (attachment.id ? T.api.fileHref(attachment.id) : attachment.url || "");
         const name = attachment.name || t("file");
         const openViewer = (resolved) => {
-            if (T.viewer) T.viewer.open({ name, mime: attachment.mime, url: resolved || src });
+            if (T.viewer) T.viewer.open({ name, mime: attachment.mime, url: resolved || src }, { inChat: true });
         };
         if (attachment.mime?.startsWith("image/") || attachment.mime === "image/*") {
             const img = T.h("img", { class: "thumb", alt: name });

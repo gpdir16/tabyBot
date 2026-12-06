@@ -367,6 +367,7 @@
         close: "닫기",
         loading: "불러오는 중…",
         fvNoPreview: "이 파일 형식은 미리 볼 수 없습니다.",
+        fvDocumentUnavailable: "문서를 미리 볼 수 없습니다.",
         fvDownload: "다운로드",
         fvOpenTab: "새 탭에서 열기",
         errorPrefix: "오류",

@@ -59,6 +59,15 @@ test("K1: 제공 목록에만 있고 템플릿에 없는 키는 없다", () => {
     assert.deepEqual(orphans, [], `템플릿에 없는 키: ${orphans.join(", ")}`);
 });
 
+test("불변 조건: 긴 리포트는 채팅에 요약하고 전체 .md 파일을 첨부합니다", () => {
+    const template = fs.readFileSync(TEMPLATE_PATH, "utf8");
+    const replyFormat = template.split("## Language & format\n")[1]?.split("\n## ")[0] ?? "";
+    assert.match(
+        replyFormat,
+        /^- For a long report or other long-form deliverable, .*complete document to a `\.md` file and attach it with `send_file`.*In chat, give only a short summary/m,
+    );
+});
+
 test("K4: 고정 접두부가 템플릿의 90% 이상을 차지한다", () => {
     const template = fs.readFileSync(TEMPLATE_PATH, "utf8");
     const firstVolatile = template.indexOf("{{WORKING_STYLE_POLICY}}");

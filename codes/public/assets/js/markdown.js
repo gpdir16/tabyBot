@@ -3,6 +3,17 @@
 
     let ready = false;
 
+    const DOCUMENT_SANITIZE = {
+        RETURN_DOM_FRAGMENT: true,
+        ALLOW_DATA_ATTR: false,
+        ALLOW_ARIA_ATTR: false,
+        ALLOWED_TAGS:
+            "a b blockquote br code del details div em h1 h2 h3 h4 h5 h6 hr i input li ol p pre s span strong summary table tbody td th thead tr ul".split(
+                " ",
+            ),
+        ALLOWED_ATTR: ["align", "checked", "class", "disabled", "href", "open", "start", "title", "type"],
+    };
+
     function init() {
         if (ready) return;
         if (typeof marked === "undefined" || typeof DOMPurify === "undefined") return;
@@ -44,18 +55,27 @@
         const src = String(text == null ? "" : text);
         init();
 
-        let html = null;
+        let content = null;
         if (ready) {
             try {
-                html = DOMPurify.sanitize(marked.parse(fixCjkEmphasis(src)));
-            } catch (_) {
-                html = null;
+                content = DOMPurify.sanitize(marked.parse(fixCjkEmphasis(src)), o.document ? DOCUMENT_SANITIZE : undefined);
+            } catch {
+                content = null;
             }
         }
-        if (html != null) {
-            box.innerHTML = html;
-        } else {
+        if (content == null) {
             box.textContent = src;
+        } else if (o.document) {
+            for (const el of content.querySelectorAll("[class]")) {
+                if (!el.matches("pre > code") || !/^language-[\w+#.-]+$/.test(el.className)) el.removeAttribute("class");
+            }
+            for (const input of content.querySelectorAll("input")) {
+                if (input.type === "checkbox") input.disabled = true;
+                else input.remove();
+            }
+            box.append(content);
+        } else {
+            box.innerHTML = content;
         }
 
         enhanceCodeBlocks(box, o.highlight !== false);

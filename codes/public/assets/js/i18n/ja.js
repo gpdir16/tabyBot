@@ -367,6 +367,7 @@
         close: "閉じる",
         loading: "読み込み中…",
         fvNoPreview: "このファイル形式はプレビューできません。",
+        fvDocumentUnavailable: "この文書をプレビューできませんでした。",
         fvDownload: "ダウンロード",
         fvOpenTab: "新しいタブで開く",
         errorPrefix: "エラー",

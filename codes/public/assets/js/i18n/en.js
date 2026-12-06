@@ -366,6 +366,7 @@
         close: "Close",
         loading: "Loading…",
         fvNoPreview: "This file type can't be previewed.",
+        fvDocumentUnavailable: "Couldn't preview this document.",
         fvDownload: "Download",
         fvOpenTab: "Open in new tab",
         errorPrefix: "Error",
