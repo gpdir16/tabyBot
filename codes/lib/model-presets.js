@@ -11,7 +11,7 @@ export function clampContextTriggerPercent(value) {
     return Math.min(MAX_CONTEXT_TRIGGER, Math.max(MIN_CONTEXT_TRIGGER, Math.round(Number(value))));
 }
 
-export const RETRY_COUNT_OPTIONS = [0, 1, 2, 3, 4, 5];
+export const RETRY_COUNT_OPTIONS = [0, 1, 4, 8, 16, 32, 64];
 const DEFAULT_RETRY_COUNT = 1;
 
 export function retryCountOf(preset) {

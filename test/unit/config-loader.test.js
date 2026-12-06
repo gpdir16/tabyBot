@@ -345,7 +345,7 @@ test("characterization: getMergedProvider는 프리셋과 프로필을 하나로
                 model: " gpt-4o ",
                 thinkingLevel: "high",
                 contextTriggerPercent: "50",
-                retryCount: 9,
+                retryCount: 64,
                 autoModelCandidates: ["a", 3, ""],
             },
         ],
@@ -366,7 +366,7 @@ test("characterization: getMergedProvider는 프리셋과 프로필을 하나로
         openRouterPins: {},
         contextTriggerPercent: 50,
         contextTriggerTokens: 0,
-        retryCount: 5,
+        retryCount: 64,
     });
 });
 
@@ -467,7 +467,7 @@ test("getMergedProvider: contextTriggerPercent와 retryCount를 정규화한다"
     assert.equal(getMergedProvider(configOf({ contextTriggerPercent: "abc" })).contextTriggerPercent, 0);
     assert.equal(getMergedProvider(configOf({ contextTriggerPercent: 0 })).contextTriggerPercent, 0);
     assert.equal(getMergedProvider(configOf({ contextTriggerPercent: 42 })).contextTriggerPercent, 42);
-    assert.equal(getMergedProvider(configOf({ retryCount: 99 })).retryCount, 5);
+    assert.equal(getMergedProvider(configOf({ retryCount: 99 })).retryCount, 64);
     assert.equal(getMergedProvider(configOf({ retryCount: 0 })).retryCount, 0);
     assert.equal(getMergedProvider(configOf({})).retryCount, 1);
 });

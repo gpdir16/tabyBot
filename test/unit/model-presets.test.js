@@ -30,10 +30,16 @@ test("clampContextTriggerPercent: 항상 [10, 95] 정수", () => {
     assert.ok(Number.isNaN(clampContextTriggerPercent("abc")));
 });
 
-test("retryCountOf: [0, 5]로 자르고 잘못된 값은 기본값 1", () => {
-    assert.equal(retryCountOf({ retryCount: 0 }), 0);
+test("불변 조건: 모델 재시도 선택지는 0, 1, 4, 8, 16, 32, 64회입니다", () => {
+    assert.deepEqual(RETRY_COUNT_OPTIONS, [0, 1, 4, 8, 16, 32, 64]);
+    for (const retryCount of RETRY_COUNT_OPTIONS) {
+        assert.equal(retryCountOf({ retryCount }), retryCount);
+    }
+});
+
+test("retryCountOf: 최대 64회로 제한하고 잘못된 값에는 기본값 1을 씁니다", () => {
     assert.equal(retryCountOf({ retryCount: 5 }), 5);
-    assert.equal(retryCountOf({ retryCount: 99 }), RETRY_COUNT_OPTIONS.at(-1));
+    assert.equal(retryCountOf({ retryCount: 99 }), 64);
     assert.equal(retryCountOf({ retryCount: -1 }), 1);
     assert.equal(retryCountOf({ retryCount: "abc" }), 1);
     assert.equal(retryCountOf({}), 1);
@@ -180,7 +186,7 @@ test("applyPresetPatch: contextTriggerPercent와 retryCount 정규화", () => {
     applyPresetPatch(preset, { contextTriggerPercent: 0 }, []);
     assert.equal("contextTriggerPercent" in preset, false);
     applyPresetPatch(preset, { retryCount: 99 }, []);
-    assert.equal(preset.retryCount, 5);
+    assert.equal(preset.retryCount, 64);
     applyPresetPatch(preset, { retryCount: "" }, []);
     assert.equal("retryCount" in preset, false);
 });

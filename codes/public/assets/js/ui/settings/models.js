@@ -182,7 +182,7 @@
 
     function retryOptions() {
         const list = settings().retryCountOptions;
-        return Array.isArray(list) && list.length ? list : [0, 1, 2, 3, 4, 5];
+        return Array.isArray(list) && list.length ? list : [0, 1, 4, 8, 16, 32, 64];
     }
 
     function retryLabel(n) {
