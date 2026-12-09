@@ -265,7 +265,6 @@
         askTimeLeft: "残り{n}秒",
         askExpired: "期限切れ",
         askUnanswered: "未回答",
-        answered: "回答済み",
         askInputPlaceholder: "回答を入力…",
         secretAskPlaceholder: "値を入力…",
         secretAskHint: "暗号化された金庫に直接保存されます。エージェントには見えません。",

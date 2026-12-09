@@ -818,8 +818,8 @@ kbd {
     justify-content: space-between;
     gap: var(--sp-1);
     box-sizing: border-box;
-    width: 86px;
-    height: 86px;
+    width: 150px;
+    height: 90px;
     padding: var(--sp-2);
     background: var(--surface-3);
     border: 1px solid var(--border);
@@ -842,7 +842,7 @@ kbd {
     line-height: 1.25;
     overflow-wrap: anywhere;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
+    -webkit-line-clamp: 3;
 }
 .file-meta {
     overflow: hidden;
@@ -991,17 +991,13 @@ kbd {
     transition: outline-color 1.5s ease;
 }
 .msg-atts .thumb {
-    width: 104px;
-    height: 104px;
+    width: 150px;
+    height: 90px;
     object-fit: cover;
     border-radius: var(--radius-m);
     border: 1px solid var(--border);
     cursor: zoom-in;
     background: var(--surface-3);
-}
-.msg-atts .file-attachment {
-    width: 104px;
-    height: 104px;
 }
 .msg-row.optimistic {
     opacity: 0.82;
@@ -1740,15 +1736,15 @@ kbd {
     color: var(--danger);
 }
 .ask-answer {
-    font-size: var(--fs-m);
+    font-size: var(--fs-s);
     color: var(--text-secondary);
-    background: var(--surface-2);
-    border-radius: var(--radius-s);
-    padding: var(--sp-2) var(--sp-3);
     white-space: pre-wrap;
     word-break: break-word;
 }
-.ask-card.done {
+.ask-card.done:has(.ask-answer) {
+    gap: var(--sp-1);
+}
+.ask-card.expired {
     opacity: 0.78;
 }
 

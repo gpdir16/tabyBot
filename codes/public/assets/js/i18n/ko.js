@@ -264,7 +264,6 @@
         askTimeLeft: "{n}초 남음",
         askExpired: "만료됨",
         askUnanswered: "답변하지 않음",
-        answered: "답변 완료",
         askInputPlaceholder: "답변 입력…",
         secretAskPlaceholder: "값 입력…",
         secretAskHint: "암호화 금고로 바로 저장됩니다. 에이전트는 값을 볼 수 없습니다.",

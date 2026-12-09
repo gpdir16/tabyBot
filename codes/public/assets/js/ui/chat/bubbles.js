@@ -380,8 +380,10 @@
 
         const status = T.h("span", {});
         const time = T.h("span", { class: "ask-time" });
-        card.append(T.h("div", { class: "ask-foot" }, [status, time]));
+        const foot = T.h("div", { class: "ask-foot" }, [status, time]);
+        card.append(foot);
         card._status = status;
+        card._foot = foot;
         card._ask = ask;
 
         async function answer(body) {
@@ -423,36 +425,34 @@
     }
 
     function tickAsk(card, ask, status, time) {
+        let statusText = "";
+        let timeText = "";
+        let urgent = false;
         if (ask.resolved || ask.answer != null || ask.error) {
-            time.textContent = "";
             const errorKey = askErrorKey(ask.error);
-            status.textContent = errorKey ? t(errorKey) : t("answered");
-            return;
-        }
-        if (!ask.askId) {
-            time.textContent = "";
-            status.textContent = t("askUnanswered");
-            return;
-        }
-        const exp = Date.parse(card.dataset.expires || "");
-        if (Number.isNaN(exp)) {
-            time.textContent = "";
-            status.textContent = "";
-            return;
-        }
-        const left = Math.max(0, Math.round((exp - Date.now()) / 1000));
-        if (left <= 0) {
-            time.textContent = "";
-            status.textContent = t("askExpired");
-            card.classList.add("done");
-            card.querySelectorAll(".ask-opt,.ask-input,.ask-send").forEach((el) => {
-                el.disabled = true;
-            });
+            statusText = errorKey ? t(errorKey) : "";
+        } else if (!ask.askId) {
+            statusText = t("askUnanswered");
         } else {
-            status.textContent = "";
-            time.textContent = t("askTimeLeft", { n: left });
-            time.classList.toggle("urgent", left <= 10);
+            const exp = Date.parse(card.dataset.expires || "");
+            if (!Number.isNaN(exp)) {
+                const left = Math.max(0, Math.round((exp - Date.now()) / 1000));
+                if (left <= 0) {
+                    statusText = t("askExpired");
+                    card.classList.add("done", "expired");
+                    card.querySelectorAll(".ask-opt,.ask-input,.ask-send").forEach((el) => {
+                        el.disabled = true;
+                    });
+                } else {
+                    timeText = t("askTimeLeft", { n: left });
+                    urgent = left <= 10;
+                }
+            }
         }
+        status.textContent = statusText;
+        time.textContent = timeText;
+        time.classList.toggle("urgent", urgent);
+        card._foot.classList.toggle("hidden", !statusText && !timeText);
     }
 
     setInterval(() => {
