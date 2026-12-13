@@ -696,7 +696,6 @@ function displayAssistant(m, toolResults, surfaceContent = false, saySeen = new 
         }
         for (const tc of m.tool_calls) {
             if (tc?.function?.name === "user_say") {
-                if (liveTurn) continue; // 라이브 버블(intermediate)이 표시 중인 중간 발화다
                 const saidText = said(tc);
                 if (saidText && !isSilentMarkedText(saidText) && !saySeen.has(saidText)) {
                     out.push({ role: "assistant", content: saidText, ...withTime(m) });

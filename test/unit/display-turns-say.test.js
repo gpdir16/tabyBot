@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { toDisplayTurns } from "../../codes/lib/web/conversations.js";
+
+function liveTurnWithSay(text) {
+    return [
+        {
+            at: "2026-01-01T00:00:00.000Z",
+            status: "in_progress",
+            messages: [
+                { role: "user", id: "u1", content: "점검해줘" },
+                {
+                    role: "assistant",
+                    at: "2026-01-01T00:00:01.000Z",
+                    content: "",
+                    tool_calls: [
+                        {
+                            id: "t1",
+                            type: "function",
+                            function: { name: "user_say", arguments: JSON.stringify({ text }) },
+                        },
+                    ],
+                },
+                { role: "tool", tool_call_id: "t1", content: "{\"ok\":true}" },
+            ],
+        },
+    ];
+}
+
+test("반례: 진행 중 턴의 중간 발화가 표시 목록에 남는다", () => {
+    const turns = toDisplayTurns(liveTurnWithSay("정찰 단계 마쳤습니다"));
+    assert.equal(turns.length, 1);
+    const texts = turns[0].messages.filter((m) => m.role === "assistant").map((m) => m.content);
+    assert.deepEqual(texts, ["정찰 단계 마쳤습니다"]);
+});
+
+test("불변 조건: 중간 발화는 턴 안에서 한 번만 나온다", () => {
+    const turns = toDisplayTurns(liveTurnWithSay("같은 문장"));
+    const texts = turns[0].messages.filter((m) => m.role === "assistant").map((m) => m.content);
+    assert.deepEqual(texts, ["같은 문장"]);
+});
+
+test("불변 조건: 사용자 메시지는 진행 중에도 표시된다", () => {
+    const turns = toDisplayTurns(liveTurnWithSay("아무 말"));
+    const users = turns[0].messages.filter((m) => m.role === "user");
+    assert.equal(users.length, 1);
+});
