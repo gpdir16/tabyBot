@@ -21,7 +21,7 @@ function liveTurnWithSay(text) {
                         },
                     ],
                 },
-                { role: "tool", tool_call_id: "t1", content: "{\"ok\":true}" },
+                { role: "tool", tool_call_id: "t1", content: '{"ok":true}' },
             ],
         },
     ];
