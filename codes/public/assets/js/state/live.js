@@ -50,10 +50,6 @@
     function applyStatus(id, phase, detail, elapsedMs, automated = false) {
         const c = ensureLive(id, automated);
         if (phase) c.live.phase = phase;
-        if (phase === "tools" && c.live.text.trim() && !c.live.intermediate.length && !runningTurnTexts(c.turns).has(c.live.text.trim())) {
-            c.live.intermediate.push(c.live.text);
-        }
-        if (phase === "tools") c.live.text = "";
         c.live.detail = detail || "";
         c.live.elapsedMs = elapsedMs != null ? elapsedMs : c.live.elapsedMs;
         C.emit("status", { id });

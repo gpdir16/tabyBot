@@ -634,16 +634,9 @@ export function toDisplayTurns(rawTurns) {
     for (const turn of rawTurns || []) {
         if (isStandalonePendingTurn(turn) && turn.messages[0]?.id) continue;
         if (isDuplicateOfQueued(turn, absorbedIds, legacyQueuedSeen)) continue;
-        const liveTurn = turn?.status === "in_progress";
         const toolResults = toolResultsOf(turn?.messages);
-        const firstTextIdx = (turn?.messages || []).findIndex(
-            (m) => m?.role === "assistant" && typeof m.content === "string" && m.content.trim() && !isSilentMarkedText(m.content),
-        );
-        const firstText = firstTextIdx >= 0 ? String(turn.messages[firstTextIdx].content || "").trim() : null;
-        const saySeen = new Set([firstText].filter(Boolean));
-        const messages = (turn?.messages || []).flatMap((m, mi) =>
-            displayMessage(m, legacyQueuedSeen, toolResults, firstTextIdx, mi, saySeen, liveTurn),
-        );
+        const saySeen = new Set();
+        const messages = (turn?.messages || []).flatMap((m) => displayMessage(m, legacyQueuedSeen, toolResults, saySeen));
         if (messages.some((m) => m.role === "user" || m.role === "assistant" || m.role === "ask" || m.role === "notice")) {
             const attachments = turn.attachments?.length ? turn.attachments : deliveredAttachmentsFromMessages(turn?.messages);
             turns.push({ ...turn, messages, ...(attachments.length ? { attachments } : {}) });
@@ -681,19 +674,13 @@ function collapseDuplicateUserMessages(turns) {
     }
 }
 
-function displayAssistant(m, toolResults, surfaceContent = false, saySeen = new Set(), liveTurn = false) {
+function displayAssistant(m, toolResults, saySeen = new Set()) {
     if (Array.isArray(m.tool_calls) && m.tool_calls.length) {
         const out = [];
-        const text = String(m.content || "").trim();
         const said = (tc) => {
             const args = parseToolArgs(tc);
             return String(args?.text || "").trim();
         };
-        const hasSay = m.tool_calls.some((tc) => tc?.function?.name === "user_say" && said(tc) && !isSilentMarkedText(said(tc)));
-        if (surfaceContent && text && !isSilentMarkedText(text) && !hasSay && !liveTurn) {
-            out.push({ role: "assistant", content: text, ...withTime(m) });
-            saySeen.add(text);
-        }
         for (const tc of m.tool_calls) {
             if (tc?.function?.name === "user_say") {
                 const saidText = said(tc);
@@ -753,13 +740,13 @@ function displayUser(m, legacyQueuedSeen) {
     return [publicMessage({ ...m, content })];
 }
 
-function displayMessage(m, legacyQueuedSeen, toolResults, firstTextIdx = -1, mi = -1, saySeen = new Set(), liveTurn = false) {
+function displayMessage(m, legacyQueuedSeen, toolResults, saySeen = new Set()) {
     if (m?.role === "user" && Array.isArray(m.content)) {
         if (!m.id) return [];
         return displayUser({ ...m, content: m.content.find((part) => part?.type === "text")?.text || "" }, legacyQueuedSeen);
     }
     if (m?.role === "tool") return [];
-    if (m?.role === "assistant") return displayAssistant(m, toolResults, mi === firstTextIdx, saySeen, liveTurn);
+    if (m?.role === "assistant") return displayAssistant(m, toolResults, saySeen);
     if (m?.role === "user" && typeof m.content === "string") return displayUser(m, legacyQueuedSeen);
     return [m?.attachments ? publicMessage(m) : m];
 }

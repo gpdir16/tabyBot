@@ -45,3 +45,24 @@ test("불변 조건: 사용자 메시지는 진행 중에도 표시된다", () =
     const users = turns[0].messages.filter((m) => m.role === "user");
     assert.equal(users.length, 1);
 });
+
+test("불변 조건: 도구 호출 전 첫 발화도 숨긴다", () => {
+    const turns = toDisplayTurns([
+        {
+            at: "2026-01-02T00:00:00.000Z",
+            messages: [
+                { role: "user", id: "u1", content: "확인해줘" },
+                {
+                    role: "assistant",
+                    at: "2026-01-02T00:00:01.000Z",
+                    content: "먼저 확인하겠습니다.",
+                    tool_calls: [{ id: "t1", type: "function", function: { name: "terminal_run", arguments: "{}" } }],
+                },
+                { role: "tool", tool_call_id: "t1", content: '{"ok":true}' },
+                { role: "assistant", at: "2026-01-02T00:00:02.000Z", content: "확인 결과입니다." },
+            ],
+        },
+    ]);
+    const texts = turns[0].messages.filter((m) => m.role === "assistant").map((m) => m.content);
+    assert.deepEqual(texts, ["확인 결과입니다."]);
+});
