@@ -103,10 +103,6 @@
             );
         }
 
-        sec.append(T.h("hr", { class: "divider" }));
-
-        sec.append(C.actionRow(t("generationPolicy"), () => win.open("s.generation")));
-
         body.append(sec);
     }
 

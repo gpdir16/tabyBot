@@ -4243,7 +4243,6 @@ select.td-input {
 }
 .onb-page .input,
 .onb-page .select-wrap select {
-    min-height: 48px;
     padding: var(--sp-2) var(--sp-4);
     border-radius: 22px;
 }
