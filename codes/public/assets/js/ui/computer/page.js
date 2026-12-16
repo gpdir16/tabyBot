@@ -13,6 +13,8 @@
 
     C.activeTab = "screen";
 
+    C.control = false;
+
     let statusChecked = false;
 
     function isOpen() {
@@ -30,7 +32,7 @@
         const tabScreen = T.h("button", {
             class: "cp-tab",
             role: "tab",
-            text: "Firefox",
+            text: t("computerBrowser"),
             onclick: () => setTab("screen"),
         });
         const tabFiles = T.h("button", {
@@ -42,11 +44,27 @@
         const tabTerm = T.h("button", {
             class: "cp-tab",
             role: "tab",
-            text: "Terminal",
+            text: t("computerTerminal"),
             onclick: () => setTab("terminal"),
         });
         const tabs = document.getElementById("cmpTabs");
         tabs?.replaceChildren(tabScreen, tabFiles, tabTerm);
+        const controlBtn = T.h(
+            "button",
+            {
+                class: "cp-control",
+                type: "button",
+                "aria-pressed": "false",
+                "aria-label": t("computerTakeControl"),
+                onclick: () => C.setControl(!C.control),
+            },
+            [
+                T.h("span", { class: "cp-control-take", text: t("computerTakeControl") }),
+                T.h("span", { class: "cp-control-done", text: t("computerReleaseControl") }),
+            ],
+        );
+        const controls = T.h("div", { class: "cp-controls" }, [controlBtn]);
+        tabs?.after(controls);
 
         const kbdInput = T.h("textarea", {
             class: "cp-kbd",
@@ -66,6 +84,7 @@
                 onpointerdown: (e) => e.preventDefault(),
                 onmousedown: (e) => e.preventDefault(),
                 onclick: () => {
+                    if (!C.canControl()) return;
                     if (kbdInput.dataset.on === "1") {
                         kbdInput.dataset.on = "";
                         kbdInput.blur();
@@ -100,7 +119,9 @@
                     e.preventDefault();
                 },
                 onmousedown: (e) => e.preventDefault(),
-                onclick: () => void openWindowMenu(winBtn, winTouch),
+                onclick: () => {
+                    if (C.canControl()) void openWindowMenu(winBtn, winTouch);
+                },
             },
             [T.icon("monitor")],
         );
@@ -140,6 +161,9 @@
             kbdInput,
             kbdBtn,
             modeBtn,
+            winBtn,
+            restartBtn,
+            controlBtn,
             cursor: cursorEl,
             screenStage,
         };
@@ -191,6 +215,7 @@
     }
 
     async function openWindowMenu(btn, touch) {
+        if (!C.canControl()) return;
         let profiles = [];
         try {
             profiles = (await T.api.computerWindows()).profiles || [];
@@ -303,7 +328,7 @@
         if (tab === "screen") {
             C.connectScreen();
         } else {
-            C.focusTermOnReady = true;
+            C.focusTermOnReady = C.canControl();
             C.connectTerminal();
         }
     }
@@ -346,6 +371,31 @@
             // 상태 조회에 실패해도 연결 시도는 계속한다
         }
     }
+
+    C.canControl = () => C.control;
+
+    C.setControl = (on) => {
+        const next = Boolean(on);
+        if (C.control && !next) C.cancelScreenInput?.();
+        C.control = next;
+        const els = C.els;
+        if (els.controlBtn) {
+            els.controlBtn.setAttribute("aria-pressed", next ? "true" : "false");
+            els.controlBtn.setAttribute("aria-label", t(next ? "computerReleaseControl" : "computerTakeControl"));
+        }
+        els.kbdBtn?.toggleAttribute("disabled", !next);
+        els.winBtn?.toggleAttribute("disabled", !next);
+        els.restartBtn?.toggleAttribute("disabled", !next);
+        els.screenPane?.classList.toggle("ro", !next);
+        if (!next && els.kbdInput) {
+            els.kbdInput.dataset.on = "";
+            els.kbdInput.value = "";
+            if (document.activeElement === els.kbdInput) els.kbdInput.blur();
+            els.kbdBtn?.classList.remove("active");
+        }
+        C.applyTerminalControl?.();
+        T.compFiles?.setReadOnly?.(!next);
+    };
 
     C.isOpen = isOpen;
     C.build = build;

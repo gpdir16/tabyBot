@@ -173,12 +173,12 @@
         }
         if (key === "v") {
             e.preventDefault();
-            if (F.state.mode === "browse") void F.paste(F.state.dir);
+            if (!F.readOnly && F.state.mode === "browse") void F.paste(F.state.dir);
             return true;
         }
         if (e.shiftKey && key === "n") {
             e.preventDefault();
-            if (F.state.mode === "browse") void F.newFolder();
+            if (!F.readOnly && F.state.mode === "browse") void F.newFolder();
             return true;
         }
         return false;
@@ -204,7 +204,7 @@
         if (handleNavKey(e, last)) return;
         if (e.key === "F2") {
             const item = list[last];
-            if (item && s.mode === "browse") {
+            if (item && s.mode === "browse" && !F.readOnly) {
                 e.preventDefault();
                 F.startRename(item);
             }
@@ -214,9 +214,10 @@
             e.preventDefault();
             const item = list[last];
             if (!item) return;
-            if (s.mode === "trash") void F.restoreSelection();
-            else if (item.kind === "dir") void F.openPath(item.path);
-            else if (F.isTextEditableFile(item)) F.startEdit(item);
+            if (s.mode === "trash") {
+                if (!F.readOnly) void F.restoreSelection();
+            } else if (item.kind === "dir") void F.openPath(item.path);
+            else if (!F.readOnly && F.isTextEditableFile(item)) F.startEdit(item);
             return;
         }
         if (e.key === "Delete" || e.key === "Backspace") {

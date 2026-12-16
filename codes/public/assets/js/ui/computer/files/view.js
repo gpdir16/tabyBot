@@ -98,6 +98,7 @@
                 type: "button",
                 "data-tip": t("filesNewFolder"),
                 "aria-label": t("filesNewFolder"),
+                disabled: F.readOnly,
                 onclick: () => void F.newFolder(),
             },
             [T.icon("folder-plus")],
@@ -109,6 +110,7 @@
                 type: "button",
                 "data-tip": t("filesUpload"),
                 "aria-label": t("filesUpload"),
+                disabled: F.readOnly,
                 onclick: () => el.fileInput.click(),
             },
             [T.icon("upload")],
@@ -156,6 +158,7 @@
                 type: "button",
                 "data-tip": t("filesRestore"),
                 "aria-label": t("filesRestore"),
+                disabled: F.readOnly,
                 onclick: () => void F.restoreSelection(),
             },
             [T.icon("restore")],
@@ -167,6 +170,7 @@
                 type: "button",
                 "data-tip": t("filesDeleteForever"),
                 "aria-label": t("filesDeleteForever"),
+                disabled: F.readOnly,
                 onclick: () => void F.purgeSelection(),
             },
             [T.icon("trash")],
@@ -178,6 +182,7 @@
                 type: "button",
                 "data-tip": t("filesEmptyTrash"),
                 "aria-label": t("filesEmptyTrash"),
+                disabled: F.readOnly,
                 onclick: () => void F.emptyTrash(),
             },
             [T.icon("trash")],
@@ -201,6 +206,7 @@
             type: "file",
             multiple: true,
             hidden: true,
+            disabled: F.readOnly,
             onchange(e) {
                 const files = [...(e.target.files || [])];
                 e.target.value = "";
@@ -347,9 +353,12 @@
         el.up.disabled = trash || !s.parent;
         el.browseActions.classList.toggle("hidden", trash);
         el.trashActions.classList.toggle("hidden", !trash);
-        el.emptyTrash.disabled = !(s.trash?.count > 0);
-        el.restore.disabled = !s.selection.size;
-        el.purge.disabled = !s.selection.size;
+        el.newFolder.disabled = F.readOnly;
+        el.upload.disabled = F.readOnly;
+        el.fileInput.disabled = F.readOnly;
+        el.emptyTrash.disabled = F.readOnly || !(s.trash?.count > 0);
+        el.restore.disabled = F.readOnly || !s.selection.size;
+        el.purge.disabled = F.readOnly || !s.selection.size;
         el.hidden.classList.toggle("on", F.prefs.hidden);
         const hiddenName = F.prefs.hidden ? t("filesHideHidden") : t("filesShowHidden");
         el.hidden.setAttribute("data-tip", hiddenName);
@@ -390,16 +399,23 @@
         const s = F.state;
         const items = [];
         if (s.mode === "trash") {
-            items.push({ label: t("filesRestore"), icon: "restore", onSelect: () => void F.restoreSelection() });
-            items.push({ label: t("filesDeleteForever"), icon: "trash", danger: true, onSelect: () => void F.purgeSelection() });
-            items.push({ sep: true }, { label: t("filesEmptyTrash"), icon: "trash", danger: true, onSelect: () => void F.emptyTrash() });
+            if (F.readOnly) {
+                items.push({ label: t("filesRefresh"), icon: "refresh", onSelect: () => void F.reload() });
+            } else {
+                items.push({ label: t("filesRestore"), icon: "restore", onSelect: () => void F.restoreSelection() });
+                items.push({ label: t("filesDeleteForever"), icon: "trash", danger: true, onSelect: () => void F.purgeSelection() });
+                items.push({ sep: true }, { label: t("filesEmptyTrash"), icon: "trash", danger: true, onSelect: () => void F.emptyTrash() });
+            }
             T.ctxmenu.open({ anchor, items });
             return;
         }
-        items.push({ label: t("filesNewFolder"), icon: "folder-plus", onSelect: () => void F.newFolder() });
-        items.push({ label: t("filesUpload"), icon: "upload", onSelect: () => F.els.fileInput.click() });
-        if (s.clipboard?.paths?.length) items.push({ label: t("filesPaste"), onSelect: () => void F.paste(s.dir) });
-        items.push({ sep: true }, { label: t("filesRefresh"), icon: "refresh", onSelect: () => void F.reload() });
+        if (!F.readOnly) {
+            items.push({ label: t("filesNewFolder"), icon: "folder-plus", onSelect: () => void F.newFolder() });
+            items.push({ label: t("filesUpload"), icon: "upload", onSelect: () => F.els.fileInput.click() });
+            if (s.clipboard?.paths?.length) items.push({ label: t("filesPaste"), onSelect: () => void F.paste(s.dir) });
+            items.push({ sep: true });
+        }
+        items.push({ label: t("filesRefresh"), icon: "refresh", onSelect: () => void F.reload() });
         items.push({
             label: t("filesShowHidden") + (F.prefs.hidden ? " ✓" : ""),
             onSelect: () => F.toggleHidden(),
@@ -550,7 +566,7 @@
             "aria-selected": selected ? "true" : "false",
             "aria-label": entry.name,
             dataset: { path: entry.path, index: String(index) },
-            draggable: renaming ? null : "true",
+            draggable: renaming || F.readOnly ? null : "true",
             ondragstart(e) {
                 F.startDrag(e, entry);
             },

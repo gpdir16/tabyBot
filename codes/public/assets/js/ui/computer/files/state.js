@@ -295,4 +295,13 @@
         F.els?.wrap?.classList.remove("side-open");
     };
     F.toggleSidebar = () => (F.state.sidebar ? F.closeSidebar() : F.openSidebar());
+
+    F.readOnly = true;
+    F.setReadOnly = (on) => {
+        const ro = Boolean(on);
+        if (F.readOnly === ro) return;
+        F.readOnly = ro;
+        if (ro) F.state.renaming = null;
+        if (F.els?.list) F.render();
+    };
 })(window.Taby);

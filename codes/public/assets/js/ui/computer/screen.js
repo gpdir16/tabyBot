@@ -188,23 +188,28 @@
     }
 
     function sendScreen(obj) {
+        if (!C.canControl()) return;
         if (C.screenWs && C.screenWs.readyState === WebSocket.OPEN) C.screenWs.send(JSON.stringify(obj));
     }
 
     function bindScreenInput(el) {
-        new C.ScreenGestures(el, {
+        C.screenGestures = new C.ScreenGestures(el, {
             dims: () => screenDims,
             zoom,
             cursor,
             touchMode: () => C.touchMode,
             stageRect: () => C.els.screenStage.getBoundingClientRect(),
             screenPoint,
+            canControl: () => C.canControl(),
             send: sendScreen,
             applyZoom,
             renderCursor,
             keymap: KEYMAP,
-        }).bind();
+        });
+        C.screenGestures.bind();
     }
+
+    C.cancelScreenInput = () => C.screenGestures?.release?.();
 
     async function startScreen() {
         C.els.startBtn.disabled = true;

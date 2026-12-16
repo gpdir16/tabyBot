@@ -46,6 +46,7 @@
     const stickyBtns = { ctrl: null, alt: null };
 
     function termSend(data) {
+        if (!C.canControl()) return;
         if (C.termWs && C.termWs.readyState === WebSocket.OPEN) C.termWs.send(JSON.stringify({ type: "input", data }));
     }
 
@@ -85,6 +86,7 @@
                 onpointerdown: (e) => e.preventDefault(),
                 onmousedown: (e) => e.preventDefault(),
                 onclick: () => {
+                    if (!C.canControl()) return;
                     if (k.sticky) {
                         if (k.sticky === "ctrl") stickyCtrl = !stickyCtrl;
                         else stickyAlt = !stickyAlt;
@@ -142,6 +144,7 @@
         }
         const mono = getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim();
         term = new window.Terminal({
+            disableStdin: !C.canControl(),
             cursorBlink: true,
             fontSize: 13,
             fontFamily: mono || 'ui-monospace, "SF Mono", Menlo, Consolas, monospace',
@@ -156,7 +159,11 @@
         termFit = new window.FitAddon.FitAddon();
         term.loadAddon(termFit);
         term.open(C.els.termHost);
+        C.els.termHost.addEventListener("focusin", () => {
+            if (!C.canControl()) term.blur();
+        });
         term.onData((data) => {
+            if (!C.canControl()) return;
             let d = data;
             if (stickyCtrl || stickyAlt) {
                 if (d.length === 1) d = consumeSticky(d, "char");
@@ -252,6 +259,7 @@
     }
 
     function restartTerminal() {
+        if (!C.canControl()) return;
         term?.reset();
         if (C.termWs && C.termWs.readyState === WebSocket.OPEN) {
             C.termWs.send(JSON.stringify({ type: "restart" }));
@@ -259,6 +267,17 @@
             connectTerminal();
         }
     }
+
+    C.applyTerminalControl = () => {
+        if (!term) return;
+        term.options.disableStdin = !C.canControl();
+        if (C.canControl()) {
+            if (C.isOpen() && C.activeTab === "terminal") term.focus();
+        } else {
+            clearSticky();
+            term.blur();
+        }
+    };
 
     C.buildTermKeys = buildTermKeys;
     C.connectTerminal = connectTerminal;

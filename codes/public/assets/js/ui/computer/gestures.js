@@ -101,7 +101,7 @@
                 this.startPinch(e);
                 return;
             }
-            if (this.ptrs.size > 2) return;
+            if (this.ptrs.size > 2 || !this.env.canControl()) return;
             this.startSingle(e);
         }
 
@@ -163,7 +163,7 @@
         }
 
         hover(e) {
-            if (e.pointerType !== "mouse") return;
+            if (!this.env.canControl() || e.pointerType !== "mouse") return;
             const p = this.env.screenPoint(e);
             if (!p) return;
             this.env.cursor.x = p.x;
@@ -250,6 +250,11 @@
             } else if (this.ptrs.size === 1) {
                 const rest = [...this.ptrs.values()][0];
                 this.pinch = null;
+                if (!this.env.canControl()) {
+                    this.down = null;
+                    e.preventDefault();
+                    return;
+                }
                 this.down = {
                     x: rest.x,
                     y: rest.y,
@@ -284,12 +289,25 @@
             if (this.ptrs.size < 2) this.pinch = null;
         }
 
+        release() {
+            clearTimeout(this.lpTimer);
+            if (this.dragging) {
+                this.dragging = false;
+                const rp = this.down?.mode === "rel" ? this.env.cursor : this.down?.p || this.env.cursor;
+                this.env.send({ type: "mouseup", ...roundPoint(rp), button: 1 });
+            }
+            this.down = null;
+            this.pinch = null;
+            this.ptrs.clear();
+        }
+
         /* ── 휠·키보드·붙여넣기 ── */
         onWheel(e) {
             if (e.ctrlKey || e.metaKey) {
                 const sp = this.stagePoint(e.clientX, e.clientY);
                 this.env.applyZoom(clamp(this.env.zoom.s * (e.deltaY < 0 ? 1.1 : 1 / 1.1), 1, MAX_ZOOM), sp.x, sp.y);
             } else {
+                if (!this.env.canControl()) return;
                 const p = this.env.screenPoint(e);
                 if (!p) return;
                 const direction = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? (e.deltaY < 0 ? "up" : "down") : e.deltaX < 0 ? "left" : "right";
@@ -299,6 +317,7 @@
         }
 
         onKeyDown(e) {
+            if (!this.env.canControl()) return;
             if (e.metaKey && (e.key === "c" || e.key === "v" || e.key === "a" || e.key === "x")) return; // OS 단축키
             if (e.isComposing || e.key === "Process" || e.key === "Unidentified") return;
             const sym = this.env.keymap[e.key];
@@ -320,6 +339,7 @@
         }
 
         onPaste(e) {
+            if (!this.env.canControl()) return;
             const text = e.clipboardData?.getData("text");
             if (text) this.env.send({ type: "type", text: text.slice(0, 4096) });
             e.preventDefault();

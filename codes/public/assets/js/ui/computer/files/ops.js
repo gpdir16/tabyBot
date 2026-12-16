@@ -15,7 +15,11 @@
             items.push({ label: t("filesOpen"), icon: "folder", onSelect: () => void F.openPath(entry.path) });
         } else {
             items.push({ label: t("filesDownload"), icon: "download", onSelect: () => F.download(entry.path) });
-            if (F.isTextEditableFile(entry)) items.push({ label: t("filesEdit"), icon: "pencil", onSelect: () => F.startEdit(entry) });
+            if (!F.readOnly && F.isTextEditableFile(entry)) items.push({ label: t("filesEdit"), icon: "pencil", onSelect: () => F.startEdit(entry) });
+        }
+        if (F.readOnly) {
+            items.push({ sep: true }, { label: t("filesCopyPath"), onSelect: () => F.copyPath(entry.path) });
+            return items;
         }
         items.push({ sep: true });
         if (!many) items.push({ label: t("filesRename"), icon: "pencil", onSelect: () => F.startRename(entry) });
@@ -33,6 +37,11 @@
     F.areaMenu = () => {
         const s = F.state;
         const items = [];
+        if (F.readOnly) {
+            if (s.mode !== "trash") items.push({ label: t("filesCopyPath"), onSelect: () => F.copyPath(s.dir) });
+            items.push({ label: t("filesRefresh"), onSelect: () => void F.reload() });
+            return items;
+        }
         if (s.mode === "trash") {
             items.push({ label: t("filesRestore"), icon: "restore", onSelect: () => void F.restoreSelection() });
             items.push({ label: t("filesDeleteForever"), icon: "trash", danger: true, onSelect: () => void F.purgeSelection() });
@@ -50,6 +59,7 @@
     F.trashMenu = (item) => {
         const s = F.state;
         const ids = s.selection.has(item.id) ? [...s.selection] : [item.id];
+        if (F.readOnly) return [{ label: t("filesCopyPath"), onSelect: () => F.copyPath(item.originalPath) }];
         return [
             { label: t("filesRestore"), icon: "restore", onSelect: () => void F.restoreSelection() },
             { label: t("filesCopyPath"), onSelect: () => F.copyPath(item.originalPath) },
@@ -65,7 +75,7 @@
     };
 
     F.startRename = (entry) => {
-        if (!entry?.path || F.state.mode !== "browse") return;
+        if (F.readOnly || !entry?.path || F.state.mode !== "browse") return;
         F.state.renaming = entry.path;
         F.renderList();
     };
@@ -77,7 +87,7 @@
 
     F.commitRename = async (entry, rawName) => {
         const s = F.state;
-        if (s.renaming !== entry.path) return;
+        if (F.readOnly || s.renaming !== entry.path) return;
         const name = String(rawName || "").trim();
         if (!name || name === entry.name) {
             F.cancelRename();
@@ -115,7 +125,7 @@
 
     F.newFolder = async () => {
         const s = F.state;
-        if (s.mode !== "browse" || !s.dir) return;
+        if (F.readOnly || s.mode !== "browse" || !s.dir) return;
         try {
             const name = uniqueLocal(
                 s.entries.map((e) => e.name),
@@ -134,7 +144,7 @@
     };
 
     F.copySelection = (mode) => {
-        if (F.state.mode !== "browse") return;
+        if ((F.readOnly && mode === "cut") || F.state.mode !== "browse") return;
         const paths = F.selectedPaths();
         if (!paths.length) return;
         F.state.clipboard = { mode, paths };
@@ -143,7 +153,7 @@
     };
 
     F.transfer = async (paths, dest, mode) => {
-        if (!paths?.length || !dest) return;
+        if (F.readOnly || !paths?.length || !dest) return;
         try {
             const r = await T.api.containerTransfer(paths, dest, mode);
             const failed = r?.errors?.length || 0;
@@ -158,12 +168,14 @@
     };
 
     F.paste = async (dest) => {
+        if (F.readOnly) return;
         const clip = F.state.clipboard;
         if (!clip?.paths?.length || !dest) return;
         await F.transfer(clip.paths, dest, clip.mode);
     };
 
     F.trashSelection = async () => {
+        if (F.readOnly) return;
         const paths = F.selectedPaths();
         if (!paths.length) return;
         const title = paths.length === 1 ? t("filesTrashTitleOne", { name: F.baseName(paths[0]) }) : t("filesTrashTitle", { n: paths.length });
@@ -181,6 +193,7 @@
     };
 
     F.restoreSelection = async () => {
+        if (F.readOnly) return;
         const ids = [...F.state.selection];
         if (!ids.length) return;
         F.setBusy(true);
@@ -199,6 +212,7 @@
     };
 
     F.purgeSelection = async (explicitIds) => {
+        if (F.readOnly) return;
         const ids = explicitIds || [...F.state.selection];
         if (!ids.length) return;
         const title =
@@ -221,7 +235,7 @@
     };
 
     F.emptyTrash = async () => {
-        if (!(F.state.trash?.count > 0)) return;
+        if (F.readOnly || !(F.state.trash?.count > 0)) return;
         if (
             !(await T.confirm({ title: t("filesEmptyTrashTitle"), text: t("filesEmptyTrashText"), confirmLabel: t("filesEmptyTrash"), danger: true }))
         )
@@ -241,7 +255,7 @@
     };
 
     F.uploadFiles = async (files, dest) => {
-        if (!files?.length || !dest || F.state.mode !== "browse") return;
+        if (F.readOnly || !files?.length || !dest || F.state.mode !== "browse") return;
         F.setBusy(true);
         let failed = 0;
         try {
@@ -273,9 +287,10 @@
         void T.copyText(String(path)).then((ok) => F.setStatus(ok ? t("filesPathCopied") : String(path)));
     };
 
-    F.canDropHere = () => Boolean(F.state.clipboard?.paths?.length || F.dragPaths?.length);
+    F.canDropHere = () => !F.readOnly && Boolean(F.state.clipboard?.paths?.length || F.dragPaths?.length);
 
     F.startDrag = (e, entry) => {
+        if (F.readOnly) return;
         const s = F.state;
         const paths = s.selection.has(entry.path) ? F.selectedPaths() : [entry.path];
         F.dragPaths = paths;
@@ -289,6 +304,7 @@
     };
 
     F.dropOn = async (dest) => {
+        if (F.readOnly) return;
         const paths = F.dragPaths;
         F.dragPaths = null;
         F.clearDropMarks();
@@ -308,13 +324,13 @@
         const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
         let depth = 0;
         wrap.addEventListener("dragenter", (e) => {
-            if (!hasFiles(e) || F.state.mode !== "browse") return;
+            if (F.readOnly || !hasFiles(e) || F.state.mode !== "browse") return;
             e.preventDefault();
             depth += 1;
             F.els.drop.classList.remove("hidden");
         });
         wrap.addEventListener("dragover", (e) => {
-            if (!hasFiles(e) || F.state.mode !== "browse") return;
+            if (F.readOnly || !hasFiles(e) || F.state.mode !== "browse") return;
             e.preventDefault();
             e.dataTransfer.dropEffect = "copy";
         });
@@ -324,7 +340,7 @@
             if (!depth) F.els.drop.classList.add("hidden");
         });
         wrap.addEventListener("drop", (e) => {
-            if (!hasFiles(e) || F.state.mode !== "browse") return;
+            if (F.readOnly || !hasFiles(e) || F.state.mode !== "browse") return;
             e.preventDefault();
             depth = 0;
             F.els.drop.classList.add("hidden");

@@ -97,7 +97,7 @@
 
     function renderFile(wrap, entry) {
         const actions = [downloadLink(entry, false)];
-        if (isTextEditable(entry) && textCache?.path === entry.path && !textCache.binary && !textCache.truncated) {
+        if (!F.readOnly && isTextEditable(entry) && textCache?.path === entry.path && !textCache.binary && !textCache.truncated) {
             actions.unshift(actionBtn("pencil", t("filesEdit"), () => F.startEdit(entry)));
         }
         wrap.append(previewHead(entry, actions));
@@ -168,7 +168,7 @@
         if (r.truncated) {
             pre.after(T.h("div", { class: "cf-filenote", text: t("computerFilesTruncated") }));
         }
-        if (isTextEditable(entry) && !r.truncated && !F.state.editor) {
+        if (!F.readOnly && isTextEditable(entry) && !r.truncated && !F.state.editor) {
             F.els.preview.querySelector(".cf-preview-actions")?.prepend(actionBtn("pencil", t("filesEdit"), () => F.startEdit(entry)));
         }
         F.renderFoot();
@@ -181,10 +181,11 @@
             class: "cf-editor",
             spellcheck: "false",
             "aria-label": t("filesEdit"),
+            readonly: F.readOnly,
             oninput(e) {
                 ed.text = e.target.value;
                 ed.dirty = ed.text !== ed.original;
-                saveBtn.disabled = !ed.dirty;
+                saveBtn.disabled = !ed.dirty || F.readOnly;
             },
             onkeydown(e) {
                 e.stopPropagation();
@@ -202,7 +203,7 @@
             class: "btn cf-editor-save",
             type: "button",
             text: t("filesSave"),
-            disabled: !ed.dirty,
+            disabled: !ed.dirty || F.readOnly,
             onclick: () => void F.saveEdit(),
         });
         const cancelBtn = T.h("button", { class: "btn cf-editor-cancel", type: "button", text: t("cancel"), onclick: () => void F.cancelEdit() });
@@ -211,11 +212,14 @@
             T.h("div", { class: "cf-preview-body cf-editor-body" }, [textarea]),
             T.h("div", { class: "cf-editor-bar" }, [saveBtn, cancelBtn]),
         );
-        textarea.focus({ preventScroll: true });
-        textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+        if (!F.readOnly) {
+            textarea.focus({ preventScroll: true });
+            textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+        }
     }
 
     F.startEdit = (entry) => {
+        if (F.readOnly) return;
         const cache = textCache;
         if (!cache || cache.path !== entry.path || cache.binary) return;
         F.state.editor = { path: entry.path, text: cache.text, original: cache.text, mtime: entry.mtime, dirty: false };
@@ -235,7 +239,7 @@
 
     F.saveEdit = async (overwrite) => {
         const ed = F.state.editor;
-        if (!ed) return;
+        if (!ed || F.readOnly) return;
         F.setStatus(t("filesSaving"));
         try {
             const r = await T.api.containerWriteText(ed.path, ed.text, overwrite ? undefined : ed.mtime);
@@ -280,10 +284,16 @@
                 T.icon(first.kind === "dir" ? "folder" : "file", "cf-ico"),
                 T.h("span", { class: "cf-preview-name", text: items.length > 1 ? t("filesSelectedCountShort", { n: items.length }) : first.name }),
             ]),
-            T.h("div", { class: "cf-preview-actions" }, [
-                actionBtn("restore", t("filesRestore"), () => void F.restoreSelection()),
-                actionBtn("trash", t("filesDeleteForever"), () => void F.purgeSelection(), "danger"),
-            ]),
+            T.h(
+                "div",
+                { class: "cf-preview-actions" },
+                F.readOnly
+                    ? []
+                    : [
+                          actionBtn("restore", t("filesRestore"), () => void F.restoreSelection()),
+                          actionBtn("trash", t("filesDeleteForever"), () => void F.purgeSelection(), "danger"),
+                      ],
+            ),
         ]);
         wrap.append(head);
         if (items.length > 1) {
