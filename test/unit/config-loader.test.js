@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import fs from "node:fs";
 import path from "node:path";
-import { CONFIG_DIR, USER_DIR } from "../../codes/lib/paths.js";
+import { CONFIG_DIR, MCP_CONFIG_PATH, SETTINGS_PATH } from "../../codes/lib/paths.js";
 import {
     getMergedProvider,
     getProfileProvider,
@@ -14,8 +14,7 @@ import {
 import { makeTempDir, writeJson } from "../helpers/fs-fixture.js";
 
 const AGENT_CONFIG_PATH = path.join(CONFIG_DIR, "agent.json");
-const MCP_CONFIG_PATH = path.join(USER_DIR, "mcp.json");
-const USER_CONFIG_PATH = path.join(USER_DIR, "config.json");
+const USER_CONFIG_PATH = SETTINGS_PATH;
 
 // config-loader.js의 문서화된 기본값. 파일이 없는 환경에서만 실행되는 시험에서 쓴다.
 const AGENT_DEFAULTS = {
@@ -28,7 +27,10 @@ const AGENT_DEFAULTS = {
 };
 const USER_DEFAULTS = {
     language: "en",
-    provider: { id: "default", apiKey: "", model: "" },
+    activeProviderProfile: "initial",
+    providerProfiles: [{ uid: "initial", name: "OpenAI", provider: { id: "default" } }],
+    modelPresets: [{ uid: "initial", name: "", profile: "initial", model: "", thinkingLevel: "high" }],
+    defaultModelPreset: "initial",
     thinkingLevel: "high",
     showReplyFooter: true,
     updateCheckEnabled: true,
@@ -41,6 +43,10 @@ const USER_DEFAULTS = {
     highSecurityMode: false,
     verificationMode: "off",
 };
+
+function profileConfig(provider, { uid = "p", active = uid } = {}) {
+    return { providerProfiles: [{ uid, name: uid, provider }], activeProviderProfile: active };
+}
 
 const ENV_KEYS = ["TABY_HOST", "TABY_KEY", "TABY_EMPTY"];
 
@@ -181,7 +187,7 @@ test("characterization: 알 수 없는 이름은 빈 문자열로, 중괄호 없
 // ── getProfileProvider ──────────────────────────────────
 
 test("characterization: getProfileProvider는 활성 프로필의 제공자 설정을 편다", () => {
-    const userConfig = { provider: { id: "default", apiKey: "sk-test" }, activeProviderProfile: "prof-1" };
+    const userConfig = { providerProfiles: [{ uid: "prof-1", provider: { id: "default", apiKey: "sk-test" } }], activeProviderProfile: "prof-1" };
     assert.deepEqual(getProfileProvider(userConfig), {
         profileUid: "prof-1",
         id: "default",
@@ -195,7 +201,6 @@ test("characterization: getProfileProvider는 활성 프로필의 제공자 설�
 
 test("getProfileProvider: 지정한 프로필의 provider 설정을 쓴다", () => {
     const userConfig = {
-        provider: { id: "default", apiKey: "ACTIVE" },
         activeProviderProfile: "a",
         providerProfiles: [
             { uid: "a", provider: { id: "default", apiKey: "ACTIVE" } },
@@ -215,9 +220,14 @@ test("getProfileProvider: 지정한 프로필의 provider 설정을 쓴다", () 
 
 test("getProfileProvider: 없는 uid나 provider가 빈 프로필은 활성 설정으로 떨어진다", () => {
     const userConfig = {
-        provider: { id: "default", apiKey: "ACTIVE" },
         activeProviderProfile: "a",
-        providerProfiles: [null, "문자열", { uid: "noProvider" }, { uid: "b", provider: { id: "ollama" } }],
+        providerProfiles: [
+            { uid: "a", provider: { id: "default", apiKey: "ACTIVE" } },
+            null,
+            "문자열",
+            { uid: "noProvider" },
+            { uid: "b", provider: { id: "ollama" } },
+        ],
     };
     const missing = getProfileProvider(userConfig, "없는uid");
     assert.equal(missing.profileUid, "a", "없는 uid는 활성 프로필 uid를 돌려준다");
@@ -226,54 +236,56 @@ test("getProfileProvider: 없는 uid나 provider가 빈 프로필은 활성 설�
     assert.equal(noProvider.profileUid, "a");
     assert.equal(noProvider.id, "default");
     assert.equal(getProfileProvider(userConfig, "b").id, "ollama", "목록에 null/문자열이 섞여도 찾는다");
-    // 프로필 목록 자체가 없으면 빈 배열로 본다.
-    const noProfiles = getProfileProvider({ provider: { id: "default", apiKey: "ACTIVE" }, activeProviderProfile: "a" }, "b");
+    const noProfiles = getProfileProvider({ providerProfiles: [], activeProviderProfile: "a" }, "b");
     assert.equal(noProfiles.profileUid, "a");
-    assert.equal(noProfiles.apiKey, "ACTIVE");
+    assert.equal(noProfiles.apiKey, "");
 });
 
 test("getProfileProvider: 설정이 비면 default 제공자로 채운다", () => {
-    for (const config of [undefined, null, {}, { provider: {} }, { provider: { id: "" } }]) {
+    const cases = [
+        [undefined, ""],
+        [null, ""],
+        [{}, ""],
+        [{ providerProfiles: [] }, ""],
+        [{ providerProfiles: [{ uid: "a", provider: {} }], activeProviderProfile: "a" }, "a"],
+        [{ providerProfiles: [{ uid: "a", provider: { id: "" } }], activeProviderProfile: "a" }, "a"],
+    ];
+    for (const [config, profileUid] of cases) {
         const out = getProfileProvider(config);
         assert.equal(out.id, "default", `입력=${JSON.stringify(config)}`);
-        assert.equal(out.profileUid, "", `입력=${JSON.stringify(config)}`);
+        assert.equal(out.profileUid, profileUid, `입력=${JSON.stringify(config)}`);
         assert.equal(out.baseURL, "https://api.openai.com/v1", `입력=${JSON.stringify(config)}`);
     }
 });
 
 test("getProfileProvider: baseURL 재정의는 공백을 지우고 끝 슬래시 하나만 지운다", () => {
-    assert.equal(getProfileProvider({ provider: { id: "default", baseURL: "  https://proxy.test/v1/  " } }).baseURL, "https://proxy.test/v1");
-    assert.equal(getProfileProvider({ provider: { id: "default", baseURL: "https://proxy.test/v1//" } }).baseURL, "https://proxy.test/v1/");
-    // 공백뿐이면 제공자 파일의 baseURL을 쓴다.
-    assert.equal(getProfileProvider({ provider: { id: "default", baseURL: "   " } }).baseURL, "https://api.openai.com/v1");
-    // 제공자 파일에 baseURL이 없으면 빈 문자열이다.
-    assert.equal(getProfileProvider({ provider: { id: "claude" } }).baseURL, "");
+    assert.equal(getProfileProvider(profileConfig({ id: "default", baseURL: "  https://proxy.test/v1/  " })).baseURL, "https://proxy.test/v1");
+    assert.equal(getProfileProvider(profileConfig({ id: "default", baseURL: "https://proxy.test/v1//" })).baseURL, "https://proxy.test/v1/");
+    assert.equal(getProfileProvider(profileConfig({ id: "default", baseURL: "   " })).baseURL, "https://api.openai.com/v1");
+    assert.equal(getProfileProvider(profileConfig({ id: "claude" })).baseURL, "");
 });
 
 test("getProfileProvider: apiKey의 환경 변수 자리를 치환한다", (t) => {
     useEnv(t, { TABY_KEY: "secret-123", TABY_EMPTY: "" });
-    const apiKeyOf = (apiKey) => getProfileProvider({ provider: { id: "default", apiKey } }).apiKey;
+    const apiKeyOf = (apiKey) => getProfileProvider(profileConfig({ id: "default", apiKey })).apiKey;
     assert.equal(apiKeyOf(envRef("TABY_KEY")), "secret-123");
     assert.equal(apiKeyOf(envRef("TABY_MISSING")), "");
     assert.equal(apiKeyOf(`pre-${envRef("TABY_KEY")}-post`), "pre-secret-123-post");
     assert.equal(apiKeyOf(`${envRef("TABY_KEY")}${envRef("TABY_KEY")}`), "secret-123secret-123");
     assert.equal(apiKeyOf(`<${envRef("TABY_EMPTY")}>`), "<>");
-    // 중괄호가 없는 $NAME은 치환하지 않는다.
     assert.equal(apiKeyOf("$TABY_KEY"), "$TABY_KEY");
     assert.equal(apiKeyOf("plain"), "plain");
 });
 
 test("getProfileProvider: apiKey가 비면 apiKeyOptional 제공자의 defaultApiKey로 채운다", () => {
-    assert.equal(getProfileProvider({ provider: { id: "ollama" } }).apiKey, "ollama");
-    assert.equal(getProfileProvider({ provider: { id: "ollama", apiKey: "mine" } }).apiKey, "mine", "사용자 키가 우선");
-    // apiKeyOptional이지만 defaultApiKey가 없는 제공자는 빈 문자열이다.
-    assert.equal(getProfileProvider({ provider: { id: "claude" } }).apiKey, "");
-    // apiKeyOptional이 아닌 제공자도 빈 문자열이다.
-    assert.equal(getProfileProvider({ provider: { id: "default" } }).apiKey, "");
+    assert.equal(getProfileProvider(profileConfig({ id: "ollama" })).apiKey, "ollama");
+    assert.equal(getProfileProvider(profileConfig({ id: "ollama", apiKey: "mine" })).apiKey, "mine", "사용자 키가 우선");
+    assert.equal(getProfileProvider(profileConfig({ id: "claude" })).apiKey, "");
+    assert.equal(getProfileProvider(profileConfig({ id: "default" })).apiKey, "");
 });
 
 test("characterization: getProfileProvider는 선택 필드가 있을 때만 키를 만든다", () => {
-    const pub = getProfileProvider({ provider: { id: "default" } });
+    const pub = getProfileProvider(profileConfig({ id: "default" }));
     assert.deepEqual(Object.keys(pub), ["profileUid", "id", "type", "baseURL", "apiKey", "extraHeaders", "apiKeyOptional"]);
     assert.equal("defaultContextWindow" in pub, false);
     assert.equal("sessionHeader" in pub, false);
@@ -282,8 +294,8 @@ test("characterization: getProfileProvider는 선택 필드가 있을 때만 키
 });
 
 test("characterization: getProfileProvider는 세션 헤더와 모델 목록을 싣는다(opencode-go)", () => {
-    assert.deepEqual(getProfileProvider({ provider: { id: "opencode-go" } }), {
-        profileUid: "",
+    assert.deepEqual(getProfileProvider(profileConfig({ id: "opencode-go" })), {
+        profileUid: "p",
         id: "opencode-go",
         type: "openai-compatible",
         baseURL: "https://opencode.ai/inference/go/v1",
@@ -297,8 +309,8 @@ test("characterization: getProfileProvider는 세션 헤더와 모델 목록을 
 });
 
 test("characterization: getProfileProvider는 컨텍스트 창과 부가 헤더를 싣는다(claude, openrouter)", () => {
-    assert.deepEqual(getProfileProvider({ provider: { id: "claude" } }), {
-        profileUid: "",
+    assert.deepEqual(getProfileProvider(profileConfig({ id: "claude" })), {
+        profileUid: "p",
         id: "claude",
         type: "claude-agent-sdk",
         baseURL: "",
@@ -307,7 +319,7 @@ test("characterization: getProfileProvider는 컨텍스트 창과 부가 헤더�
         apiKeyOptional: true,
         defaultContextWindow: 1000000,
     });
-    assert.deepEqual(getProfileProvider({ provider: { id: "openrouter" } }).extraHeaders, {
+    assert.deepEqual(getProfileProvider(profileConfig({ id: "openrouter" })).extraHeaders, {
         "HTTP-Referer": "https://github.com/gpdir16/tabyBot",
         "X-OpenRouter-Title": "tabyBot",
         "X-OpenRouter-Categories": "personal-agent,general-chat",
@@ -315,28 +327,27 @@ test("characterization: getProfileProvider는 컨텍스트 창과 부가 헤더�
 });
 
 test("characterization: 알 수 없는 제공자 id는 예외로 이어진다", () => {
-    assert.throws(() => getProfileProvider({ provider: { id: "없는제공자" } }), { message: "Provider config not found: 없는제공자" });
+    assert.throws(() => getProfileProvider(profileConfig({ id: "없는제공자" })), { message: "Provider config not found: 없는제공자" });
 });
 
 test("반례: baseURL이 문자열이 아니면 TypeError로 죽는다", () => {
-    assert.throws(() => getProfileProvider({ provider: { id: "default", baseURL: 123 } }), {
+    assert.throws(() => getProfileProvider(profileConfig({ id: "default", baseURL: 123 })), {
         name: "TypeError",
         message: "providerConfig?.baseURL?.trim is not a function",
     });
 });
 
 test("characterization: apiKey에 문자열이 아닌 값이 오면 그대로 통과한다", () => {
-    assert.equal(getProfileProvider({ provider: { id: "default", apiKey: 123 } }).apiKey, 123);
-    // 0은 falsy라 defaultApiKey로 대체된다.
-    assert.equal(getProfileProvider({ provider: { id: "ollama", apiKey: 0 } }).apiKey, "ollama");
+    assert.equal(getProfileProvider(profileConfig({ id: "default", apiKey: 123 })).apiKey, 123);
+    assert.equal(getProfileProvider(profileConfig({ id: "ollama", apiKey: 0 })).apiKey, "ollama");
 });
 
 // ── getMergedProvider ───────────────────────────────────
 
 test("characterization: getMergedProvider는 프리셋과 프로필을 하나로 합친다", () => {
     const userConfig = {
-        provider: { id: "default", apiKey: "k" },
         activeProviderProfile: "p1",
+        providerProfiles: [{ uid: "p1", provider: { id: "default", apiKey: "k" } }],
         defaultModelPreset: "x",
         modelPresets: [
             {
@@ -372,9 +383,11 @@ test("characterization: getMergedProvider는 프리셋과 프로필을 하나로
 
 test("getMergedProvider: 프리셋 uid를 지정하고, 레거시 설정은 initial 프리셋이 된다", () => {
     const userConfig = {
-        provider: { id: "default" },
         activeProviderProfile: "a",
-        providerProfiles: [{ uid: "b", provider: { id: "ollama" } }],
+        providerProfiles: [
+            { uid: "a", provider: { id: "default" } },
+            { uid: "b", provider: { id: "ollama" } },
+        ],
         modelPresets: [{ uid: "p", profile: "b", model: "m" }],
     };
     const out = getMergedProvider(userConfig, "p");
@@ -382,8 +395,11 @@ test("getMergedProvider: 프리셋 uid를 지정하고, 레거시 설정은 init
     assert.equal(out.profileUid, "b");
     assert.equal(out.id, "ollama");
     assert.equal(out.apiKey, "ollama");
-    // 프리셋이 없는 설정은 initial 프리셋으로 승격된다.
-    const legacy = getMergedProvider({ provider: { id: "default" }, activeProviderProfile: "z", thinkingLevel: "low" });
+    const legacy = getMergedProvider({
+        activeProviderProfile: "z",
+        providerProfiles: [{ uid: "z", provider: { id: "default" } }],
+        thinkingLevel: "low",
+    });
     assert.equal(legacy.presetUid, "initial");
     assert.equal(legacy.profileUid, "z");
     assert.equal(legacy.thinkingLevel, "low");
@@ -412,18 +428,17 @@ test("getMergedProvider: 설정이 없어도 기본 제공자로 동작한다", 
 
 test("getMergedProvider: openrouter 핀은 모델이 있을 때만 싣는다", () => {
     const configOf = (model, pin) => ({
-        provider: { id: "openrouter", apiKey: "k" },
         activeProviderProfile: "a",
+        providerProfiles: [{ uid: "a", provider: { id: "openrouter", apiKey: "k" } }],
         defaultModelPreset: "x",
         modelPresets: [{ uid: "x", profile: "a", model, openRouterPin: pin }],
     });
     assert.deepEqual(getMergedProvider(configOf("m", "pin")).openRouterPins, { m: "pin" });
     assert.deepEqual(getMergedProvider(configOf("m", "")).openRouterPins, {});
     assert.deepEqual(getMergedProvider(configOf("", "pin")).openRouterPins, {}, "모델이 없으면 핀도 없다");
-    // openrouter가 아니면 모델이 있어도 핀을 싣지 않는다.
     const nonOpenRouter = {
-        provider: { id: "default" },
         activeProviderProfile: "a",
+        providerProfiles: [{ uid: "a", provider: { id: "default" } }],
         defaultModelPreset: "x",
         modelPresets: [{ uid: "x", profile: "a", model: "m", openRouterPin: "pin" }],
     };
@@ -432,8 +447,8 @@ test("getMergedProvider: openrouter 핀은 모델이 있을 때만 싣는다", (
 
 test("getMergedProvider: autoMode는 github-copilot + auto 모델에서만 참이다", () => {
     const configOf = (providerId, model) => ({
-        provider: { id: providerId },
         activeProviderProfile: "a",
+        providerProfiles: [{ uid: "a", provider: { id: providerId } }],
         defaultModelPreset: "x",
         modelPresets: [{ uid: "x", profile: "a", model }],
     });
@@ -444,13 +459,12 @@ test("getMergedProvider: autoMode는 github-copilot + auto 모델에서만 참�
 
 test("getMergedProvider: autoModelCandidates는 배열일 때만 정리해서 싣는다", () => {
     const configOf = (candidates) => ({
-        provider: { id: "default" },
         activeProviderProfile: "a",
+        providerProfiles: [{ uid: "a", provider: { id: "default" } }],
         defaultModelPreset: "x",
         modelPresets: [{ uid: "x", profile: "a", autoModelCandidates: candidates }],
     });
     assert.deepEqual(getMergedProvider(configOf([" a ", "b", "", 3])).autoModelCandidates, [" a ", "b", "3"]);
-    // 문자열이 아닌 값은 String()을 거치므로 null과 undefined는 "null"/"undefined"가 되어 살아남는다.
     assert.deepEqual(getMergedProvider(configOf(["", null, undefined])).autoModelCandidates, ["null", "undefined"]);
     assert.deepEqual(getMergedProvider(configOf([""])).autoModelCandidates, [], "빈 문자열은 걸러진다");
     assert.deepEqual(getMergedProvider(configOf("문자열")).autoModelCandidates, []);
@@ -459,8 +473,8 @@ test("getMergedProvider: autoModelCandidates는 배열일 때만 정리해서 �
 
 test("getMergedProvider: contextTriggerPercent와 retryCount를 정규화한다", () => {
     const configOf = (source) => ({
-        provider: { id: "default" },
         activeProviderProfile: "a",
+        providerProfiles: [{ uid: "a", provider: { id: "default" } }],
         defaultModelPreset: "x",
         modelPresets: [{ uid: "x", profile: "a", ...source }],
     });
@@ -474,8 +488,8 @@ test("getMergedProvider: contextTriggerPercent와 retryCount를 정규화한다"
 
 test("불변 조건: getMergedProvider는 설정을 수정하지 않는다", () => {
     const userConfig = {
-        provider: { id: "default", apiKey: envRef("TABY_KEY") },
         activeProviderProfile: "a",
+        providerProfiles: [{ uid: "a", provider: { id: "default", apiKey: envRef("TABY_KEY") } }],
         defaultModelPreset: "x",
         modelPresets: [{ uid: "x", profile: "a", model: "m", autoModelCandidates: ["a"] }],
     };

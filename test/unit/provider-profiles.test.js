@@ -7,7 +7,6 @@ import {
     ensureProfiles,
     normalizeProfileName,
     removeProfile,
-    syncActiveProfile,
     uniqueProfileName,
 } from "../../codes/lib/provider-profiles.js";
 
@@ -50,6 +49,7 @@ test("ensureProfiles: 빈 설정이면 initial 프로필을 만들고 활성화�
     assert.equal(config.providerProfiles[0].uid, "initial");
     assert.equal(config.activeProviderProfile, "initial");
     assert.equal(config.providerProfiles[0].name, "default");
+    assert.equal("provider" in config, false);
 });
 
 test("ensureProfiles: 커스텀 프로필은 custom 표시", () => {
@@ -92,7 +92,7 @@ test("ensureProfiles: 활성 프로필이 없으면 첫 프로필로 맞춘다",
     };
     assert.equal(ensureProfiles(config, HELPERS), true);
     assert.equal(config.activeProviderProfile, "a");
-    assert.deepEqual(config.provider, { id: "p1", model: "m1" });
+    assert.equal("provider" in config, false);
 });
 
 test("ensureProfiles: provider가 객체가 아니면 기본값으로 복구", () => {
@@ -101,14 +101,13 @@ test("ensureProfiles: provider가 객체가 아니면 기본값으로 복구", (
         activeProviderProfile: "a",
     };
     assert.equal(ensureProfiles(config, HELPERS), true);
-    assert.deepEqual(config.providerProfiles[0].provider, { id: "default", model: "" });
+    assert.deepEqual(config.providerProfiles[0].provider, { id: "default" });
 });
 
 test("ensureProfiles: 정상 설정은 변경 없음(false)", () => {
     const config = {
         providerProfiles: [{ uid: "a", name: "A", provider: { id: "p", model: "m" } }],
         activeProviderProfile: "a",
-        provider: { id: "p", model: "m" },
     };
     assert.equal(ensureProfiles(config, HELPERS), false);
 });
@@ -178,34 +177,24 @@ test("activeProfile: 없으면 null", () => {
     assert.equal(activeProfile({ providerProfiles: [{ uid: "a" }], activeProviderProfile: "a" }).uid, "a");
 });
 
-test("syncActiveProfile: 활성 프로필에 현재 provider를 복사한다", () => {
+test("ensureProfiles: 상위 provider 사본을 지우고 프로필은 건드리지 않는다", () => {
     const config = {
         providerProfiles: [{ uid: "a", name: "A", provider: { id: "old" } }],
         activeProviderProfile: "a",
         provider: { id: "new", model: "m" },
     };
-    syncActiveProfile(config);
-    assert.equal(config.providerProfiles[0].provider.id, "new");
-});
-
-test("불변 조건: 프로필 provider는 config.provider와 참조를 공유하지 않는다", () => {
-    const config = {
-        providerProfiles: [{ uid: "a", name: "A", provider: { id: "p", model: "m" } }],
-        activeProviderProfile: "a",
-        provider: { id: "p", model: "m" },
-    };
-    syncActiveProfile(config);
-    config.provider.model = "바뀜";
-    assert.equal(config.providerProfiles[0].provider.model, "m", "깊은 복사가 깨짐");
+    assert.equal(ensureProfiles(config, HELPERS), true);
+    assert.equal("provider" in config, false);
+    assert.equal(config.providerProfiles[0].provider.id, "old");
 });
 
 test("activateProfile: 없는 uid는 false", () => {
-    const config = { providerProfiles: [{ uid: "a", name: "A", provider: { id: "p" } }], activeProviderProfile: "a", provider: { id: "p" } };
+    const config = { providerProfiles: [{ uid: "a", name: "A", provider: { id: "p" } }], activeProviderProfile: "a" };
     assert.equal(activateProfile(config, "없음"), false);
     assert.equal(config.activeProviderProfile, "a");
 });
 
-test("activateProfile: 전환 시 이전 provider를 저장하고 새 provider를 불러온다", () => {
+test("activateProfile: 전환은 활성 uid만 바꾸고 프로필을 바꾸지 않는다", () => {
     const config = {
         providerProfiles: [
             { uid: "a", name: "A", provider: { id: "p1", model: "m1" } },
@@ -216,8 +205,8 @@ test("activateProfile: 전환 시 이전 provider를 저장하고 새 provider�
     };
     assert.equal(activateProfile(config, "b"), true);
     assert.equal(config.activeProviderProfile, "b");
-    assert.deepEqual(config.provider, { id: "p2", model: "m2" });
-    assert.deepEqual(config.providerProfiles[0].provider, { id: "p1", model: "수정됨" }, "떠나는 프로필에 편집 내용 저장");
+    assert.equal("provider" in config, false);
+    assert.deepEqual(config.providerProfiles[0].provider, { id: "p1", model: "m1" });
 });
 
 test("addProfile: uid를 만들고 custom 표시", () => {
@@ -271,7 +260,7 @@ test("불변 조건: removeProfile 후 활성 프로필이 존재한다", () => 
             `i=${i}`,
         );
         assert.notEqual(config.activeProviderProfile, target);
-        assert.deepEqual(config.provider, config.providerProfiles.find((p) => p.uid === config.activeProviderProfile).provider);
+        assert.equal("provider" in config, false);
     }
 });
 
@@ -282,11 +271,10 @@ test("removeProfile: 비활성 프로필 삭제는 활성 상태를 건드리지
             { uid: "b", provider: { id: "pb" } },
         ],
         activeProviderProfile: "a",
-        provider: { id: "pa" },
     };
     assert.deepEqual(removeProfile(config, "b"), { nextUid: null });
     assert.equal(config.activeProviderProfile, "a");
-    assert.deepEqual(config.provider, { id: "pa" });
+    assert.equal("provider" in config, false);
 });
 
 test("characterization: 활성 프로필을 지우면 바로 뒤 프로필로 옮긴다", () => {
@@ -301,5 +289,5 @@ test("characterization: 활성 프로필을 지우면 바로 뒤 프로필로 �
     };
     removeProfile(config, "a");
     assert.equal(config.activeProviderProfile, "b", "min(idx, length-1) 규칙");
-    assert.deepEqual(config.provider, { id: "pb" });
+    assert.equal("provider" in config, false);
 });

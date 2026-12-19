@@ -1,7 +1,8 @@
 import path from "node:path";
-import { CONFIG_DIR, USER_DIR } from "./paths.js";
+import { CONFIG_DIR, MCP_CONFIG_PATH, SETTINGS_PATH } from "./paths.js";
 import { readJsonFile, writeJsonAtomic } from "./atomic-file.js";
 import { findPreset, retryCountOf } from "./model-presets.js";
+import { getInternalSecretValue } from "./secrets/store.js";
 
 const readJson = (filePath, fallback = null) => readJsonFile(filePath, fallback, { label: `JSON in ${filePath}` });
 
@@ -35,20 +36,20 @@ export function loadAgentConfig() {
 }
 
 export function loadMcpConfig() {
-    const userPath = path.join(USER_DIR, "mcp.json");
-    return readJson(userPath, { servers: [] });
+    return readJson(MCP_CONFIG_PATH, { servers: [] });
 }
 
 export function saveMcpConfig(config) {
-    const filePath = path.join(USER_DIR, "mcp.json");
-    writeJsonAtomic(filePath, config);
+    writeJsonAtomic(MCP_CONFIG_PATH, config);
 }
 
 export function loadUserConfig() {
-    const filePath = path.join(USER_DIR, "config.json");
-    return readJson(filePath, {
+    return readJson(SETTINGS_PATH, {
         language: "en",
-        provider: { id: "default", apiKey: "", model: "" },
+        activeProviderProfile: "initial",
+        providerProfiles: [{ uid: "initial", name: "OpenAI", provider: { id: "default" } }],
+        modelPresets: [{ uid: "initial", name: "", profile: "initial", model: "", thinkingLevel: "high" }],
+        defaultModelPreset: "initial",
         thinkingLevel: "high",
         showReplyFooter: true,
         updateCheckEnabled: true,
@@ -64,8 +65,7 @@ export function loadUserConfig() {
 }
 
 export function saveUserConfig(config) {
-    const filePath = path.join(USER_DIR, "config.json");
-    writeJsonAtomic(filePath, config);
+    writeJsonAtomic(SETTINGS_PATH, config);
 }
 
 export function loadProviderConfig(providerId) {
@@ -76,12 +76,12 @@ export function loadProviderConfig(providerId) {
 }
 
 function providerConfigOf(userConfig, uid = "") {
+    const profiles = Array.isArray(userConfig?.providerProfiles) ? userConfig.providerProfiles : [];
     const active = userConfig?.activeProviderProfile || "";
-    if (uid && uid !== active) {
-        const profile = (userConfig?.providerProfiles || []).find((p) => p?.uid === uid);
-        if (profile?.provider) return { uid, provider: profile.provider };
-    }
-    return { uid: active, provider: userConfig?.provider || {} };
+    const findProfile = (id) => profiles.find((p) => p?.uid === id && p?.provider);
+    const profile = findProfile(uid || active) || findProfile(active) || profiles.find((p) => p?.uid && p?.provider);
+    if (profile) return { uid: profile.uid, provider: profile.provider };
+    return { uid: active, provider: {} };
 }
 
 export function getProfileProvider(userConfig, profileUid = "") {
@@ -90,7 +90,8 @@ export function getProfileProvider(userConfig, profileUid = "") {
     const providerFile = loadProviderConfig(id);
     const baseURLOverride = providerConfig?.baseURL?.trim();
     const baseURL = (baseURLOverride || providerFile.baseURL || "").replace(/\/$/, "");
-    let apiKey = substituteEnv(providerConfig?.apiKey || "");
+    let apiKey = providerConfig?.apiKeyRef ? substituteEnv(getInternalSecretValue(providerConfig.apiKeyRef)) : "";
+    if (!apiKey) apiKey = substituteEnv(providerConfig?.apiKey || "");
     if (!apiKey && providerFile.apiKeyOptional) {
         apiKey = substituteEnv(providerFile.defaultApiKey || "");
     }

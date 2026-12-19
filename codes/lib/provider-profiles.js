@@ -30,8 +30,13 @@ export function ensureProfiles(config, { isCustom, labelOf }) {
     const profiles = config.providerProfiles.filter((p) => p && typeof p === "object" && p.uid);
     if (profiles.length !== config.providerProfiles.length) changed = true;
     config.providerProfiles = profiles;
+    const legacy = config.provider && typeof config.provider === "object" ? config.provider : null;
+    if (Object.hasOwn(config, "provider")) {
+        delete config.provider;
+        changed = true;
+    }
     if (!profiles.length) {
-        const provider = clone(config.provider || { id: "default", model: "" });
+        const provider = clone({ id: "default", ...(legacy || {}) });
         const profile = { uid: "initial", name: "", provider };
         if (isCustom(provider)) profile.custom = true;
         profile.name = labelOf(profile);
@@ -42,7 +47,7 @@ export function ensureProfiles(config, { isCustom, labelOf }) {
     const seen = new Set();
     for (const p of profiles) {
         if (!p.provider || typeof p.provider !== "object") {
-            p.provider = { id: "default", model: "" };
+            p.provider = { id: "default" };
             changed = true;
         }
         const others = profiles.filter((o) => o !== p);
@@ -60,7 +65,6 @@ export function ensureProfiles(config, { isCustom, labelOf }) {
     }
     if (!profiles.some((p) => p.uid === config.activeProviderProfile)) {
         config.activeProviderProfile = profiles[0].uid;
-        config.provider = clone(profiles[0].provider);
         changed = true;
     }
     return changed;
@@ -70,17 +74,11 @@ export function activeProfile(config) {
     return (config.providerProfiles || []).find((p) => p.uid === config.activeProviderProfile) || null;
 }
 
-export function syncActiveProfile(config) {
-    const profile = activeProfile(config);
-    if (profile) profile.provider = clone(config.provider);
-}
-
 export function activateProfile(config, uid) {
     const target = (config.providerProfiles || []).find((p) => p.uid === uid);
     if (!target) return false;
-    syncActiveProfile(config);
     config.activeProviderProfile = uid;
-    config.provider = clone(target.provider);
+    delete config.provider;
     return true;
 }
 
@@ -98,9 +96,9 @@ export function removeProfile(config, uid) {
     if (profiles.length <= 1) return { error: "last_profile" };
     const wasActive = config.activeProviderProfile === uid;
     profiles.splice(idx, 1);
+    delete config.provider;
     if (!wasActive) return { nextUid: null };
     const next = profiles[Math.min(idx, profiles.length - 1)];
     config.activeProviderProfile = next.uid;
-    config.provider = clone(next.provider);
     return { nextUid: next.uid };
 }

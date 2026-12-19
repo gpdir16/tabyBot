@@ -15,7 +15,7 @@ import {
 } from "../../codes/lib/model-presets.js";
 
 function emptyConfig() {
-    return { provider: { id: "default", model: "gpt-4o" }, activeProviderProfile: "prof-init", modelPresets: undefined };
+    return { activeProviderProfile: "prof-init", modelPresets: undefined };
 }
 
 test("clampContextTriggerPercent: 항상 [10, 95] 정수", () => {
@@ -55,24 +55,21 @@ test("불변 조건: presetsOf는 절대 빈 배열을 돌려주지 않는다", 
     assert.equal(presetsOf({ modelPresets: [{ uid: "a" }, { uid: "b" }] }).length, 2);
 });
 
-test("presetsOf: 레거시 provider 설정을 initial 프리셋으로 승격", () => {
+test("presetsOf: modelPresets가 없으면 활성 프로필의 빈 모델 initial 프리셋을 만든다", () => {
     const config = {
-        provider: { id: "default", model: "gpt-4o", openRouterProvider: "anthropic" },
+        provider: { id: "github-copilot", model: "gpt-5", openRouterProvider: "anthropic", autoMode: false },
+        providerProfiles: [{ uid: "prof-1" }],
         activeProviderProfile: "prof-1",
         thinkingLevel: "high",
     };
     const [preset] = presetsOf(config);
     assert.equal(preset.uid, "initial");
-    assert.equal(preset.model, "gpt-4o");
+    assert.equal(preset.model, "");
     assert.equal(preset.profile, "prof-1");
     assert.equal(preset.thinkingLevel, "high");
-    assert.equal(preset.openRouterPin, "anthropic");
-});
-
-test("presetsOf: github-copilot은 autoMode가 꺼지지 않으면 model이 auto", () => {
-    assert.equal(presetsOf({ provider: { id: "github-copilot", model: "gpt-5" } })[0].model, "auto");
-    assert.equal(presetsOf({ provider: { id: "github-copilot", model: "gpt-5", autoMode: false } })[0].model, "gpt-5");
-    assert.equal(presetsOf({ provider: { id: "other", model: "gpt-5" } })[0].model, "gpt-5");
+    assert.equal("openRouterPin" in preset, false);
+    assert.equal("autoModelCandidates" in preset, false);
+    assert.equal(presetsOf({ activeProviderProfile: "only-active" })[0].profile, "only-active");
 });
 
 test("defaultPreset: defaultModelPreset이 없으면 첫 항목", () => {
@@ -293,20 +290,6 @@ test("presetsUsingProfile: 사용 중인 프리셋 수를 센다", () => {
 });
 
 // ── 변이 테스트가 찾은 구멍 ──────────────────────────────
-
-test("characterization: openRouterPins 맵에서 모델별 핀을 읽는다", () => {
-    const config = { provider: { id: "openrouter", model: "gpt-4o", openRouterPins: { "gpt-4o": "anthropic" } } };
-    assert.equal(presetsOf(config)[0].openRouterPin, "anthropic");
-});
-
-test("characterization: 핀이 없으면 openRouterProvider로 떨어진다", () => {
-    assert.equal(
-        presetsOf({ provider: { model: "m", openRouterPins: { other: "x" }, openRouterProvider: "fallback" } })[0].openRouterPin,
-        "fallback",
-    );
-    assert.equal(presetsOf({ provider: { model: "m", openRouterPins: "문자열", openRouterProvider: "fallback" } })[0].openRouterPin, "fallback");
-    assert.equal(presetsOf({ provider: { model: "m", openRouterPins: null, openRouterProvider: "" } })[0].openRouterPin, undefined);
-});
 
 test("characterization: openRouterPin은 64자로 자른다", () => {
     const preset = { uid: "p" };

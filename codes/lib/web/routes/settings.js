@@ -18,6 +18,7 @@ import {
     RETRY_COUNT_OPTIONS,
     retryCountOf,
 } from "../../model-presets.js";
+import { createInternalSecret, deleteInternalSecret } from "../../secrets/store.js";
 import { isOpenRouterAlias, resolvedOpenRouterModel } from "../../llm/openrouter-aliases.js";
 import { ensureModelMeta, loadModelMeta } from "../../llm/model-meta.js";
 import { getProviderThinkingMeta, normalizeThinkingLevel, thinkingLevelLabel } from "../../thinking-levels.js";
@@ -55,7 +56,6 @@ import {
     ensureProfiles,
     normalizeProfileName,
     removeProfile,
-    syncActiveProfile,
     uniqueProfileName,
 } from "../../provider-profiles.js";
 
@@ -191,7 +191,7 @@ function profileProviderSafe(config, uid) {
 function publicProfiles(config) {
     return config.providerProfiles.map((p) => {
         const base = profileProviderSafe(config, p.uid);
-        const source = p.uid === config.activeProviderProfile ? config.provider || {} : p.provider || {};
+        const source = p.provider || {};
         return {
             uid: p.uid,
             name: p.name,
@@ -304,7 +304,7 @@ function buildSettingsPayload() {
     } catch {
         // 프로바이더를 읽지 못하면 기본값으로 넘어간다
     }
-    const pid = merged?.id || config.provider?.id || "default";
+    const pid = merged?.id || "default";
     const presets = providerPresets();
     if (!presets.some((p) => p.id === pid)) {
         presets.push({
@@ -458,9 +458,18 @@ function normalizeCandidates(list) {
     ].slice(0, MAX_AUTO_MODEL_CANDIDATES);
 }
 
+function removeUnusedSecretRef(config, ref) {
+    if (!ref) return;
+    for (const profile of config.providerProfiles || []) {
+        if (profile?.provider?.apiKeyRef === ref) return;
+    }
+    deleteInternalSecret(ref);
+}
+
 function applyProviderFields(provider, providerPatch) {
     const prevId = provider.id || "default";
     let providerChanged = false;
+    const staleRefs = new Set();
     if (providerPatch.id !== undefined) {
         const requestedId = String(providerPatch.id).trim() || "default";
         const custom = requestedId === "custom";
@@ -481,10 +490,27 @@ function applyProviderFields(provider, providerPatch) {
     }
     if (providerPatch.apiKey !== undefined) {
         const key = String(providerPatch.apiKey ?? "");
-        if (key !== "") provider.apiKey = key;
-        else if (providerPatch.clearApiKey === true) delete provider.apiKey;
+        const prevRef = typeof provider.apiKeyRef === "string" ? provider.apiKeyRef : "";
+        if (key !== "") {
+            provider.apiKeyRef = createInternalSecret(key);
+            if (prevRef) staleRefs.add(prevRef);
+            delete provider.apiKey;
+        } else if (providerPatch.clearApiKey === true) {
+            if (prevRef) staleRefs.add(prevRef);
+            delete provider.apiKeyRef;
+            delete provider.apiKey;
+        }
     }
-    return { providerChanged };
+    if (provider.apiKey !== undefined) {
+        const plain = String(provider.apiKey ?? "");
+        const prevRef = typeof provider.apiKeyRef === "string" ? provider.apiKeyRef : "";
+        delete provider.apiKey;
+        if (plain) {
+            provider.apiKeyRef = createInternalSecret(plain);
+            if (prevRef) staleRefs.add(prevRef);
+        }
+    }
+    return { providerChanged, staleRefs };
 }
 
 function applyProviderPatch(config, providerPatch) {
@@ -492,15 +518,16 @@ function applyProviderPatch(config, providerPatch) {
     const preset = defaultPreset(config);
     if (preset.profile && preset.profile !== config.activeProviderProfile) activateProfile(config, preset.profile);
     preset.profile = config.activeProviderProfile;
-    config.provider = config.provider || {};
-    const { providerChanged } = applyProviderFields(config.provider, providerPatch);
     const profile = activeProfile(config);
-    if (profile && providerPatch.id !== undefined) {
+    if (!profile) return { error: "unknown_profile" };
+    if (!profile.provider || typeof profile.provider !== "object") profile.provider = { id: "default" };
+    const { providerChanged, staleRefs } = applyProviderFields(profile.provider, providerPatch);
+    if (providerPatch.id !== undefined) {
         if (String(providerPatch.id).trim() === "custom") profile.custom = true;
         else delete profile.custom;
     }
-    syncActiveProfile(config);
-    const providerId = config.provider.id || "default";
+    for (const ref of staleRefs) removeUnusedSecretRef(config, ref);
+    const providerId = profile.provider.id || "default";
     if (providerChanged) {
         preset.model = providerId === "github-copilot" ? "auto" : "";
         delete preset.openRouterPin;
@@ -578,7 +605,6 @@ function chatsUsingPreset(config, uid) {
 function loadEditableConfig() {
     const config = loadUserConfig();
     ensureProfiles(config, PROFILE_HELPERS);
-    syncActiveProfile(config);
     ensurePresets(config);
     return config;
 }
@@ -629,12 +655,9 @@ function registerProfileRoutes(router) {
         if (body?.provider && typeof body.provider === "object") {
             const patch = { ...body.provider };
             delete patch.id;
-            const active = profile.uid === config.activeProviderProfile;
-            if (active) config.provider ||= {};
-            else profile.provider ||= {};
-            const target = active ? config.provider : profile.provider;
-            applyProviderFields(target, patch);
-            if (active) syncActiveProfile(config);
+            if (!profile.provider || typeof profile.provider !== "object") profile.provider = { id: "default" };
+            const { staleRefs } = applyProviderFields(profile.provider, patch);
+            for (const ref of staleRefs) removeUnusedSecretRef(config, ref);
             if (profile.custom && !profile.named && patch.baseURL !== undefined) {
                 const others = config.providerProfiles.filter((p) => p !== profile);
                 profile.name = uniqueProfileName(others, profileDefaultName(profile));
@@ -647,14 +670,14 @@ function registerProfileRoutes(router) {
     router.add("DELETE", "/api/provider-profiles/:uid", (ctx) => {
         const config = loadEditableConfig();
         if (presetsUsingProfile(config, ctx.params.uid)) return ctx.json400("profile_in_use");
+        const removedRefs = config.providerProfiles.find((p) => p.uid === ctx.params.uid)?.provider?.apiKeyRef || "";
         const removed = removeProfile(config, ctx.params.uid);
         if (removed.error === "not_found") return ctx.json404();
         if (removed.error) return ctx.json400(removed.error);
         if (removed.nextUid) {
-            const next = config.providerProfiles.find((p) => p.uid === removed.nextUid);
-            config.activeProviderProfile = next.uid;
-            config.provider = JSON.parse(JSON.stringify(next.provider));
+            config.activeProviderProfile = removed.nextUid;
         }
+        removeUnusedSecretRef(config, removedRefs);
         saveUserConfig(config);
         ctx.json200(buildSettingsPayload());
     });

@@ -22,26 +22,19 @@ export function retryCountOf(preset) {
 
 const INITIAL_PRESET_UID = "initial";
 
-function legacyPin(config, model) {
-    const pins = config.provider?.openRouterPins;
-    if (pins && typeof pins === "object" && pins[model]) return String(pins[model]);
-    return String(config.provider?.openRouterProvider || "");
-}
-
 function initialPreset(config) {
-    let model = String(config.provider?.model || "").trim();
-    if (config.provider?.id === "github-copilot" && config.provider.autoMode !== false) model = "auto";
-    const preset = {
+    const profiles = Array.isArray(config?.providerProfiles)
+        ? config.providerProfiles.filter((profile) => profile && typeof profile === "object" && typeof profile.uid === "string" && profile.uid)
+        : [];
+    const active = typeof config?.activeProviderProfile === "string" ? config.activeProviderProfile : "";
+    const profile = profiles.some((item) => item.uid === active) ? active : profiles[0]?.uid || active || "";
+    return {
         uid: INITIAL_PRESET_UID,
         name: "",
-        profile: config.activeProviderProfile || "",
-        model,
-        thinkingLevel: String(config.thinkingLevel || ""),
+        profile,
+        model: "",
+        thinkingLevel: String(config?.thinkingLevel || ""),
     };
-    const pin = model ? legacyPin(config, model) : "";
-    if (pin) preset.openRouterPin = pin;
-    if (Array.isArray(config.provider?.autoModelCandidates)) preset.autoModelCandidates = config.provider.autoModelCandidates.map(String);
-    return preset;
 }
 
 export function presetsOf(config) {
