@@ -1,10 +1,9 @@
 import fs from "node:fs";
-import path from "node:path";
 import crypto from "node:crypto";
-import { USER_DIR } from "../paths.js";
+import { NOTICES_PATH } from "../paths.js";
 import { writeJsonAtomic } from "../atomic-file.js";
 
-const NOTICES_PATH = path.join(USER_DIR, "notices.json");
+const NOTICES_FILE = NOTICES_PATH;
 const MAX_NOTICES = 200;
 const KEEP_FIELDS = {
     notice: ["level", "text", "conversationId", "action"],
@@ -16,7 +15,7 @@ let cache = null;
 function load() {
     if (cache) return cache;
     try {
-        const raw = JSON.parse(fs.readFileSync(NOTICES_PATH, "utf8"));
+        const raw = JSON.parse(fs.readFileSync(NOTICES_FILE, "utf8"));
         cache = Array.isArray(raw?.notices) ? raw.notices : [];
     } catch {
         cache = [];

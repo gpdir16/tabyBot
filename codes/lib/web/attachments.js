@@ -15,8 +15,7 @@ function resolveAttachedFile(file) {
                 name: file.name || found.name,
                 mime: file.mime || found.mime,
                 size: file.size ?? found.size,
-                filePath: found.uploadPath || found.filePath,
-                relPath: found.relPath || file.relPath,
+                filePath: found.filePath,
             };
         }
     }
@@ -27,16 +26,6 @@ function resolveAttachedFile(file) {
             mime: file.mime || file.mimeType || "application/octet-stream",
             size: file.size,
             filePath: file.filePath,
-            relPath: file.relPath,
-        };
-    }
-    if (file.path && fs.existsSync(file.path)) {
-        return {
-            id: file.id,
-            name: file.name || path.basename(file.path),
-            mime: file.mime || file.mimeType || "application/octet-stream",
-            size: file.size,
-            filePath: file.path,
         };
     }
     return null;

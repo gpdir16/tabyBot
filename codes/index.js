@@ -1,8 +1,13 @@
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
 import "./lib/process-timezone.js";
 import { ensureUserDir } from "./lib/bootstrap.js";
+import { USER_DIR } from "./lib/paths.js";
+import { runMigration } from "./lib/migration/run.js";
 import { initTools, shutdownTools } from "./lib/agent/tool-registry.js";
 import { startWebServer } from "./lib/web/server.js";
 import { setTodoJobHandler, setProactiveHandler } from "./lib/web/turns.js";
+import { dispatchAgentMigrationTasks } from "./lib/migration/agent-tasks.js";
 import { startTodoScheduler } from "./lib/todos/scheduler.js";
 import { startUpdateScheduler } from "./lib/update/scheduler.js";
 import { startDreamingScheduler } from "./lib/dreaming/scheduler.js";
@@ -36,27 +41,64 @@ function startSharedDisplay() {
         .catch((err) => console.warn(`tabyBot: shared display setup failed: ${err?.message || err}`));
 }
 
-async function main() {
-    ensureUserDir();
-    prepareAllProfiles();
-    deleteOnceSecrets();
-    await initTools();
+let runtimePromise = null;
 
-    process.on("SIGINT", shutdown);
-    process.on("SIGTERM", shutdown);
-
-    startWebServer();
-    startSharedDisplay();
-    setTodoJobHandler();
-    setProactiveHandler();
-    startTodoScheduler();
-    startUpdateScheduler();
-    startDreamingScheduler();
-    startProactiveScheduler();
-    startIdleCompaction();
+function startRuntime() {
+    if (!runtimePromise) {
+        runtimePromise = (async () => {
+            prepareAllProfiles();
+            deleteOnceSecrets();
+            await initTools();
+            startSharedDisplay();
+            setTodoJobHandler();
+            setProactiveHandler();
+            startTodoScheduler();
+            startUpdateScheduler();
+            startDreamingScheduler();
+            startProactiveScheduler();
+            startIdleCompaction();
+        })().catch((err) => {
+            runtimePromise = null;
+            throw err;
+        });
+    }
+    return runtimePromise;
 }
 
-main().catch((err) => {
-    console.error(err);
-    process.exit(1);
-});
+async function onMigrationApplied() {
+    await startRuntime();
+    dispatchAgentMigrationTasks();
+}
+
+export async function main() {
+    process.on("SIGINT", shutdown);
+    process.on("SIGTERM", shutdown);
+    const boot = ensureUserDir();
+    if (boot.mode === "migration") {
+        try {
+            runMigration(USER_DIR);
+        } catch (err) {
+            console.error("tabyBot: system migration failed:", err?.message || err);
+            startWebServer({ onMigrationComplete: onMigrationApplied });
+            return;
+        }
+    }
+    await startRuntime();
+    startWebServer({ onMigrationComplete: onMigrationApplied });
+}
+
+function isEntryPoint() {
+    if (!process.argv[1]) return false;
+    try {
+        return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+    } catch {
+        return false;
+    }
+}
+
+if (isEntryPoint()) {
+    main().catch((err) => {
+        console.error(err);
+        process.exit(1);
+    });
+}

@@ -60,8 +60,8 @@ function userMessageHeader(m) {
     const stamp = formatMessageStamp(m.at);
     if (stamp) lines.push(stamp);
     for (const file of Array.isArray(m.attachments) ? m.attachments : []) {
-        const filePath = file?.filePath || file?.relPath;
-        if (filePath) lines.push(`[attached file: ${file.name || "file"} (${file.mime || "file"}) ${filePath}]`);
+        if (file?.id) lines.push(`[attached file: ${file.name || "file"} (${file.mime || "file"}) id=${file.id}]`);
+        else if (file?.name) lines.push(`[attached file: ${file.name} (${file.mime || "file"})]`);
     }
     const update = formatStateUpdate(m.stateUpdate);
     if (update) lines.push(lines.length ? `\n${update}` : update);

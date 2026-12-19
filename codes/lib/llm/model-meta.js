@@ -1,11 +1,10 @@
 import fs from "node:fs";
-import path from "node:path";
-import { USER_DIR } from "../paths.js";
+import { MODEL_META_PATH } from "../paths.js";
 import { loadProviderConfig } from "../config-loader.js";
 import { fetchProviderModelsDetailed, findModelContextWindow, findModelVisionSupport } from "./models.js";
 import { writeJsonAtomic } from "../atomic-file.js";
 
-const META_PATH = path.join(USER_DIR, "temp", "model-meta.json");
+const META_PATH = MODEL_META_PATH;
 const DEFAULT_CONTEXT = 128000;
 const GUESSED_RETRY_MS = 60 * 60 * 1000;
 

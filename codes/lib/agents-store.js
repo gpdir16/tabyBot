@@ -1,15 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { SESSION_DIR, USER_DIR } from "./paths.js";
+import { AGENTS_PATH, SESSION_DIR, agentDir, agentMemoryPath, agentWorkDir } from "./paths.js";
 import { readJsonFile, writeFileAtomic, writeJsonAtomic } from "./atomic-file.js";
 import { removeAvatar } from "./avatars-store.js";
 
 const DEFAULT_AGENT_ID = "main";
 export const DEFAULT_AGENT_NAME = "tabyBot";
-
-const AGENTS_PATH = path.join(USER_DIR, "agents.json");
-const AGENTS_ROOT = path.join(USER_DIR, "agents");
 
 const MAX_AGENTS = 20;
 const MAX_FOLDERS = 20;
@@ -304,24 +301,22 @@ export function agentColor(id) {
     return AVATAR_COLORS[hash % AVATAR_COLORS.length];
 }
 
-export function agentHomeDir(id) {
-    return path.join(AGENTS_ROOT, id);
-}
-
-export function agentMemoryPath(id) {
-    return path.join(agentHomeDir(id), "memory.md");
-}
-
-export function agentMemoryDir(id) {
-    return path.join(agentHomeDir(id), "memory");
-}
+export { agentDir, agentMemoryPath };
 
 export function ensureAgentMemory(id) {
+    const dir = agentDir(id);
+    fs.mkdirSync(dir, { recursive: true });
     const file = agentMemoryPath(id);
     if (!fs.existsSync(file)) {
         writeFileAtomic(file, `# ${id} memory\n\n`);
     }
     return file;
+}
+
+export function ensureAgentWorkDir(id) {
+    const dir = agentWorkDir(id);
+    fs.mkdirSync(dir, { recursive: true });
+    return dir;
 }
 
 export function addAgent({
@@ -375,6 +370,7 @@ export function addAgent({
     store.agents.push(agent);
     saveAgentsStore(store);
     ensureAgentMemory(id);
+    ensureAgentWorkDir(id);
     return { agent };
 }
 
@@ -451,7 +447,7 @@ export function removeAgent(id) {
     if (store.agents.length <= 1) return { error: "last_agent" };
     const [removed] = store.agents.splice(idx, 1);
     saveAgentsStore(store);
-    removeDir(agentHomeDir(id));
+    removeDir(agentDir(id));
     if (removed.uuid) {
         removeDir(path.join(SESSION_DIR, removed.uuid));
         removeAvatar(removed.uuid);

@@ -1,15 +1,14 @@
 import fs from "node:fs";
-import path from "node:path";
 import { agentBackgroundEnabled, listAgents } from "./agents-store.js";
 import { writeJsonAtomic } from "./atomic-file.js";
-import { USER_DIR } from "./paths.js";
+import { PROACTIVE_STATE_PATH } from "./paths.js";
 import { scheduleWork } from "./agent-queue.js";
 import { getProactiveConfig } from "./self-improvement.js";
 import { defaultTimeZone, isValidTimeZone } from "./scheduling/time.js";
 import { isUserIdle, DEFAULT_IDLE_REQUIRED_MS } from "./user-activity.js";
 
 const TICK_MS = 60_000;
-const STATE_PATH = path.join(USER_DIR, "proactive-state.json");
+const STATE_PATH = PROACTIVE_STATE_PATH;
 
 export const CHECKIN_PROMPT = `This is a proactive check-in. You are reaching out first, not answering a request.
 
@@ -18,16 +17,16 @@ Look for anything the user would actually want to know right now:
 - Your automations' recent runs: findings the user has not seen yet.
 - Missed promises: anything in memory or recent sessions where you said you would tell the user something later ("I'll let you know at 9", "I'll check tomorrow") but no automation exists for it. These are dropped notifications. Surface them now, and create the missing automation with todo_add so it cannot be lost again.
 - Recent sessions: unanswered questions, open threads, follow-ups left hanging. Use session_search for older context.
-- Missed routines: if your memory's "## Routines" section lists a time-anchored routine whose usual window has fully passed today AND today's activity shows no sign of it (this thread; session_search today's sessions across bots if unsure), you may gently ask once, as a light question and never an alarm. Strict limits: only routines explicitly listed there (never infer new ones), at most one routine mention per check-in, never if you already asked about it today (check your recent messages), and when in doubt whether it happened today, stay silent.
+- Missed routines: if your memory's "## Routines" section lists a time-anchored routine whose usual window has fully passed today AND today's activity shows no sign of it (this thread; session_search today's sessions across agents if unsure), you may gently ask once, as a light question and never an alarm. Strict limits: only routines explicitly listed there (never infer new ones), at most one routine mention per check-in, never if you already asked about it today (check your recent messages), and when in doubt whether it happened today, stay silent.
 - Something NEW and time-sensitive: a fresh release, a just-announced event, a deadline that only now became urgent. A static date or fact already sitting in memory is not a finding.
 
 Housekeeping, done silently: call browser_tabs and close the tabs of work that is finished. Its used_at shows when each tab was last used, and a tab used in the last few minutes may belong to a job still running. Keep a tab that unfinished work, a running scheduled job, or the user may still need (a half-filled form, a login waiting for a code, a page the user asked to keep open). When unsure, keep it. If the browser is not running, there is nothing to close. Closing tabs is never a reason to message the user.
 
 Rules:
 - Speak only when you have something genuinely useful. Lead with the useful part, keep it short, match the user's language.
-- **New to the user, not new to you.** The user is one person across all bots. A fact any bot already surfaced, or one already stored in memory, is not news. Never recite stored schedules, holdings, or dates the user already knows. Unsure whether it was already surfaced? session_search first; still unsure, stay silent.
+- **New to the user, not new to you.** The user is one person across all agents. A fact any agent already surfaced, or one already stored in memory, is not news. Never recite stored schedules, holdings, or dates the user already knows. Unsure whether it was already surfaced? session_search first; still unsure, stay silent.
 - If you notice a recurring "tell me when X" need with no automation yet, create it yourself with todo_add and mention it in one line.
-- Do not repeat yourself: if you or another bot already surfaced something and nothing changed, stay silent.
+- Do not repeat yourself: if you or another agent already surfaced something and nothing changed, stay silent.
 - No filler ("just checking in", "how can I help"). Every message must carry information or a concrete suggestion.
 - If nothing qualifies, reply with ONLY __SILENT__. No preamble, no "nothing new to report", no narrating what you checked. NOT OK: "Nothing new to surface. __SILENT__", "I'll just check todos and times, then move on." The entire reply is the marker or it is a real message, never both.`;
 

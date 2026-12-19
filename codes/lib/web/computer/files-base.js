@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { APP_ROOT, CODES_DIR, USER_DIR, resolveAgentPath } from "../../paths.js";
+import { APP_ROOT, CODES_DIR, USER_DIR, TRASH_DIR as SYSTEM_TRASH_DIR, resolveAgentPath } from "../../paths.js";
 import { isSecretStorePath } from "../../secrets/store.js";
 
 export const MAX_TEXT_BYTES = 1024 * 1024;
@@ -11,7 +11,7 @@ export const MAX_PATH_LENGTH = 4096;
 export const MAX_RESOLVE_PATHS = 100;
 const MAX_ROWS = 5000;
 
-export const TRASH_DIR = path.join(USER_DIR, "temp", "trash");
+export const TRASH_DIR = SYSTEM_TRASH_DIR;
 export const TRASH_STORE_DIR = path.join(TRASH_DIR, "store");
 
 export const MIME = {

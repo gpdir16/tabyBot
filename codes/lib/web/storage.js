@@ -1,14 +1,16 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { USER_DIR } from "../paths.js";
+import { CAMOFOX_DIR, SESSION_DIR, TEMP_DIR as SYSTEM_TEMP_DIR, UPLOADS_DIR, USER_DIR } from "../paths.js";
 import { camofoxUser } from "../computer/camofox-user.js";
 import { browserPaths, browserTabsSummary, clearBrowserData } from "./computer/browser-data.js";
 
 const CACHE_MS = 20_000;
 const BROWSER_TARGETS = new Set(["tabs", "downloads", "profile", "all"]);
 
-const UPLOAD_DIR = path.join(USER_DIR, "temp", "web-files");
-const TEMP_DIR = path.join(USER_DIR, "temp");
+const SESSION_PREFIX = path.resolve(SESSION_DIR) + path.sep;
+const CAMOFOX_PREFIX = path.resolve(CAMOFOX_DIR) + path.sep;
+const UPLOAD_PREFIX = path.resolve(UPLOADS_DIR) + path.sep;
+const TEMP_PREFIX = path.resolve(SYSTEM_TEMP_DIR) + path.sep;
 
 let cached = null;
 let walking = null;
@@ -40,18 +42,15 @@ async function walkDir(dir, onFile) {
 async function measureUserDir() {
     const browserPathsByKey = browserPaths();
     const prefixes = Object.entries(browserPathsByKey).map(([key, dir]) => [key, path.resolve(dir) + path.sep]);
-    const uploadPrefix = path.resolve(UPLOAD_DIR) + path.sep;
-    const tempPrefix = path.resolve(TEMP_DIR) + path.sep;
     const sizes = { session: 0, uploads: 0, cache: 0, camofox: 0, files: 0 };
     const browser = Object.fromEntries(Object.keys(browserPathsByKey).map((key) => [key, 0]));
     let total = 0;
     await walkDir(USER_DIR, (full, size) => {
         total += size;
-        const top = path.relative(USER_DIR, full).split(path.sep)[0];
-        if (top === "session") sizes.session += size;
-        else if (top === "camofox") sizes.camofox += size;
-        else if (full.startsWith(uploadPrefix)) sizes.uploads += size;
-        else if (full.startsWith(tempPrefix)) sizes.cache += size;
+        if (full.startsWith(SESSION_PREFIX)) sizes.session += size;
+        else if (full.startsWith(CAMOFOX_PREFIX)) sizes.camofox += size;
+        else if (full.startsWith(UPLOAD_PREFIX)) sizes.uploads += size;
+        else if (full.startsWith(TEMP_PREFIX)) sizes.cache += size;
         else sizes.files += size;
         for (const [key, prefix] of prefixes) {
             if (full.startsWith(prefix)) browser[key] += size;

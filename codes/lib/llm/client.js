@@ -41,9 +41,9 @@ async function buildLlmClient(overrides) {
     const attempts = Math.max(1, Number(provider.retryCount ?? 1) + 1);
 
     if (!OAUTH_PROVIDER_TYPES.has(provider.type)) {
-        if (!provider.apiKey && !provider.apiKeyOptional) throw new Error("provider.apiKey is not set in config.json");
+        if (!provider.apiKey && !provider.apiKeyOptional) throw new Error("provider.apiKey is not set in settings.json");
     }
-    if (!provider.model) throw new Error("provider.model is not set in config.json");
+    if (!provider.model) throw new Error("provider.model is not set in settings.json");
 
     if (provider.type === "codex-oauth") {
         const modelMeta = await ensureModelMeta(provider);

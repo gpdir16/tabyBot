@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { SKILLS_SYSTEM_DIR, USER_DIR, AGENTS_SKILLS_LINK } from "./paths.js";
+import { SKILLS_DIR, SKILLS_SYSTEM_DIR } from "./paths.js";
 import { renderSkillContent } from "./path-labels.js";
 
 function listSkillDirs(root) {
@@ -11,7 +11,7 @@ function listSkillDirs(root) {
         .map((d) => d.name);
 }
 
-function readSkillSummary(skillPath) {
+export function readSkillSummary(skillPath) {
     const skillFile = path.join(skillPath, "SKILL.md");
     if (!fs.existsSync(skillFile)) return null;
     const text = fs.readFileSync(skillFile, "utf8");
@@ -49,9 +49,7 @@ export function collectAvailableSkills() {
     const seen = new Set();
     for (const { root, source } of [
         { root: SKILLS_SYSTEM_DIR, source: "system" },
-        { root: path.join(USER_DIR, "skills"), source: "user" },
-        // ~/.agents/skills는 다른 에이전트와 공유하는 디렉터리라 별도 소스로 표시한다.
-        { root: AGENTS_SKILLS_LINK, source: "shared" },
+        { root: SKILLS_DIR, source: "user" },
     ]) {
         for (const dirName of listSkillDirs(root)) {
             if (seen.has(dirName)) continue;
@@ -92,10 +90,7 @@ export function resolveSkillPath(name, source) {
     const roots = [];
     if (source === "system" || !source) roots.push({ root: SKILLS_SYSTEM_DIR, label: "system" });
     if (source !== "system" && source !== "shared") {
-        roots.push({ root: path.join(USER_DIR, "skills"), label: "user" });
-    }
-    if (source !== "system" && fs.existsSync(AGENTS_SKILLS_LINK)) {
-        roots.push({ root: AGENTS_SKILLS_LINK, label: "shared" });
+        roots.push({ root: SKILLS_DIR, label: "user" });
     }
 
     for (const { root, label } of roots) {

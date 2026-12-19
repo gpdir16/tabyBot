@@ -1,11 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { writeFileAtomic } from "../atomic-file.js";
-import { USER_DIR } from "../paths.js";
+import { CAMOFOX_DIR } from "../paths.js";
 
 export const USER_OWNER = "user";
 
-const LEDGER_FILE = path.join(USER_DIR, "camofox", "tabs.json");
+const LEDGER_FILE = path.join(CAMOFOX_DIR, "tabs.json");
 const SAVE_DELAY_MS = 400;
 
 let ledger = null;

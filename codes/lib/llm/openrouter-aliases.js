@@ -1,9 +1,8 @@
 // OpenRouter 별칭(~작성자/...-latest)은 서빙 프로바이더 목록을 비워 준다. 실제 모델은 응답의 model 값으로 알게 된다.
-import path from "node:path";
 import { readJsonFile, writeJsonAtomic } from "../atomic-file.js";
-import { USER_DIR } from "../paths.js";
+import { OPENROUTER_ALIASES_PATH } from "../paths.js";
 
-const FILE = path.join(USER_DIR, "temp", "openrouter-aliases.json");
+const FILE = OPENROUTER_ALIASES_PATH;
 
 let cache = null;
 

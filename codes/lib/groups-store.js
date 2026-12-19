@@ -1,13 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { SESSION_DIR, USER_DIR } from "./paths.js";
+import { GROUPS_PATH, SESSION_DIR } from "./paths.js";
 import { readJsonFile, writeJsonAtomic } from "./atomic-file.js";
 import { removeAvatar } from "./avatars-store.js";
 import { getAgentByUuid, listAgents, listFolders } from "./agents-store.js";
-
-const GROUPS_PATH = path.join(USER_DIR, "groups.json");
-const GROUPS_ROOT = path.join(SESSION_DIR, "groups");
 
 const MAX_GROUPS = 20;
 const MAX_NAME = 32;
@@ -183,11 +180,11 @@ export function sessionOwnerUuid(key) {
 }
 
 export function groupDir(groupId) {
-    return path.join(GROUPS_ROOT, groupId);
+    return path.join(SESSION_DIR, "groups", groupId);
 }
 
 export function memberDir(groupId, agentUuid) {
-    return path.join(GROUPS_ROOT, groupId, "members", agentUuid);
+    return path.join(SESSION_DIR, "groups", groupId, "members", agentUuid);
 }
 
 export function groupsOfAgent(agentUuid) {

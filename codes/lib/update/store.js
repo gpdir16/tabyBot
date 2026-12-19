@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
-import { APP_ROOT, USER_DIR } from "../paths.js";
+import { APP_ROOT, UPDATE_STATE_PATH } from "../paths.js";
 import { writeJsonAtomic } from "../atomic-file.js";
 
-const STATE_PATH = path.join(USER_DIR, "temp", "update-state.json");
+const STATE_PATH = UPDATE_STATE_PATH;
 const BAKED_VERSION_PATH = path.join(APP_ROOT, "VERSION");
 
 function defaultState() {

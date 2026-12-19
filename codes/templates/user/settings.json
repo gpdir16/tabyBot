@@ -1,0 +1,24 @@
+{
+    "language": "en",
+    "activeProviderProfile": "initial",
+    "providerProfiles": [
+        {
+            "uid": "initial",
+            "name": "OpenAI",
+            "provider": { "id": "default" }
+        }
+    ],
+    "modelPresets": [
+        {
+            "uid": "initial",
+            "name": "",
+            "profile": "initial",
+            "model": "",
+            "thinkingLevel": "high"
+        }
+    ],
+    "defaultModelPreset": "initial",
+    "thinkingLevel": "high",
+    "showReplyFooter": true,
+    "updateCheckEnabled": true
+}

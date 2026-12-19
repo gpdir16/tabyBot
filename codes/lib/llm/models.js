@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { writeFileAtomic } from "../atomic-file.js";
-import { USER_DIR } from "../paths.js";
+import { TEMP_DIR } from "../paths.js";
 import { fetchCodexModels } from "./codex-client.js";
 import { fetchGrokModels } from "./grok-client.js";
 import { fetchGithubCopilotModels } from "./github-copilot-client.js";
@@ -69,7 +69,7 @@ function cachePath(provider) {
         .update(provider.modelsDev?.length ? `${provider.baseURL || ""}|${provider.modelsDev.join(",")}|cost` : provider.baseURL || "")
         .digest("base64url")
         .slice(0, 24);
-    return path.join(USER_DIR, "temp", `models-cache-${provider.id}-${safeBase}.json`);
+    return path.join(TEMP_DIR, `models-cache-${provider.id}-${safeBase}.json`);
 }
 
 function errorMessageOf(res, payload) {

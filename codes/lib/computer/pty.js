@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { USER_DIR, CODES_DIR } from "../paths.js";
+import { USER_DIR, CODES_DIR, agentWorkDir } from "../paths.js";
 import { isDockerRuntime } from "../runtime.js";
 import { loadAgentConfig } from "../config-loader.js";
 import { camofoxUser, camofoxEnv } from "./camofox-user.js";
@@ -138,7 +138,7 @@ function getSession(agentId) {
         sess = {
             agentId: key,
             shell: pickShell(),
-            cwd: USER_DIR,
+            cwd: agentWorkDir(key),
             cols: 80,
             rows: 24,
             clients: new Set(),

@@ -1,10 +1,18 @@
 import crypto from "node:crypto";
-import path from "node:path";
-import { USER_DIR } from "../paths.js";
+import { WEB_AUTH_PATH } from "../paths.js";
 import { readJsonFile, writeJsonAtomic } from "../atomic-file.js";
 import { DEFAULT_DIGITS, DEFAULT_PERIOD, generateSecret, otpauthUri, verifyTotp } from "./totp.js";
 
-const AUTH_FILE = path.join(USER_DIR, "auth.json");
+let authFile = WEB_AUTH_PATH;
+
+export function useAuthFile(filePath) {
+    authFile = filePath || WEB_AUTH_PATH;
+    store = null;
+}
+
+function authFilePath() {
+    return authFile;
+}
 
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const SESSION_REFRESH_MS = SESSION_TTL_MS / 2;
@@ -34,7 +42,7 @@ const twoFaFlows = new Map();
 
 function load() {
     if (store) return store;
-    const data = readJsonFile(AUTH_FILE, null, { label: "auth file" });
+    const data = readJsonFile(authFilePath(), null, { label: "auth file" });
     store = {
         account: data?.account && typeof data.account === "object" ? data.account : null,
         sessions: Array.isArray(data?.sessions) ? data.sessions.filter((s) => s && typeof s.id === "string") : [],
@@ -45,9 +53,9 @@ function load() {
 function persist() {
     if (!store) return;
     try {
-        writeJsonAtomic(AUTH_FILE, store, { mode: 0o600 });
+        writeJsonAtomic(authFilePath(), store, { mode: 0o600 });
     } catch (err) {
-        console.error("tabyBot: failed to write auth.json:", err?.message || err);
+        console.error("tabyBot: failed to write web-auth.json:", err?.message || err);
     }
 }
 

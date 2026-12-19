@@ -3,13 +3,12 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import { Transform } from "node:stream";
-import { USER_DIR } from "../paths.js";
+import { UPLOADS_DIR } from "../paths.js";
 import { writeJsonAtomic } from "../atomic-file.js";
 
-const ROOT = path.join(USER_DIR, "temp", "web-files");
+const ROOT = UPLOADS_DIR;
 const STORE_DIR = path.join(ROOT, "store");
 const INDEX_PATH = path.join(ROOT, "index.json");
-const UPLOADS_DIR = path.join(USER_DIR, "uploads");
 
 export const MAX_UPLOAD_BYTES = 1024 * 1024 * 1024; // 1GB
 
@@ -74,43 +73,7 @@ function sanitizeFileName(originalName = "") {
 function resolveStoredPath(id, name) {
     const named = path.join(STORE_DIR, id, name);
     if (fs.existsSync(named) && fs.statSync(named).isFile()) return named;
-    const legacy = path.join(STORE_DIR, id);
-    if (fs.existsSync(legacy) && fs.statSync(legacy).isFile()) return legacy;
     return null;
-}
-
-function publishAgentUpload(id, storePath, safeName) {
-    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-    let uploadName = safeName;
-    let dest = path.join(UPLOADS_DIR, uploadName);
-    if (fs.existsSync(dest)) {
-        try {
-            if (fs.realpathSync(dest) === fs.realpathSync(storePath)) {
-                return { uploadName, uploadPath: dest, relPath: path.join("uploads", uploadName) };
-            }
-        } catch {
-            // 같은 파일인지 비교할 수 없으면 새 이름을 쓴다
-        }
-        const ext = path.extname(safeName);
-        const base = path.basename(safeName, ext);
-        uploadName = `${base}-${String(id).slice(0, 8)}${ext}`;
-        dest = path.join(UPLOADS_DIR, uploadName);
-        if (fs.existsSync(dest)) {
-            try {
-                if (fs.realpathSync(dest) === fs.realpathSync(storePath)) {
-                    return { uploadName, uploadPath: dest, relPath: path.join("uploads", uploadName) };
-                }
-            } catch {
-                // continue
-            }
-        }
-    }
-    try {
-        fs.symlinkSync(storePath, dest);
-    } catch {
-        fs.copyFileSync(storePath, dest);
-    }
-    return { uploadName, uploadPath: dest, relPath: path.join("uploads", uploadName) };
 }
 
 function commitEntry(entry) {
@@ -167,7 +130,6 @@ export async function saveUploadStream(req, mimeType, originalName = "", limitBy
         throw new EmptyUploadError();
     }
 
-    const published = publishAgentUpload(id, destPath, safeName);
     return commitEntry({
         id,
         name: safeName,
@@ -175,7 +137,6 @@ export async function saveUploadStream(req, mimeType, originalName = "", limitBy
         size,
         kind: "upload",
         createdAt: new Date().toISOString(),
-        uploadName: published.uploadName,
     });
 }
 
@@ -218,13 +179,7 @@ export function getFile(id) {
     if (!entry) return null;
     const filePath = resolveStoredPath(id, entry.name);
     if (!filePath) return null;
-    const published = publishAgentUpload(id, filePath, entry.uploadName || entry.name);
-    return {
-        ...entry,
-        filePath,
-        uploadPath: published.uploadPath,
-        relPath: published.relPath,
-    };
+    return { ...entry, filePath };
 }
 
 export function publicAttachment(file) {
@@ -240,11 +195,5 @@ export function publicAttachment(file) {
 }
 
 export function storedAttachment(file) {
-    const pub = publicAttachment(file);
-    if (!pub) return null;
-    return {
-        ...pub,
-        filePath: file.uploadPath || file.filePath,
-        ...(file.relPath ? { relPath: file.relPath } : {}),
-    };
+    return publicAttachment(file);
 }

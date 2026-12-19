@@ -116,6 +116,11 @@ export function redactDeep(value, depth = 0) {
     return value;
 }
 
+export function fillSecretPlaceholders(value) {
+    const values = new Map(getSecretValues().map((s) => [s.id, s.value]));
+    return String(value ?? "").replace(PLACEHOLDER_RE, (match, id) => (values.has(id) ? values.get(id) : match));
+}
+
 export function formatSecretsForPrompt() {
     const list = listSecrets().filter((s) => !s.once);
     if (!list.length) return "- (none)";

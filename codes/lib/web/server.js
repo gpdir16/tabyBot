@@ -1,8 +1,10 @@
+import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
-import { CODES_DIR } from "../paths.js";
+import { CODES_DIR, USER_DIR, WEB_AUTH_PATH } from "../paths.js";
+import { detectLegacyLayout, legacyAuthFile } from "../migration/detect.js";
 import { isDockerRuntime } from "../runtime.js";
-import { isConfigReady } from "../onboarding.js";
+import { isConfigReady, getConfigIssue } from "../onboarding.js";
 import { recoverInterruptedTurns } from "./turns.js";
 import { memberSessionsForRecovery } from "./group-turns.js";
 import { subscribe, currentSeq } from "./bus.js";
@@ -10,6 +12,9 @@ import * as accountAuth from "./auth.js";
 import { createRouter } from "./http.js";
 import { registerComputerRoutes, initComputerWs, handleComputerUpgrade, dropRevokedComputerConns } from "./computer.js";
 import { registerAccountRoutes } from "./routes/account.js";
+import { ensureNewUserLayout } from "../bootstrap.js";
+import { registerMigrationRoutes } from "./routes/migration.js";
+import { getAgentMigrationErrors, getRunningAgentMigrationIds } from "../migration/agent-tasks.js";
 import { registerChatRoutes } from "./routes/chat.js";
 import { pruneStaleSubs } from "./push.js";
 import { registerLibraryRoutes } from "./routes/library.js";
@@ -29,13 +34,38 @@ const AUTH = {
 const PORT = isDockerRuntime() ? 8999 : Number(process.env.TABYBOT_PORT || 8999);
 const HOST = process.env.TABYBOT_HOST?.trim() || "0.0.0.0";
 
-export function startWebServer() {
+export function isMigrationEndpoint(pathname) {
+    return pathname.startsWith("/api/account/") || pathname === "/api/migration/state" || pathname === "/api/migration/apply";
+}
+
+export function startWebServer({ onMigrationComplete } = {}) {
+    let migrationPending = detectLegacyLayout(USER_DIR).systemPending.length > 0;
+    const isMigrationPending = () => {
+        if (!migrationPending) return false;
+        migrationPending = detectLegacyLayout(USER_DIR).systemPending.length > 0;
+        return migrationPending;
+    };
+    if (migrationPending) {
+        const legacyAuth = legacyAuthFile(USER_DIR);
+        if (fs.existsSync(legacyAuth)) accountAuth.useAuthFile(legacyAuth);
+    }
     pruneStaleSubs();
     const router = createRouter({ publicDir: PUBLIC_DIR, auth: AUTH });
     router.setSseSubscribe(subscribe);
     router.setSeqNow(currentSeq);
 
     registerAccountRoutes(router);
+    registerMigrationRoutes(router, {
+        getRunning: () => getRunningAgentMigrationIds(USER_DIR),
+        getErrors: () => getAgentMigrationErrors(USER_DIR),
+        getConfigIssue: () => getConfigIssue(),
+        onApplied: async () => {
+            accountAuth.useAuthFile(WEB_AUTH_PATH);
+            ensureNewUserLayout();
+            pruneStaleSubs();
+            await onMigrationComplete?.();
+        },
+    });
     registerChatRoutes(router);
     registerLibraryRoutes(router);
     registerSecretsRoutes(router);
@@ -45,13 +75,26 @@ export function startWebServer() {
     registerStorageRoutes(router);
     registerComputerRoutes(router);
 
-    const server = http.createServer((req, res) => router.handle(req, res));
+    const server = http.createServer((req, res) => {
+        const url = new URL(req.url || "/", "http://localhost");
+        const pending = isMigrationPending();
+        if (pending && url.pathname.startsWith("/api/") && !isMigrationEndpoint(url.pathname)) {
+            res.writeHead(503, { "Content-Type": "application/json; charset=utf-8" });
+            res.end(JSON.stringify({ error: "migration_required" }));
+            return;
+        }
+        router.handle(req, res);
+    });
     initComputerWs(AUTH);
     accountAuth.onSessionsRevoked(() => {
         router.dropRevoked();
         dropRevokedComputerConns();
     });
     server.on("upgrade", (req, socket, head) => {
+        if (isMigrationPending()) {
+            socket.destroy();
+            return;
+        }
         try {
             handleComputerUpgrade(req, socket, head);
         } catch {
@@ -60,7 +103,9 @@ export function startWebServer() {
     });
     server.listen(PORT, HOST, () => {
         console.log(`tabyBot: web UI ready at http://${HOST}:${PORT}${accountAuth.hasAccount() ? " (account required)" : ""}`);
-        if (isConfigReady()) recoverInterruptedTurns({ memberSessions: memberSessionsForRecovery() });
+        if (!isMigrationPending() && isConfigReady()) {
+            recoverInterruptedTurns({ memberSessions: memberSessionsForRecovery() });
+        }
     });
     return server;
 }

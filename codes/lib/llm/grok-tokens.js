@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { USER_DIR } from "../paths.js";
+import { GROK_AUTH_PATH } from "../paths.js";
 import { writeJsonAtomic } from "../atomic-file.js";
 import { parseJwtClaims, sleep } from "./transport.js";
 
@@ -9,7 +9,7 @@ const DEVICE_CODE_URL = `${ISSUER}/oauth2/device/code`;
 const TOKEN_URL = `${ISSUER}/oauth2/token`;
 const CLIENT_ID = "b1a00492-073a-47ea-816f-4c329264a828";
 const SCOPE = "openid profile email offline_access grok-cli:access api:access conversations:read conversations:write";
-const AUTH_FILE = path.join(USER_DIR, "grok-auth.json");
+const AUTH_FILE = GROK_AUTH_PATH;
 const EXPIRY_MARGIN_MS = 5 * 60_000;
 
 function expiresAtFromTokens(tokens, fallbackExpiresIn) {

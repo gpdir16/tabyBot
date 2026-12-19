@@ -1,11 +1,11 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { USER_DIR } from "../paths.js";
+import { SECRETS_PATH, SECRET_KEY_PATH, SYSTEM_SECRETS_DIR } from "../paths.js";
 import { readJsonFile, writeFileAtomic, writeJsonAtomic } from "../atomic-file.js";
 
-const SECRETS_FILE = path.join(USER_DIR, "secrets.json");
-const SECRET_KEY_FILE = path.join(USER_DIR, ".secret-key");
+const SECRETS_FILE = SECRETS_PATH;
+const SECRET_KEY_FILE = SECRET_KEY_PATH;
 
 const MAX_SECRET_LENGTH = 8192;
 const MAX_NAME_LENGTH = 60;
@@ -77,12 +77,17 @@ function validateValue(value) {
 function assertNameFree(store, name, exceptId) {
     const key = name.toLowerCase();
     for (const [id, e] of Object.entries(store.secrets)) {
-        if (id !== exceptId && String(e?.name || "").toLowerCase() === key) throw new SecretError("name_exists");
+        if (id !== exceptId && isPublicEntry(e) && String(e?.name || "").toLowerCase() === key) throw new SecretError("name_exists");
     }
+}
+
+function isPublicEntry(entry) {
+    return entry && entry.internal !== true;
 }
 
 export function listSecrets() {
     return Object.entries(readStore().secrets)
+        .filter(([, entry]) => isPublicEntry(entry))
         .map(([id, e]) => ({ id, name: e?.name || "", updatedAt: e?.updatedAt || null, ...(e?.once === true ? { once: true } : {}) }))
         .sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -109,7 +114,7 @@ export function createSecret({ name, value, once = false }) {
 export function updateSecret(id, { name, value }) {
     const store = readStore();
     const prev = store.secrets[id];
-    if (!prev) throw new SecretError("not_found");
+    if (!prev || !isPublicEntry(prev)) throw new SecretError("not_found");
     const next = { ...prev, updatedAt: new Date().toISOString() };
     if (name !== undefined) {
         next.name = normalizeName(name);
@@ -138,7 +143,7 @@ export function deleteOnceSecrets(ids = null) {
 
 export function deleteSecret(id) {
     const store = readStore();
-    if (!Object.hasOwn(store.secrets, id)) return false;
+    if (!isPublicEntry(store.secrets[id])) return false;
     delete store.secrets[id];
     writeStore(store);
     return true;
@@ -150,6 +155,7 @@ export function getSecretValues() {
     if (valuesCache) return valuesCache;
     const out = [];
     for (const [id, e] of Object.entries(readStore().secrets)) {
+        if (!isPublicEntry(e)) continue;
         try {
             const value = decrypt(e);
             if (value) out.push({ id, name: e.name || "", value });
@@ -161,13 +167,67 @@ export function getSecretValues() {
     return out;
 }
 
+export function createInternalSecret(value) {
+    validateValue(value);
+    const store = readStore();
+    const id = `provider-${crypto.randomUUID()}`;
+    store.secrets[id] = { internal: true, ...encrypt(value), updatedAt: new Date().toISOString() };
+    writeStore(store);
+    return id;
+}
+
+export function updateInternalSecret(id, value) {
+    validateValue(value);
+    const store = readStore();
+    const prev = store.secrets[id];
+    if (!prev?.internal) return false;
+    store.secrets[id] = { ...prev, ...encrypt(value), updatedAt: new Date().toISOString() };
+    writeStore(store);
+    return true;
+}
+
+export function getInternalSecretValue(id) {
+    if (!id) return "";
+    const entry = readStore().secrets[id];
+    if (!entry?.internal) return "";
+    try {
+        return decrypt(entry);
+    } catch (err) {
+        console.error(`tabyBot: cannot decrypt internal secret ${id}:`, err?.message || err);
+        return "";
+    }
+}
+
+export function deleteInternalSecret(id) {
+    const store = readStore();
+    if (!store.secrets[id]?.internal) return false;
+    delete store.secrets[id];
+    writeStore(store);
+    return true;
+}
+
 export function isSecretStorePath(resolvedPath) {
     if (!resolvedPath) return false;
     const p = path.resolve(resolvedPath);
-    return p === SECRETS_FILE || p === SECRET_KEY_FILE || p.startsWith(`${SECRETS_FILE}.tmp-`) || p.startsWith(`${SECRET_KEY_FILE}.tmp-`);
+    const root = path.resolve(SYSTEM_SECRETS_DIR);
+    const inside = (candidate) => candidate === root || candidate.startsWith(`${root}${path.sep}`);
+    if (inside(p) || p === SECRETS_FILE || p === SECRET_KEY_FILE) return true;
+    let current = p;
+    while (current && current !== path.dirname(current)) {
+        try {
+            if (inside(fs.realpathSync(current))) return true;
+            return false;
+        } catch {
+            current = path.dirname(current);
+        }
+    }
+    return false;
 }
 
 export function commandTouchesSecretStore(command) {
     const text = String(command || "");
-    return text.includes(SECRETS_FILE) || text.includes(SECRET_KEY_FILE) || /secrets\.json|\.secret-key/.test(text);
+    if (text.includes(SYSTEM_SECRETS_DIR)) return true;
+    return /(?:^|[/\s'"`])(?:secrets\.json|secret-key|web-auth\.json|web-push\.json|codex-auth\.json|grok-auth\.json|github-copilot-auth\.json)(?:$|[\s'"`;|&)])/.test(
+        text,
+    );
 }

@@ -1,10 +1,9 @@
-import path from "node:path";
-import { USER_DIR } from "../paths.js";
+import { USAGE_LOG_PATH } from "../paths.js";
 import { readJsonFile, writeJsonAtomic } from "../atomic-file.js";
 import { loadUserConfig } from "../config-loader.js";
 import { defaultTimeZone, isValidTimeZone } from "../scheduling/time.js";
 
-const LOG_FILE = path.join(USER_DIR, "usage-log.json");
+const LOG_FILE = USAGE_LOG_PATH;
 const USAGE_KEEP_DAYS = 90;
 const FIELDS = ["calls", "input", "cached", "written", "output", "pings", "pingInput", "pingCached"];
 

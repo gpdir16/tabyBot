@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { USER_DIR } from "../../paths.js";
+import { CAMOFOX_DIR } from "../../paths.js";
 import { camofoxUser } from "../../computer/camofox-user.js";
 import { clear as clearTabLedger, reconcile } from "../../computer/browser-tabs.js";
 import { camofoxApi, camofoxProfilesDir, camofoxUserTabs, saveTabSnapshot } from "./camofox.js";
@@ -8,9 +8,9 @@ import { browserWindowOpen, setBrowserWindowOpen } from "../../computer/browser-
 import { isDockerRuntime } from "../../runtime.js";
 
 function pathsOf(user) {
-    const downloads = process.env.CAMOFOX_DOWNLOADS_DIR || path.join(USER_DIR, "camofox", "downloads");
-    const traces = process.env.CAMOFOX_TRACES_DIR || path.join(USER_DIR, "camofox", "traces");
-    const cookies = process.env.CAMOFOX_COOKIES_DIR || path.join(USER_DIR, "camofox", "cookies");
+    const downloads = process.env.CAMOFOX_DOWNLOADS_DIR || path.join(CAMOFOX_DIR, "downloads");
+    const traces = process.env.CAMOFOX_TRACES_DIR || path.join(CAMOFOX_DIR, "traces");
+    const cookies = process.env.CAMOFOX_COOKIES_DIR || path.join(CAMOFOX_DIR, "cookies");
     return {
         profile: path.join(camofoxProfilesDir(), user),
         downloads: path.join(downloads, encodeURIComponent(user)),

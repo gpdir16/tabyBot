@@ -5,7 +5,7 @@ import { execFile } from "node:child_process";
 import { writeFileAtomic } from "../../atomic-file.js";
 import * as display from "../../computer/display.js";
 import { camofoxEnv, camofoxUser } from "../../computer/camofox-user.js";
-import { USER_DIR } from "../../paths.js";
+import { CAMOFOX_DIR, USER_DIR } from "../../paths.js";
 import { USER_OWNER, ownerOf, reconcile } from "../../computer/browser-tabs.js";
 import { isDockerRuntime } from "../../runtime.js";
 
@@ -46,7 +46,7 @@ export function camofoxBase() {
 }
 
 export function camofoxProfilesDir() {
-    return process.env.CAMOFOX_PROFILES_DIR || path.join(USER_DIR, "camofox", "profiles");
+    return process.env.CAMOFOX_PROFILES_DIR || path.join(CAMOFOX_DIR, "profiles");
 }
 
 export function ensureProfilePrefs(user) {
@@ -184,7 +184,7 @@ export function prepareAllProfiles() {
 }
 
 function tabSnapshotFile(user) {
-    return path.join(USER_DIR, "camofox", "last-tabs", `${user}.json`);
+    return path.join(CAMOFOX_DIR, "last-tabs", `${user}.json`);
 }
 
 export function readTabSnapshot(user) {

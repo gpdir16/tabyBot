@@ -1,6 +1,5 @@
 import fs from "node:fs";
-import path from "node:path";
-import { USER_DIR } from "../paths.js";
+import { GITHUB_COPILOT_AUTH_PATH } from "../paths.js";
 import { writeJsonAtomic } from "../atomic-file.js";
 import { sleep } from "./transport.js";
 
@@ -8,7 +7,7 @@ const CLIENT_ID = "Iv1.b507a08c87ecfe98";
 const DEVICE_CODE_URL = "https://github.com/login/device/code";
 const ACCESS_TOKEN_URL = "https://github.com/login/oauth/access_token";
 const COPILOT_TOKEN_URL = "https://api.github.com/copilot_internal/v2/token";
-const AUTH_FILE = path.join(USER_DIR, "github-copilot-auth.json");
+const AUTH_FILE = GITHUB_COPILOT_AUTH_PATH;
 const COPILOT_HEADERS = {
     "User-Agent": "GitHubCopilotChat/0.35.0",
     "Editor-Version": "vscode/1.107.0",

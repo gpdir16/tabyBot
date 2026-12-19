@@ -1,10 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { CODES_DIR, USER_DIR } from "./paths.js";
+import { AVATARS_DIR, CODES_DIR } from "./paths.js";
 import { writeFileAtomic } from "./atomic-file.js";
 
-const AVATARS_DIR = path.join(USER_DIR, "avatars");
 const PRESETS_DIR = path.join(CODES_DIR, "public", "assets", "avatars");
 const KEY_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);

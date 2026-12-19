@@ -6,11 +6,10 @@ import crypto from "node:crypto";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { readJsonFile, writeJsonAtomic } from "../../atomic-file.js";
-import { TRASH_DIR, TRASH_STORE_DIR, opError, pathSize, removePath, uniqueName } from "./files-base.js";
+import { TRASH_DIR, opError, pathSize, removePath, uniqueName } from "./files-base.js";
 
 const BLOCK = 512;
 const ARCHIVE_EXT = ".qtn";
-const INDEX_PATH = path.join(TRASH_DIR, "index.json");
 const EXTRACT_DIR = path.join(TRASH_DIR, "extract");
 const MAX_ITEMS = 100;
 const MAX_RESTORE = 100;
@@ -300,30 +299,30 @@ async function extractArchive(archivePath, destDir) {
     }
 }
 
-function ensureDirs() {
-    fs.mkdirSync(TRASH_STORE_DIR, { recursive: true, mode: 0o700 });
+function ensureDirs(trashDir = TRASH_DIR) {
+    fs.mkdirSync(path.join(trashDir, "store"), { recursive: true, mode: 0o700 });
 }
 
-function readIndex() {
-    const data = readJsonFile(INDEX_PATH, null);
+function readIndex(trashDir = TRASH_DIR) {
+    const data = readJsonFile(path.join(trashDir, "index.json"), null);
     const items = Array.isArray(data?.items) ? data.items.filter((it) => it && typeof it.id === "string" && typeof it.originalPath === "string") : [];
     return { items };
 }
 
-function writeIndex(index) {
-    ensureDirs();
-    writeJsonAtomic(INDEX_PATH, { items: index.items }, { mode: 0o600 });
+function writeIndex(index, trashDir = TRASH_DIR) {
+    ensureDirs(trashDir);
+    writeJsonAtomic(path.join(trashDir, "index.json"), { items: index.items }, { mode: 0o600 });
 }
 
-function archiveOf(entry) {
+function archiveOf(entry, trashDir = TRASH_DIR) {
     const name = String(entry.archive || `${entry.id}${ARCHIVE_EXT}`);
-    return path.join(TRASH_STORE_DIR, path.basename(name));
+    return path.join(trashDir, "store", path.basename(name));
 }
 
-export async function quarantineOne(fullPath, stat) {
-    ensureDirs();
+export async function quarantineOne(fullPath, stat, { trashDir = TRASH_DIR } = {}) {
+    ensureDirs(trashDir);
     const id = crypto.randomBytes(8).toString("hex");
-    const archivePath = path.join(TRASH_STORE_DIR, `${id}${ARCHIVE_EXT}`);
+    const archivePath = path.join(trashDir, "store", `${id}${ARCHIVE_EXT}`);
     const isDir = stat.isDirectory();
     const size = isDir ? pathSize(fullPath) : stat.size;
     let count = 1;
@@ -355,9 +354,9 @@ export async function quarantineOne(fullPath, stat) {
         deletedAt: new Date().toISOString(),
         archive: `${id}${ARCHIVE_EXT}`,
     };
-    const index = readIndex();
+    const index = readIndex(trashDir);
     index.items.push(entry);
-    writeIndex(index);
+    writeIndex(index, trashDir);
     return entry;
 }
 

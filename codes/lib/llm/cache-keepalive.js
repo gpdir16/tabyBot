@@ -1,12 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
-import { CONFIG_DIR, SESSION_DIR, USER_DIR } from "../paths.js";
+import { CONFIG_DIR, CACHE_KEEPALIVE_PATH, SESSION_DIR } from "../paths.js";
 import { readJsonFile, writeJsonAtomic } from "../atomic-file.js";
 import { getMergedProvider, loadUserConfig } from "../config-loader.js";
 import { cachedCacheReadRatio } from "./models.js";
 import { recordUsage } from "./usage-log.js";
 
-const STATS_FILE = path.join(USER_DIR, "cache-keepalive.json");
+const STATS_FILE = CACHE_KEEPALIVE_PATH;
 const PATTERN_FILE = path.join(CONFIG_DIR, "cache-keepalive-pattern.json");
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -123,7 +123,7 @@ function seedFromHistory(s) {
                 .filter((name) => /^s\d+\.json$/.test(name))
                 .sort();
         } catch {
-            continue; // 세션 파일이 없는 봇
+            continue;
         }
         let lastEnd = null;
         for (const name of files) {

@@ -1,12 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
-import { USER_DIR } from "../paths.js";
+import { CODEX_AUTH_PATH } from "../paths.js";
 import { writeJsonAtomic } from "../atomic-file.js";
 import { parseJwtClaims, sleep } from "./transport.js";
 
 const ISSUER = "https://auth.openai.com";
 const CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann";
-const AUTH_FILE = path.join(USER_DIR, "codex-auth.json");
+const AUTH_FILE = CODEX_AUTH_PATH;
 
 function extractAccountId(tokens) {
     const fromIdToken = tokens.id_token ? parseJwtClaims(tokens.id_token) : null;

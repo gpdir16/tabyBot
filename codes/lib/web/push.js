@@ -1,21 +1,33 @@
 import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
-import { USER_DIR } from "../paths.js";
-import { writeJsonAtomic } from "../atomic-file.js";
+import { WEB_PUSH_PATH } from "../paths.js";
+import { readJsonFile, writeJsonAtomic } from "../atomic-file.js";
 import { getConversationMeta } from "./conversations.js";
 import { getAgent, getAgentByUuid } from "../agents-store.js";
 import { getGroup } from "../groups-store.js";
 
-const DIR = path.join(USER_DIR, "web-push");
-const KEYS_FILE = path.join(DIR, "vapid.json");
-const SUBS_DIR = path.join(DIR, "subs");
-
+const PUSH_FILE = WEB_PUSH_PATH;
 const FOREGROUND_TTL_MS = 45_000;
 const foreground = new Map();
 
-function ensureDir(dir) {
-    fs.mkdirSync(dir, { recursive: true });
+function defaultStore() {
+    return { version: 1, updatedAt: null, vapid: null, subscriptions: [] };
+}
+
+function readStore() {
+    const raw = readJsonFile(PUSH_FILE, null, { label: "web-push" });
+    if (!raw || typeof raw !== "object") return defaultStore();
+    return {
+        version: 1,
+        updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : null,
+        vapid: raw.vapid && typeof raw.vapid === "object" ? raw.vapid : null,
+        subscriptions: Array.isArray(raw.subscriptions) ? raw.subscriptions.filter(isValidSub) : [],
+    };
+}
+
+function writeStore(store) {
+    store.version = 1;
+    store.updatedAt = new Date().toISOString();
+    writeJsonAtomic(PUSH_FILE, store, { mode: 0o600 });
 }
 
 function generateVapidKeys() {
@@ -28,33 +40,15 @@ function generateVapidKeys() {
 let webpush;
 
 function loadKeys() {
-    try {
-        const raw = JSON.parse(fs.readFileSync(KEYS_FILE, "utf8"));
-        if (raw?.publicKey && raw?.privateKey) return raw;
-    } catch {
-        // 없거나 깨졌으면 새로 만든다
-    }
-    ensureDir(DIR);
-    const keys = generateVapidKeys();
-    writeJsonAtomic(KEYS_FILE, keys, { mode: 0o600 });
-    return keys;
-}
-
-function subPath(endpoint) {
-    const hash = crypto.createHash("sha256").update(String(endpoint)).digest("hex").slice(0, 24);
-    return path.join(SUBS_DIR, `${hash}.json`);
+    const store = readStore();
+    if (store.vapid?.publicKey && store.vapid?.privateKey) return store.vapid;
+    store.vapid = generateVapidKeys();
+    writeStore(store);
+    return store.vapid;
 }
 
 function subLabel(endpoint) {
     return crypto.createHash("sha256").update(String(endpoint)).digest("hex").slice(0, 8);
-}
-
-function subFiles() {
-    try {
-        return fs.readdirSync(SUBS_DIR).filter((f) => f.endsWith(".json"));
-    } catch {
-        return []; // 구독이 하나도 없음
-    }
 }
 
 function isValidSub(sub) {
@@ -67,51 +61,44 @@ export function getVapidPublicKey() {
 
 export function saveSubscription(sub) {
     if (!isValidSub(sub)) return false;
-    ensureDir(SUBS_DIR);
+    const store = readStore();
+    if (!store.vapid?.publicKey || !store.vapid?.privateKey) store.vapid = generateVapidKeys();
     const deviceId = typeof sub.deviceId === "string" ? sub.deviceId.slice(0, 64) : "";
-    const file = subPath(sub.endpoint);
-    writeJsonAtomic(file, { endpoint: sub.endpoint, keys: sub.keys, ...(deviceId ? { deviceId } : {}) });
-    console.log(`[push] subscribe ${subLabel(sub.endpoint)}${deviceId ? ` device=${deviceId.slice(0, 8)}` : ""}`);
-    if (deviceId) dropOtherSubs(deviceId, file);
+    const next = {
+        endpoint: sub.endpoint,
+        keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth },
+        updatedAt: new Date().toISOString(),
+        ...(deviceId ? { deviceId } : {}),
+    };
+    store.subscriptions = store.subscriptions.filter((existing) => {
+        if (existing.endpoint === next.endpoint) return false;
+        if (deviceId && existing.deviceId === deviceId) {
+            console.log(`[push] dropped stale ${subLabel(existing.endpoint)} device=${deviceId.slice(0, 8)}`);
+            return false;
+        }
+        return true;
+    });
+    store.subscriptions.push(next);
+    writeStore(store);
+    console.log(`[push] subscribe ${subLabel(next.endpoint)}${deviceId ? ` device=${deviceId.slice(0, 8)}` : ""}`);
     return true;
 }
 
-function dropOtherSubs(deviceId, keepFile) {
-    for (const name of subFiles()) {
-        const file = path.join(SUBS_DIR, name);
-        if (file === keepFile) continue;
-        try {
-            if (JSON.parse(fs.readFileSync(file, "utf8"))?.deviceId !== deviceId) continue;
-        } catch {
-            continue; // 깨진 파일은 건드리지 않는다
-        }
-        try {
-            fs.unlinkSync(file);
-            console.log(`[push] dropped stale ${name.slice(0, 8)} device=${deviceId.slice(0, 8)}`);
-        } catch {
-            // 이미 없으면 무시
-        }
-    }
-}
-
 export function removeAllSubscriptions() {
-    for (const name of subFiles()) {
-        try {
-            fs.unlinkSync(path.join(SUBS_DIR, name));
-        } catch {
-            // 이미 없으면 무시
-        }
-    }
+    const store = readStore();
+    if (!store.subscriptions.length) return;
+    store.subscriptions = [];
+    writeStore(store);
 }
 
 export function removeSubscription(sub) {
     const endpoint = typeof sub === "string" ? sub : sub?.endpoint;
     if (!endpoint) return;
-    try {
-        fs.unlinkSync(subPath(endpoint));
-    } catch {
-        // 이미 없으면 무시
-    }
+    const store = readStore();
+    const next = store.subscriptions.filter((existing) => existing.endpoint !== endpoint);
+    if (next.length === store.subscriptions.length) return;
+    store.subscriptions = next;
+    writeStore(store);
 }
 
 export function setForeground(endpoint, clientId, visible) {
@@ -146,37 +133,22 @@ const STALE_MS = 30 * 24 * 60 * 60 * 1000;
 const LEGACY_STALE_MS = 24 * 60 * 60 * 1000;
 
 export function pruneStaleSubs() {
+    const store = readStore();
     const now = Date.now();
-    for (const name of subFiles()) {
-        const file = path.join(SUBS_DIR, name);
-        let legacy;
-        let age;
-        try {
-            legacy = !JSON.parse(fs.readFileSync(file, "utf8"))?.deviceId;
-            age = now - fs.statSync(file).mtimeMs;
-        } catch {
-            continue; // 읽을 수 없는 파일은 건드리지 않는다
-        }
-        if (age < (legacy ? LEGACY_STALE_MS : STALE_MS)) continue;
-        try {
-            fs.unlinkSync(file);
-            console.log(`[push] pruned ${name.slice(0, 8)} age=${Math.round(age / 3600000)}h${legacy ? " legacy" : ""}`);
-        } catch {
-            // 이미 없으면 무시
-        }
-    }
+    const kept = store.subscriptions.filter((sub) => {
+        const legacy = !sub.deviceId;
+        const age = now - (Date.parse(sub.updatedAt || "") || 0);
+        if (age < (legacy ? LEGACY_STALE_MS : STALE_MS)) return true;
+        console.log(`[push] pruned ${subLabel(sub.endpoint)} age=${Math.round(age / 3600000)}h${legacy ? " legacy" : ""}`);
+        return false;
+    });
+    if (kept.length === store.subscriptions.length) return;
+    store.subscriptions = kept;
+    writeStore(store);
 }
 
 function listSubs() {
-    return subFiles()
-        .map((f) => {
-            try {
-                return JSON.parse(fs.readFileSync(path.join(SUBS_DIR, f), "utf8"));
-            } catch {
-                return null;
-            }
-        })
-        .filter(isValidSub);
+    return readStore().subscriptions;
 }
 
 function eventTitle(event) {
