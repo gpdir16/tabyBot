@@ -4,7 +4,6 @@ import { camofoxUser, camofoxEnv } from "../computer/camofox-user.js";
 import { USER_DIR, agentWorkDir, resolveAgentPath } from "../paths.js";
 import { isDockerRuntime } from "../runtime.js";
 import { terminalCwdParamDescription, terminalRunDescription } from "../path-labels.js";
-import { commandTouchesSecretStore } from "../secrets/store.js";
 
 function truncate(text, maxChars) {
     if (!text || text.length <= maxChars) return text || "";
@@ -217,7 +216,6 @@ export function executeTerminalTool(name, args, { signal, secretEnv, agentId } =
 
     const command = args?.command?.trim();
     if (!command) return { error: "command is required" };
-    if (commandTouchesSecretStore(command)) return { error: "The secret vault files are off limits. Use {{secret:ID}} placeholders instead." };
 
     const cwd = resolveAgentPath(args?.cwd, agentId) || agentWorkDir(agentId);
     const env = camofoxEnv({ ...process.env, ...secretEnv, HOME: isDockerRuntime() ? USER_DIR : process.env.HOME || USER_DIR });

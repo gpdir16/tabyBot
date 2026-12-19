@@ -2,7 +2,6 @@ import fs from "node:fs";
 import { registerProducedFile, publicAttachment } from "../web/files.js";
 import { resolveExistingAgentPath } from "../paths.js";
 import { sendFileDescription } from "../path-labels.js";
-import { isSecretStorePath } from "../secrets/store.js";
 
 export const sendFileToolDefinitions = [
     {
@@ -27,7 +26,6 @@ export async function executeSendFileTool(_name, args, ctx = {}) {
     if (!raw) return { error: "path is required" };
     const filePath = resolveExistingAgentPath(raw, ctx.agentId);
     if (!filePath) return { error: "path is required" };
-    if (isSecretStorePath(filePath)) return { error: "The secret vault files are off limits. Use {{secret:ID}} placeholders instead." };
     if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
         return { error: `file not found: ${filePath}` };
     }

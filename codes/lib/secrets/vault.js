@@ -1,8 +1,8 @@
-import { getSecretValues, listSecrets } from "./store.js";
+import { getAllSecretValues, getSecretValues, listSecrets } from "./store.js";
 
 const PLACEHOLDER_RE = /\{\{secret:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\}\}/g;
 
-const INJECT_TOOLS = (name) => name === "xvfb_gui" || name === "file_patch" || name === "browser_type" || name.startsWith("mcp__");
+const STORED_PLACEHOLDER_TOOLS = new Set(["mcp_add", "mcp_update"]);
 
 export const placeholderFor = (id) => `{{secret:${id}}}`;
 
@@ -30,8 +30,7 @@ function walkStrings(value, fn, depth = 0) {
 }
 
 export function prepareToolSecrets(toolName, args) {
-    const isTerminal = toolName === "terminal_run";
-    if (!isTerminal && !INJECT_TOOLS(toolName)) return { args, env: null };
+    if (STORED_PLACEHOLDER_TOOLS.has(toolName)) return { args, env: null };
 
     const used = new Set();
     walkStrings(args, (s) => {
@@ -45,23 +44,29 @@ export function prepareToolSecrets(toolName, args) {
     if (missing.length)
         return { error: `Unknown secret: ${missing.join(", ")}. ${availableHint()}. Ask the user with secret_request if it is missing.` };
 
-    if (isTerminal) {
+    if (toolName === "terminal_run") {
         const env = {};
-        const command = String(args.command ?? "").replace(PLACEHOLDER_RE, (_, id) => {
+        const { command, ...rest } = args || {};
+        const filledCommand = String(command ?? "").replace(PLACEHOLDER_RE, (_, id) => {
             env[envNameFor(id)] = values.get(id);
             return `\${${envNameFor(id)}}`;
         });
-        return { args: { ...args, command }, env };
+        const filledRest = walkStrings(rest, (s) => s.replace(PLACEHOLDER_RE, (_, id) => values.get(id)));
+        return { args: { ...filledRest, command: filledCommand }, env: Object.keys(env).length ? env : null };
     }
     return { args: walkStrings(args, (s) => s.replace(PLACEHOLDER_RE, (_, id) => values.get(id))), env: null };
 }
 
 function variantsOf(value) {
-    const set = new Set([value, JSON.stringify(value).slice(1, -1), encodeURIComponent(value)]);
+    const set = new Set([value, JSON.stringify(value).slice(1, -1), encodeURIComponent(value), Buffer.from(value, "utf8").toString("hex")]);
     for (const raw of [value, `${value}\n`]) {
-        const b64 = Buffer.from(raw, "utf8").toString("base64");
+        const bytes = Buffer.from(raw, "utf8");
+        const b64 = bytes.toString("base64");
         set.add(b64);
         set.add(b64.replace(/=+$/, ""));
+        const b64url = bytes.toString("base64url");
+        set.add(b64url);
+        set.add(b64url.replace(/=+$/, ""));
     }
     return [...set].filter(Boolean);
 }
@@ -72,7 +77,7 @@ const boundaryRe = (v) => new RegExp(`(?<![\\p{L}\\p{N}])${v.replace(/[.*+?^${}(
 let compiled = { source: null, rules: [] };
 
 function rules() {
-    const source = getSecretValues();
+    const source = getAllSecretValues();
     if (compiled.source === source) return compiled.rules;
     const list = [];
     for (const { id, value } of source) {
@@ -83,7 +88,7 @@ function rules() {
     return list;
 }
 
-const PLACEHOLDER_SPLIT_RE = /(\{\{secret:[0-9a-f-]{36}\}\})/;
+const PLACEHOLDER_SPLIT_RE = /(\{\{secret:(?:provider-)?[0-9a-f-]{36}\}\})/;
 
 function redactPlain(text, list) {
     let out = text;

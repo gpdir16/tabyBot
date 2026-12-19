@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { APP_ROOT, CODES_DIR, USER_DIR, TRASH_DIR as SYSTEM_TRASH_DIR, resolveAgentPath } from "../../paths.js";
-import { isSecretStorePath } from "../../secrets/store.js";
 
 export const MAX_TEXT_BYTES = 1024 * 1024;
 export const MAX_WRITE_BYTES = 2 * 1024 * 1024;
@@ -64,7 +63,7 @@ export function resolveIncoming(rawPath) {
 }
 
 export function statOrNull(fullPath) {
-    if (!fullPath || isSecretStorePath(fullPath)) return null;
+    if (!fullPath) return null;
     try {
         return fs.statSync(fullPath);
     } catch {
@@ -135,7 +134,6 @@ function isTrashStorePath(resolved) {
 
 export function assertWritable(resolved, { allowProtected = false } = {}) {
     if (!resolved) throw opError("invalid_path");
-    if (isSecretStorePath(resolved)) throw opError("secret_path");
     if (isTrashStorePath(resolved)) throw opError("trash_path");
     const target = path.resolve(resolved);
     if (target === path.parse(target).root) throw opError("protected_path");

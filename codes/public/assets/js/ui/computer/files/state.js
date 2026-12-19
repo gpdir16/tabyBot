@@ -275,7 +275,7 @@
         if (code === "exists") return t("filesExists");
         if (code === "bad_name" || code === "empty_name") return t("filesBadName");
         if (code === "name_too_long") return t("filesBadName");
-        if (code === "protected_path" || code === "secret_path" || code === "trash_path") return t("filesProtected");
+        if (code === "protected_path" || code === "trash_path") return t("filesProtected");
         if (code === "permission_denied") return t("filesPermission");
         if (code === "no_space") return t("filesNoSpace");
         if (code === "into_self") return t("filesIntoItself");

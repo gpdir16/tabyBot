@@ -2,7 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { writeFileAtomic } from "../atomic-file.js";
 import { CODES_DIR, resolveAgentPath, agentWorkPath } from "../paths.js";
-import { isSecretStorePath } from "../secrets/store.js";
 
 const TEMPLATES_DIR = path.join(CODES_DIR, "skills", "visualization", "templates");
 const PLACEHOLDER = "/*__VIZ_CONFIG__*/ null; /*__VIZ_CONFIG__*/";
@@ -114,7 +113,6 @@ export function executeVizTool(name, args, ctx = {}) {
     const outRaw = args?.output?.trim();
     const outPath = outRaw ? resolveAgentPath(outRaw, ctx.agentId) : agentWorkPath(ctx.agentId, `viz-${Date.now()}.html`);
     if (!outPath) return { error: "invalid output path" };
-    if (isSecretStorePath(outPath)) return { error: "The secret vault files are off limits. Use {{secret:ID}} placeholders instead." };
 
     const validationError = !config || typeof config !== "object" ? "config must be an object" : VALIDATORS[template]?.(config);
     if (validationError) return { error: validationError };

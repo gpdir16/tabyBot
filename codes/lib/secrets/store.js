@@ -1,7 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
-import path from "node:path";
-import { SECRETS_PATH, SECRET_KEY_PATH, SYSTEM_SECRETS_DIR } from "../paths.js";
+import { SECRETS_PATH, SECRET_KEY_PATH } from "../paths.js";
 import { readJsonFile, writeFileAtomic, writeJsonAtomic } from "../atomic-file.js";
 
 const SECRETS_FILE = SECRETS_PATH;
@@ -151,20 +150,31 @@ export function deleteSecret(id) {
 
 let valuesCache = null;
 
-export function getSecretValues() {
+function decryptedValues() {
     if (valuesCache) return valuesCache;
-    const out = [];
+    const visible = [];
+    const all = [];
     for (const [id, e] of Object.entries(readStore().secrets)) {
-        if (!isPublicEntry(e)) continue;
         try {
             const value = decrypt(e);
-            if (value) out.push({ id, name: e.name || "", value });
+            if (!value) continue;
+            const entry = { id, name: e.name || "", value };
+            all.push(entry);
+            if (isPublicEntry(e)) visible.push(entry);
         } catch (err) {
             console.error(`tabyBot: cannot decrypt secret ${id}:`, err?.message || err);
         }
     }
-    valuesCache = out;
-    return out;
+    valuesCache = { visible, all };
+    return valuesCache;
+}
+
+export function getSecretValues() {
+    return decryptedValues().visible;
+}
+
+export function getAllSecretValues() {
+    return decryptedValues().all;
 }
 
 export function createInternalSecret(value) {
@@ -204,30 +214,4 @@ export function deleteInternalSecret(id) {
     delete store.secrets[id];
     writeStore(store);
     return true;
-}
-
-export function isSecretStorePath(resolvedPath) {
-    if (!resolvedPath) return false;
-    const p = path.resolve(resolvedPath);
-    const root = path.resolve(SYSTEM_SECRETS_DIR);
-    const inside = (candidate) => candidate === root || candidate.startsWith(`${root}${path.sep}`);
-    if (inside(p) || p === SECRETS_FILE || p === SECRET_KEY_FILE) return true;
-    let current = p;
-    while (current && current !== path.dirname(current)) {
-        try {
-            if (inside(fs.realpathSync(current))) return true;
-            return false;
-        } catch {
-            current = path.dirname(current);
-        }
-    }
-    return false;
-}
-
-export function commandTouchesSecretStore(command) {
-    const text = String(command || "");
-    if (text.includes(SYSTEM_SECRETS_DIR)) return true;
-    return /(?:^|[/\s'"`])(?:secrets\.json|secret-key|web-auth\.json|web-push\.json|codex-auth\.json|grok-auth\.json|github-copilot-auth\.json)(?:$|[\s'"`;|&)])/.test(
-        text,
-    );
 }
