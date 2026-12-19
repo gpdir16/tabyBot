@@ -1,9 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
-import { USER_DIR } from "../paths.js";
+import { DREAMS_DIR as SYSTEM_DREAMS_DIR } from "../paths.js";
 import { writeJsonAtomic } from "../atomic-file.js";
 
-const DREAMS_DIR = path.join(USER_DIR, "dreams");
+export const DREAMS_DIR = SYSTEM_DREAMS_DIR;
 const DREAMS_DIARY_PATH = path.join(DREAMS_DIR, "DREAMS.md");
 const STATE_PATH = path.join(DREAMS_DIR, "state.json");
 const STATE_VERSION = 1;
@@ -15,6 +15,7 @@ function defaultState() {
         ingested: {},
         reviews: {},
         routineWatch: {},
+        skillCursor: "",
     };
 }
 
@@ -28,6 +29,7 @@ export function loadDreamingState() {
             ingested: raw?.ingested || {},
             reviews: raw?.reviews || {},
             routineWatch: raw?.routineWatch || {},
+            skillCursor: typeof raw?.skillCursor === "string" ? raw.skillCursor : "",
         };
     } catch (err) {
         console.error("tabyBot: invalid dreaming state.json:", err?.message || err);
@@ -44,11 +46,6 @@ export function saveDreamingState(state) {
         for (const k of keys) if (!keep.has(k)) delete state.ingested[k];
     }
     writeJsonAtomic(STATE_PATH, state);
-}
-
-export function dreamBackupDir(now = new Date()) {
-    const stamp = now.toISOString().replace(/[:.]/g, "-");
-    return path.join(DREAMS_DIR, "backups", stamp);
 }
 
 export function appendDreamDiary(entry) {

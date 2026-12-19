@@ -1,20 +1,25 @@
 import fs from "node:fs";
 import path from "node:path";
-import { SESSION_DIR, USER_DIR } from "../paths.js";
+import { SESSION_DIR, SHARED_MEMORY_PATH, SKILLS_DIR as USER_SKILLS_DIR } from "../paths.js";
 import { agentBackgroundEnabled, agentMemoryPath, listAgents } from "../agents-store.js";
 import { extractSessionTextLines } from "../agent/chat-history.js";
 import { createLlmClient } from "../llm/client.js";
 import { readJsonFile, writeFileAtomic } from "../atomic-file.js";
 import { getDreamingConfig } from "../self-improvement.js";
-import { appendDreamDiary, dreamBackupDir, loadDreamingState, saveDreamingState } from "./state.js";
-
-const MEMORY_PATH = path.join(USER_DIR, "memory.md");
+import { defaultTimeZone, isValidTimeZone } from "../scheduling/time.js";
+import { localDateKey, takeDailySnapshot } from "./backup.js";
+import { applySkillOps, buildSkillPrompt, describeSkillOp, removeOrphanSkillDirs } from "./skills.js";
+import { appendDreamDiary, loadDreamingState, saveDreamingState } from "./state.js";
 
 const PER_FILE_CHAR_CAP = 6000;
 const TOTAL_CHAR_CAP = 24000;
 const MEMORY_INPUT_CAP = 40000;
 const AGENT_MEMORY_INPUT_CAP = 20000;
 const MAX_SESSION_FILES = 200;
+const MAX_CLEANUP_DEFAULT = 10;
+const ROUTINE_WATCH_STALE_MS = 14 * 24 * 3600 * 1000;
+const ROUTINE_PROMOTE_DAYS = 3;
+const ROUTINE_PROMOTE_CAP = 2;
 
 function sweptAgents() {
     return listAgents().filter(agentBackgroundEnabled);
@@ -27,6 +32,18 @@ function readText(filePath, cap) {
     } catch {
         return "";
     }
+}
+
+function readFull(filePath) {
+    try {
+        return fs.readFileSync(filePath, "utf8");
+    } catch {
+        return "";
+    }
+}
+
+function truncate(text, cap) {
+    return text.length > cap ? `${text.slice(0, cap)}\n\n...[truncated]...` : text;
 }
 
 function collectCandidates(state) {
@@ -66,10 +83,10 @@ function collectCandidates(state) {
             for (const line of fresh) {
                 const len = line.text.length + 40;
                 if (len > PER_FILE_CHAR_CAP) {
-                    consumed += 1; // 초대형 붙여넣기 줄은 영구 스킵
+                    consumed += 1;
                     continue;
                 }
-                if (totalChars + len > TOTAL_CHAR_CAP) break; // 캡 초과분은 다음 스윕으로 미룬다
+                if (totalChars + len > TOTAL_CHAR_CAP) break;
                 candidates.push({
                     agent: agent.id,
                     agentName: agent.name,
@@ -89,50 +106,80 @@ function collectCandidates(state) {
     return { candidates, scannedFiles };
 }
 
-const DEEP_SYSTEM = `You are the memory consolidation pass of a personal AI assistant. This is a "dream" sweep that runs on a schedule, outside any live conversation.
-
-You receive:
-1. CURRENT MEMORY: the durable memory files injected into every future session: one shared file for basic user facts, plus one private file per bot.
-2. CANDIDATES: conversation lines produced since the last sweep (user and assistant messages only).
-
-Decide which candidates deserve durable memory, then return a JSON object:
-{"ops":[{"op":"add"|"replace"|"remove","target":"shared"|"<agentId>","section":"<heading without ##>","find":"<exact existing substring>","text":"declarative fact","reason":"why"}],"routines":[{"target":"<agentId>","key":"<slug>","text":"<activity>, usually around <HH:MM> local","day":"<YYYY-MM-DD of that candidate>"}],"summary":"<one line>"}
-
-Rules:
-- Promote only what still matters in a week: stable user facts, preferences, corrections, decisions, durable project context. Skip small talk, one-off task details, anything secret-shaped.
-- Write declarative facts ("User prefers concise replies"), never self-instructions ("Always reply concisely").
-- target "shared" is for basic user facts every bot needs (school, region, occupation, stable communication preferences). A bot's own id targets that bot's private memory (its domain, holdings, watchlists, decisions).
-- Prefer replace/remove over add when a candidate refines or contradicts an existing entry. Merge near-duplicates instead of stacking them.
-- Routines are recurring time-anchored user patterns ("studies Japanese around 21:00"). There are two paths:
-  - If the user explicitly stated it as a routine, "add" it under "## Routines" of the observing bot's memory (never "shared", or every bot would nudge it). Format: "- <activity>, usually around <HH:MM> local".
-  - If you only OBSERVED it in candidates, do NOT write memory. Emit it in the top-level "routines" array instead. Sightings accumulate across sweeps and auto-promote after 3 separate days.
-- Remove "## Routines" entries the user clearly dropped.
-- "add" appends "- <text>" under the "## <section>" heading (created if missing). "replace" and "remove" require "find": a substring that occurs EXACTLY ONCE in the target file. Copy it verbatim from CURRENT MEMORY.
-- Never touch the "## Setup" section.
-- At most {{MAX_OPS}} ops. Zero ops is a valid, common result. Do not invent memories to justify the run.
-- Respond with JSON only. No prose, no code fences.`;
-
-function formatMemorySections() {
-    const parts = [`### target "shared" (memory.md)\n\n${readText(MEMORY_PATH, MEMORY_INPUT_CAP) || "(empty)"}`];
+function memoryTargets() {
+    const targets = [{ target: "shared", label: "memory.md", filePath: SHARED_MEMORY_PATH, cap: MEMORY_INPUT_CAP }];
     for (const agent of sweptAgents()) {
-        const body = readText(agentMemoryPath(agent.id), AGENT_MEMORY_INPUT_CAP) || "(empty)";
-        parts.push(`### target "${agent.id}" (${agent.name} private memory)\n\n${body}`);
+        targets.push({
+            target: agent.id,
+            label: `${agent.id}/memory.md`,
+            filePath: agentMemoryPath(agent.id),
+            cap: AGENT_MEMORY_INPUT_CAP,
+        });
+    }
+    return targets;
+}
+
+function formatMemorySections(targets) {
+    const parts = [];
+    for (const t of targets) {
+        const body = truncate(readFull(t.filePath), t.cap) || "(empty)";
+        const heading =
+            t.target === "shared" ? `### target "shared" (file "memory.md")` : `### target "${t.target}" (private memory, file "memory.md")`;
+        parts.push(`${heading}\n\n${body}`);
     }
     return parts.join("\n\n");
 }
 
 function formatCandidates(candidates) {
+    if (!candidates.length) return "(none)";
     return candidates.map((c, i) => `#${i + 1} [${c.agentName}/${c.session} ${c.at || ""}] ${c.role}: ${c.text}`).join("\n\n");
 }
 
-function parseDecision(text) {
+const DEEP_SYSTEM = `You are the memory and skill maintenance pass of a personal AI assistant. This is a "dream" sweep that runs on a schedule, outside any live conversation.
+
+You receive:
+1. CURRENT MEMORY: the durable memory files injected into future sessions: one shared file for basic user facts and one private memory.md per agent.
+2. SKILLS: the user's skills. Each entry has the slug, last update date, and description. The full text of some skills is included this run, rotating across runs.
+3. CANDIDATES: conversation lines produced since the last sweep (user and assistant messages only). This can be empty.
+
+Maintain memory and skills: keep what matters, remove what no longer matters, and merge duplicates. Return a JSON object:
+{"ops":[{"op":"add"|"replace"|"remove","target":"shared"|"<agentId>","section":"<heading without ##>","find":"<exact existing substring>","text":"declarative fact","reason":"why"}],"skillOps":[{"op":"remove"|"replace"|"append","skill":"<slug>","find":"<exact existing substring for replace>","text":"...","reason":"why"}],"routines":[{"target":"<agentId>","key":"<slug>","text":"<activity>, usually around <HH:MM> local","day":"<YYYY-MM-DD of that candidate>"}],"summary":"<one line>"}
+
+Adding:
+- Promote only what still matters in a week: stable user facts, preferences, corrections, decisions, durable project context. Skip small talk, one-off task details, anything secret-shaped.
+- Write declarative facts ("User prefers concise replies"), never self-instructions ("Always reply concisely").
+- target "shared" is for basic user facts every agent needs (school, region, occupation, stable communication preferences). An agent's own id targets that agent's private memory (its domain, holdings, watchlists, decisions).
+- Routines are recurring time-anchored user patterns ("studies Japanese around 21:00"). If the user explicitly stated it as a routine, "add" it under "## Routines" of the observing agent's memory (never "shared", or every agent would nudge it). Format: "- <activity>, usually around <HH:MM> local". If you only OBSERVED it in candidates, do NOT write memory; emit it in "routines" instead. Sightings accumulate across sweeps and auto-promote after 3 separate days. Remove "## Routines" entries the user clearly dropped.
+
+Cleaning (do this even when CANDIDATES is empty):
+- Remove or replace entries that are no longer valid or needed: finished one-off tasks and their paths, bookings and links; dates or deadlines that have passed and no longer matter; items superseded or contradicted by a newer entry; duplicated entries; details of past events that no longer affect future conversation; skills that are no longer used or overlap another skill.
+- Keep stable user facts, preferences, corrections, ongoing commitments and future deadlines, and decisions whose reason would be costly to rediscover.
+- Use replace or remove instead of adding a second copy. Merge near-duplicates into one entry. Prefer the existing wording when it is still accurate.
+- A skill's "replace" needs "find" occurring exactly once in its SKILL.md; "append" adds text at the end; "remove" deletes the skill folder. To merge two skills, append or replace into one and remove the other. Edit only user skills shown in SKILLS; never edit built-in or shared skills.
+- "add" appends "- <text>" under the "## <section>" heading (created if missing). "replace" and "remove" require "find": a substring that occurs EXACTLY ONCE in the target file. Copy it verbatim from CURRENT MEMORY.
+- Never touch the "## Setup" section.
+
+Limits:
+- At most {{MAX_ADDS}} add ops. At most {{MAX_CLEANUPS}} cleanup ops in total (memory replace/remove plus all skillOps). Ops beyond a limit are rejected.
+- Zero ops is a valid, common result. Do not invent memories to justify the run.
+- Respond with JSON only. No prose, no code fences.`;
+
+const CLEANUP_SYSTEM = `You are cleaning the part of a memory file that was cut off by the normal prompt window. Return a JSON object:
+{"ops":[{"op":"replace"|"remove","target":"<target>","find":"<exact substring occurring once below>","text":"replacement text for replace","reason":"why"}]}
+
+Remove or replace entries that are no longer valid or needed: finished one-off tasks and their paths, bookings and links; dates or deadlines that have passed and no longer matter; items superseded or contradicted by a newer entry; duplicated entries; details of past events that no longer affect future conversation.
+Keep stable user facts, preferences, corrections, ongoing commitments and future deadlines, and decisions whose reason would be costly to rediscover.
+Never touch the "## Setup" section. Do not add facts. Zero ops is a valid result. Respond with JSON only.`;
+
+export function parseDecision(text) {
     const trimmed = String(text || "").trim();
     const start = trimmed.indexOf("{");
     const end = trimmed.lastIndexOf("}");
-    if (start === -1 || end <= start) throw new Error("no JSON object in consolidation reply");
+    if (start === -1 || end <= start) throw new Error("no JSON object in maintenance reply");
     const parsed = JSON.parse(trimmed.slice(start, end + 1));
     return {
         ops: Array.isArray(parsed?.ops) ? parsed.ops : [],
+        skillOps: Array.isArray(parsed?.skillOps) ? parsed.skillOps : [],
         routines: Array.isArray(parsed?.routines) ? parsed.routines : [],
         summary: typeof parsed?.summary === "string" ? parsed.summary : "",
     };
@@ -210,12 +257,17 @@ function applyRemove(content, find) {
     return lines.join("\n").replace(/\n{3,}/g, "\n\n");
 }
 
-function validateOp(op, agentsById) {
+export function resolveTarget(op, targets) {
+    const target = String(op?.target || "shared");
+    if (op?.file) return null;
+    return targets.find((t) => t.target === target) || null;
+}
+
+export function validateOp(op, targets) {
     if (!op || typeof op !== "object") return "not an object";
     const kind = String(op.op || "");
     if (!["add", "replace", "remove"].includes(kind)) return `unknown op: ${kind}`;
-    const target = String(op.target || "shared");
-    if (target !== "shared" && !agentsById.has(target)) return `unknown target: ${target}`;
+    if (!resolveTarget(op, targets)) return "unknown target";
     if (kind === "add") {
         if (!String(op.text || "").trim()) return "add needs text";
         if (normalizeSectionName(op.section).toLowerCase() === "setup") return "Setup section is off-limits";
@@ -226,23 +278,9 @@ function validateOp(op, agentsById) {
     return null;
 }
 
-function targetFileFor(target) {
-    if (target === "shared") return { filePath: MEMORY_PATH, label: "memory.md" };
-    return { filePath: agentMemoryPath(target), label: `${target}.memory.md` };
-}
-
-function backupOnce(backupDir, filePath, label, done) {
-    if (done.has(filePath) || !fs.existsSync(filePath)) return;
-    fs.mkdirSync(backupDir, { recursive: true });
-    fs.copyFileSync(filePath, path.join(backupDir, label));
-    done.add(filePath);
-}
-
-function applyOps(ops, { maxOps, backupDir, resolveTarget = targetFileFor } = {}) {
-    const agentsById = new Map(sweptAgents().map((a) => [a.id, a]));
+export function applyOps(ops, { maxOps, targets }) {
     const results = [];
     const contents = new Map();
-    const backedUp = new Set();
     let applied = 0;
 
     const loadContent = (filePath) => {
@@ -250,19 +288,18 @@ function applyOps(ops, { maxOps, backupDir, resolveTarget = targetFileFor } = {}
         return contents.get(filePath);
     };
 
-    for (const op of ops) {
+    for (const op of Array.isArray(ops) ? ops : []) {
         if (applied >= maxOps) {
             results.push({ op, ok: false, detail: `over per-run cap (${maxOps})` });
             continue;
         }
-        const invalid = validateOp(op, agentsById);
+        const invalid = validateOp(op, targets);
         if (invalid) {
             results.push({ op, ok: false, detail: invalid });
             continue;
         }
-        const target = String(op.target || "shared");
-        const { filePath, label } = resolveTarget(target);
-        const content = loadContent(filePath);
+        const target = resolveTarget(op, targets);
+        const content = loadContent(target.filePath);
         const findIdx = op.find ? content.indexOf(String(op.find)) : -1;
         if (op.find && findIdx !== -1 && insideSetupSection(content, findIdx)) {
             results.push({ op, ok: false, detail: "find lands inside ## Setup" });
@@ -271,28 +308,91 @@ function applyOps(ops, { maxOps, backupDir, resolveTarget = targetFileFor } = {}
 
         let next = null;
         if (op.op === "add") next = applyAdd(content, String(op.section || "General"), op.text);
-        else if (op.op === "replace") next = applyReplace(content, String(op.find), op.text);
-        else next = applyRemove(content, String(op.find));
+        else if (op.op === "replace") next = applyReplace(content, op.find, op.text);
+        else next = applyRemove(content, op.find);
 
         if (next === null || next === content) {
             results.push({ op, ok: false, detail: "find not unique or not found" });
             continue;
         }
-        contents.set(filePath, next);
-        backupOnce(backupDir, filePath, label, backedUp);
-        writeFileAtomic(filePath, next);
+        contents.set(target.filePath, next);
+        writeFileAtomic(target.filePath, next);
         applied += 1;
-        results.push({ op, ok: true, detail: label });
+        results.push({ op, ok: true, detail: target.label });
     }
 
     return results;
 }
 
-const ROUTINE_WATCH_STALE_MS = 14 * 24 * 3600 * 1000;
-const ROUTINE_PROMOTE_DAYS = 3;
-const ROUTINE_PROMOTE_CAP = 2;
+function splitSections(text) {
+    const starts = [...text.matchAll(/^##\s/gm)].map((match) => match.index);
+    if (!starts.length) return [{ start: 0, end: text.length }];
+    const out = [];
+    if (starts[0] > 0) out.push({ start: 0, end: starts[0] });
+    for (let i = 0; i < starts.length; i++) {
+        out.push({ start: starts[i], end: i + 1 < starts.length ? starts[i + 1] : text.length });
+    }
+    return out;
+}
 
-function accumulateRoutines(routines, state, { backupDir, diary = [] } = {}) {
+function splitByLines(text, cap) {
+    const out = [];
+    let current = "";
+    for (const line of text.split("\n")) {
+        const next = current ? `${current}\n${line}` : line;
+        if (next.length > cap && current) {
+            out.push(current);
+            current = line;
+        } else {
+            current = next;
+        }
+        while (current.length > cap) {
+            out.push(current.slice(0, cap));
+            current = current.slice(cap);
+        }
+    }
+    if (current) out.push(current);
+    return out;
+}
+
+export function tailChunks(content, cap) {
+    const text = String(content || "");
+    if (!text || !(cap > 0) || text.length <= cap) return [];
+    const parts = [];
+    for (const bounds of splitSections(text)) {
+        if (bounds.end <= cap) continue;
+        const start = Math.max(bounds.start, cap);
+        parts.push(text.slice(start, bounds.end));
+    }
+    const chunks = [];
+    let current = "";
+    for (const part of parts) {
+        const pieces = part.length > cap ? splitByLines(part, cap) : [part];
+        for (const piece of pieces) {
+            if (!current) {
+                current = piece;
+                continue;
+            }
+            if (current.length + 1 + piece.length <= cap) {
+                current = `${current}\n${piece}`;
+                continue;
+            }
+            chunks.push(current);
+            current = piece;
+        }
+    }
+    if (current) chunks.push(current);
+    return chunks;
+}
+
+export function describeOp(op) {
+    const target = String(op.target || "shared");
+    const where = `${target}${op.section ? `/${op.section}` : ""}`;
+    const what = op.op === "add" ? `"${normalizeFactText(op.text).slice(0, 80)}"` : `"${String(op.find || "").slice(0, 60)}"`;
+    return `${op.op} on ${where} ${what}`;
+}
+
+function accumulateRoutines(routines, state, { diary = [], targets }) {
     state.routineWatch = state.routineWatch || {};
     const now = Date.now();
     const agents = new Set(sweptAgents().map((a) => a.id));
@@ -327,7 +427,7 @@ function accumulateRoutines(routines, state, { backupDir, diary = [] } = {}) {
             .trim()
             .toLowerCase();
         if (activity && memText.includes(activity)) {
-            delete state.routineWatch[watchKey]; // 이미 기억하고 있는 루틴
+            delete state.routineWatch[watchKey];
             continue;
         }
         promotions.push({
@@ -353,7 +453,7 @@ function accumulateRoutines(routines, state, { backupDir, diary = [] } = {}) {
     }
 
     for (const op of promotions.slice(0, ROUTINE_PROMOTE_CAP)) {
-        const results = applyOps([op], { maxOps: 1, backupDir });
+        const results = applyOps([op], { maxOps: 1, targets });
         const r = results[0];
         diary.push(
             `- ${r?.ok ? "promoted routine" : "routine rejected"} ${describeOp(r?.op || op)}${r?.ok ? "" : `: ${r?.detail || "apply failed"}`}`,
@@ -362,67 +462,151 @@ function accumulateRoutines(routines, state, { backupDir, diary = [] } = {}) {
     return promotions.length;
 }
 
-function describeOp(op) {
-    const target = String(op.target || "shared");
-    const what = op.op === "add" ? `"${normalizeFactText(op.text).slice(0, 80)}"` : `"${String(op.find || "").slice(0, 60)}"`;
-    return `${op.op} on ${target}${op.section ? `/${op.section}` : ""} ${what}`;
+async function cleanupTails({ llm, targets, today, budget, diary }) {
+    let applied = 0;
+    for (const target of targets) {
+        if (applied >= budget) break;
+        const full = readFull(target.filePath);
+        if (full.length <= target.cap) continue;
+        const chunks = tailChunks(full, target.cap);
+        for (const chunk of chunks) {
+            if (applied >= budget) break;
+            let response;
+            try {
+                response = await llm.complete({
+                    messages: [
+                        { role: "system", content: CLEANUP_SYSTEM },
+                        {
+                            role: "user",
+                            content: `Today: ${today}\nTarget "${target.target}"\n\n${chunk}\n\nReturn JSON only.`,
+                        },
+                    ],
+                    tool_choice: "none",
+                });
+            } catch (err) {
+                diary.push(`- tail cleanup call failed for ${target.label}: ${err?.message || err}`);
+                continue;
+            }
+            let decision;
+            try {
+                decision = parseDecision(response.choices?.[0]?.message?.content);
+            } catch (err) {
+                diary.push(`- tail cleanup parse failed for ${target.label}: ${err?.message || err}`);
+                continue;
+            }
+            const ops = decision.ops.filter((op) => op?.op === "replace" || op?.op === "remove").map((op) => ({ ...op, target: target.target }));
+            const results = applyOps(ops, { maxOps: budget - applied, targets });
+            for (const r of results) {
+                diary.push(`- tail ${r.ok ? "applied" : "rejected"} ${describeOp(r.op)}: ${r.ok ? r.detail : `rejected: ${r.detail}`}`);
+                if (r.ok) applied += 1;
+            }
+        }
+    }
+    return applied;
 }
 
 export async function runDreamSweep({ trigger = "cron" } = {}) {
     const cfg = getDreamingConfig();
-    const maxOps = Number.isFinite(cfg.maxOpsPerRun) ? cfg.maxOpsPerRun : 5;
+    const timeZone = isValidTimeZone(cfg.timezone) ? cfg.timezone : defaultTimeZone();
     const now = new Date();
+    const today = localDateKey(now, timeZone);
+    const maxAdds = Number.isFinite(cfg.maxOpsPerRun) ? cfg.maxOpsPerRun : 5;
+    const maxCleanups = Number.isFinite(cfg.maxCleanupPerRun) ? cfg.maxCleanupPerRun : MAX_CLEANUP_DEFAULT;
     const state = loadDreamingState();
-    const { candidates, scannedFiles } = collectCandidates(state);
-
     const diary = [`## ${now.toISOString()} sweep (${trigger})`];
-    diary.push(`- Scanned ${scannedFiles} session file(s) and found ${candidates.length} candidate line(s)`);
 
-    if (!candidates.length) {
-        state.lastSweepAt = now.toISOString();
-        saveDreamingState(state);
-        diary.push("- No new material; nothing to consolidate.");
-        appendDreamDiary(diary.join("\n"));
-        return { ok: true, candidates: 0, applied: 0 };
+    try {
+        const snapshot = await takeDailySnapshot({ timeZone, now });
+        diary.push(snapshot.skipped ? `- snapshot: already taken for ${snapshot.date}` : `- snapshot: ${snapshot.date} (${snapshot.copied} file(s))`);
+    } catch (err) {
+        diary.push(`- snapshot failed: ${err?.message || err}`);
     }
 
+    let orphans = [];
+    try {
+        orphans = await removeOrphanSkillDirs({ skillsDir: USER_SKILLS_DIR });
+    } catch (err) {
+        diary.push(`- orphan skill cleanup failed: ${err?.message || err}`);
+    }
+    for (const slug of orphans) diary.push(`- removed skill folder without SKILL.md: ${slug}`);
+
+    const { candidates, scannedFiles } = collectCandidates(state);
+    diary.push(`- Scanned ${scannedFiles} session file(s) and found ${candidates.length} candidate line(s)`);
+
+    const targets = memoryTargets();
+    const skills = buildSkillPrompt({ skillsDir: USER_SKILLS_DIR, cursor: String(state.skillCursor || "") });
+    const systemPrompt = DEEP_SYSTEM.replace("{{MAX_ADDS}}", String(maxAdds)).replace("{{MAX_CLEANUPS}}", String(maxCleanups));
+
+    let llm;
     let decision;
     try {
-        const llm = await createLlmClient();
+        llm = await createLlmClient();
         const response = await llm.complete({
             messages: [
-                { role: "system", content: DEEP_SYSTEM.replace("{{MAX_OPS}}", String(maxOps)) },
+                { role: "system", content: systemPrompt },
                 {
                     role: "user",
-                    content: `## CURRENT MEMORY\n\n${formatMemorySections()}\n\n## CANDIDATES\n\n${formatCandidates(candidates)}\n\nReturn JSON only.`,
+                    content: [
+                        `Today: ${today} (${timeZone})`,
+                        "",
+                        "## CURRENT MEMORY",
+                        "",
+                        formatMemorySections(targets),
+                        "",
+                        skills.text,
+                        "",
+                        "## CANDIDATES",
+                        "",
+                        formatCandidates(candidates),
+                        "",
+                        "Return JSON only.",
+                    ].join("\n"),
                 },
             ],
             tool_choice: "none",
         });
         decision = parseDecision(response.choices?.[0]?.message?.content);
     } catch (err) {
-        diary.push(`- Consolidation call failed: ${err?.message || err}. Will retry next sweep.`);
+        diary.push(`- Maintenance call failed: ${err?.message || err}. Will retry next sweep.`);
         appendDreamDiary(diary.join("\n"));
-        console.error("tabyBot: dream sweep consolidation failed:", err?.message || err);
+        console.error("tabyBot: dream sweep maintenance failed:", err?.message || err);
         return { ok: false, error: err?.message || String(err) };
     }
 
-    const backupDir = dreamBackupDir(now);
-    const results = applyOps(decision.ops, { maxOps, backupDir });
-    const applied = results.filter((r) => r.ok).length;
+    const addOps = decision.ops.filter((op) => op?.op === "add");
+    const cleanupOps = decision.ops.filter((op) => op?.op !== "add");
+    const addResults = applyOps(addOps, { maxOps: maxAdds, targets });
+    let cleanupLeft = maxCleanups;
+    const cleanupResults = applyOps(cleanupOps, { maxOps: cleanupLeft, targets });
+    cleanupLeft -= cleanupResults.filter((r) => r.ok).length;
+    const skillResults = await applySkillOps(decision.skillOps, { skillsDir: USER_SKILLS_DIR, maxOps: cleanupLeft });
+    cleanupLeft -= skillResults.filter((r) => r.ok).length;
 
-    for (const r of results) {
-        diary.push(
-            `- ${r.ok ? "applied" : "rejected"} ${describeOp(r.op)}: ${r.ok ? r.detail : `rejected: ${r.detail}`}${r.op?.reason ? ` (${r.op.reason})` : ""}`,
-        );
+    for (const r of [...addResults, ...cleanupResults]) {
+        diary.push(`- ${r.ok ? "applied" : "rejected"} ${describeOp(r.op)}: ${r.ok ? r.detail : `rejected: ${r.detail}`}`);
     }
-    accumulateRoutines(decision.routines, state, { backupDir, diary });
-    if (!results.length) diary.push("- Model returned no ops; nothing durable surfaced.");
+    for (const r of skillResults) {
+        diary.push(`- ${r.ok ? "applied" : "rejected"} ${describeSkillOp(r.op)}: ${r.ok ? r.detail : `rejected: ${r.detail}`}`);
+    }
+
+    let tailApplied = 0;
+    if (cleanupLeft > 0) {
+        tailApplied = await cleanupTails({ llm, targets, today, budget: cleanupLeft, diary });
+    }
+
+    accumulateRoutines(decision.routines, state, { diary, targets });
+    if (!decision.ops.length && !decision.skillOps.length) diary.push("- Model returned no ops.");
     if (decision.summary) diary.push(`- summary: ${decision.summary}`);
 
     state.lastSweepAt = now.toISOString();
+    state.skillCursor = skills.cursor;
     saveDreamingState(state);
     appendDreamDiary(diary.join("\n"));
-    console.log(`tabyBot: dream sweep done. ${candidates.length} candidates, ${applied} op(s) applied`);
-    return { ok: true, candidates: candidates.length, applied };
+
+    const applied = addResults.filter((r) => r.ok).length + cleanupResults.filter((r) => r.ok).length;
+    const skillApplied = skillResults.filter((r) => r.ok).length;
+    console.log(
+        `tabyBot: dream sweep done. ${candidates.length} candidates, ${applied} memory op(s), ${skillApplied} skill op(s), ${tailApplied} tail op(s)`,
+    );
+    return { ok: true, candidates: candidates.length, applied, skillApplied, tailApplied };
 }

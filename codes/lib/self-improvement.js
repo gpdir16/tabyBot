@@ -24,6 +24,7 @@ export function getDreamingConfig() {
         cron: strOr(user.cron, strOr(agent.cron, "0 4 * * *")),
         idleMin: numOr(user.idleMin, numOr(agent.idleMin, 30)),
         maxOpsPerRun: numOr(user.maxOpsPerRun, numOr(agent.maxOpsPerRun, 5)),
+        maxCleanupPerRun: numOr(user.maxCleanupPerRun, numOr(agent.maxCleanupPerRun, 10)),
         timezone: strOr(user.timezone, strOr(agent.timezone, strOr(userCfg.timezone, ""))),
     };
 }
@@ -57,6 +58,7 @@ const SI_FIELDS = {
         cron: "cron",
         idleMin: ["num", 0, 1440],
         maxOpsPerRun: ["int", 1, 50],
+        maxCleanupPerRun: ["int", 1, 50],
         timezone: "tz",
     },
     review: {

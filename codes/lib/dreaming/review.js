@@ -5,13 +5,15 @@ import { skillsDirPath } from "../path-labels.js";
 import { agentBackgroundEnabled, getAgentByUuid } from "../agents-store.js";
 import { loadChatHistory } from "../agent/chat-history.js";
 import { scheduleWork } from "../agent-queue.js";
-import { getReviewConfig } from "../self-improvement.js";
+import { getDreamingConfig, getReviewConfig } from "../self-improvement.js";
+import { defaultTimeZone, isValidTimeZone } from "../scheduling/time.js";
+import { takeDailySnapshot } from "./backup.js";
 import { loadDreamingState, saveDreamingState, appendDreamDiary } from "./state.js";
 import { trackTask } from "../web/tasks.js";
 
 const queued = new Set();
 
-function activeSessionFilePath(sessionKey) {
+function activeSessionInfo(sessionKey) {
     const agent = getAgentByUuid(sessionKey);
     if (!agent?.uuid) return null;
     const root = path.join(SESSION_DIR, agent.uuid);
@@ -19,18 +21,16 @@ function activeSessionFilePath(sessionKey) {
     try {
         const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
         const entry = manifest?.sessions?.find((s) => s.id === manifest.activeSessionId);
-        return entry?.file ? path.join(root, entry.file) : null;
+        return entry?.file ? { id: entry.id, file: path.join(root, entry.file) } : null;
     } catch {
         return null;
     }
 }
 
-function buildReviewPrompt({ sessionFile, agentName }) {
+function buildReviewPrompt({ sessionId, agentId, agentName }) {
     return `You are running a background self-improvement review. The user did not send this message and will never see your reply.
 
-A session by agent "${agentName}" just finished non-trivial work. Its full transcript is at:
-\`${sessionFile}\`
-(JSON: {turns: [{at, status, messages}]}). Focus on the most recent completed turn(s).
+A session by agent "${agentName}" just finished non-trivial work. Its full transcript is session \`${sessionId}\` (agent \`${agentId}\`). Call \`session_read\` with session \`${sessionId}\` and agentId \`${agentId}\` to read the turns (JSON turns with user/assistant messages). Focus on the most recent completed turn(s).
 
 Decide whether the session produced something reusable for future sessions:
 - a non-trivial technique or workflow that will recur
@@ -46,11 +46,18 @@ If nothing durable surfaced, change nothing. Either way, reply with ONLY __SILEN
 
 async function runSessionReview({ sessionKey, agentId }) {
     const agent = getAgentByUuid(sessionKey);
-    const sessionFile = activeSessionFilePath(sessionKey);
-    if (!agent || !sessionFile || !fs.existsSync(sessionFile)) return;
+    const session = activeSessionInfo(sessionKey);
+    if (!agent || !session || !fs.existsSync(session.file)) return;
+
+    try {
+        const cfg = getDreamingConfig();
+        await takeDailySnapshot({ timeZone: isValidTimeZone(cfg.timezone) ? cfg.timezone : defaultTimeZone() });
+    } catch (err) {
+        console.warn(`tabyBot: session review snapshot failed: ${err?.message || err}`);
+    }
 
     const { runAgent } = await import("../agent/loop.js");
-    const result = await runAgent(buildReviewPrompt({ sessionFile, agentName: agent.name || agentId }), {
+    const result = await runAgent(buildReviewPrompt({ sessionId: session.id, agentId, agentName: agent.name || agentId }), {
         chatId: sessionKey,
         sessionKey: `dream:review:${sessionKey}`,
         agentId,
@@ -64,7 +71,7 @@ async function runSessionReview({ sessionKey, agentId }) {
         appendDreamDiary(`## ${stamp} review (${agentId})\n- failed: ${result.errorDetail || result.error}`);
     } else {
         appendDreamDiary(
-            `## ${stamp} review (${agentId})\n- reviewed ${path.basename(sessionFile)}: ${result?.silent ? "no changes reported" : "completed"}`,
+            `## ${stamp} review (${agentId})\n- reviewed ${path.basename(session.file)}: ${result?.silent ? "no changes reported" : "completed"}`,
         );
     }
 }
