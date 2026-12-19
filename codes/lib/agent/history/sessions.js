@@ -1,5 +1,4 @@
 import path from "node:path";
-import { USER_DIR } from "../../paths.js";
 import { readJsonFile, writeJsonAtomic } from "../../atomic-file.js";
 import {
     conversationDir,
@@ -155,12 +154,11 @@ export function formatPastSessionsForPrompt(chatId) {
         .map((s) => {
             const data = readJsonFile(s.absolutePath, {});
             const turnCount = Array.isArray(data.turns) ? data.turns.length : 0;
-            const rel = path.relative(USER_DIR, s.absolutePath).split(path.sep).join("/");
             const parts = [`session ${s.id}`, `${turnCount} turns`];
             if (s.archiveReason === "context_compression") parts.push("archived before context compression");
             if (s.archiveReason === "manual_restart") parts.push("ended when the user restarted the session");
             if (s.closedAt) parts.push(`closed ${s.closedAt}`);
-            return `- \`${rel}\`: ${parts.join(", ")}`;
+            return `- ${parts.join(", ")}`;
         })
         .join("\n");
 }

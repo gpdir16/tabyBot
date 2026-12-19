@@ -1,5 +1,5 @@
 import { CODES_DIR, USER_DIR } from "../paths.js";
-import { memoryFilePath, mcpConfigPath, skillsDirPath } from "../path-labels.js";
+import { memoryFilePath, skillsDirPath } from "../path-labels.js";
 import { isDockerRuntime } from "../runtime.js";
 
 const PLACEHOLDER_RE = /\{\{([A-Z][A-Z0-9_]*)\}\}/g;
@@ -17,10 +17,9 @@ export function renderSystemPrompt(template, vars) {
 
 export function buildEnvironmentPromptVars() {
     const docker = isDockerRuntime();
-    const pathHint = `any absolute path, \`${USER_DIR}\`, or \`/tmp\``;
+    const pathHint = "your workspace or any accessible absolute path";
 
     return {
-        MCP_CONFIG_PATH: mcpConfigPath(),
         MEMORY_PATH: memoryFilePath(),
         SKILLS_DIR: skillsDirPath(),
         WORKSPACE_PATHS_HINT: pathHint,
@@ -41,11 +40,11 @@ export function buildFilesystemPromptBlock() {
         "",
         `| Path | Role |`,
         `|------|------|`,
-        `| \`${USER_DIR}\` | **Main home (default).** Configuration, memory, skills, MCP, todos, sessions, and **most work**. Default \`terminal_run\` cwd. Relative \`file_*\` paths resolve here. |`,
+        `| \`${USER_DIR}\` | User home and app data parent. Internal system files are managed through tools; you do not need to open them directly. |`,
         `| \`${CODES_DIR}\` | Shipped agent source and built-in skills (image; avoid editing). |`,
         `| \`/tmp\` | Ephemeral scratch. |`,
         "",
-        "**Path handling:** `file_read` and `file_patch` accept any absolute path accessible to the process. Relative paths resolve to the main home above.",
+        "**Path handling:** `file_read` and `file_patch` accept absolute paths when a task requires them. Relative paths and `terminal_run` default to the workspace path shown in the Workspace block.",
     ];
     return lines.join("\n");
 }

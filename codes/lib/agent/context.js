@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { CODES_DIR } from "../paths.js";
-import { readMemoryFile, readAgentMemoryFile, formatAgentMemoryFilesListForPrompt, agentMemoryFilePath, agentMemoryDirPath } from "../memory-file.js";
+import { CODES_DIR, agentWorkDir } from "../paths.js";
+import { readMemoryFile, readAgentMemoryFile, agentMemoryFilePath } from "../memory-file.js";
 import { firstAgent, formatPeerAgentsForPrompt, getAgent } from "../agents-store.js";
 import { loadAgentConfig, loadUserConfig } from "../config-loader.js";
 import { buildGenerationPolicyVars, normalizeContextTriggerPercent } from "../user-settings.js";
@@ -90,8 +90,7 @@ function buildSystemMessageContent({
         RUNTIME_INFO: buildRuntimeInfoLine({ ...rt, language: config.language }),
         MEMORY: truncateForPrompt(readMemoryFile(), { enabled: truncateMemory, maxChars: maxMemoryChars }),
         AGENT_MEMORY_PATH: agentMemoryFilePath(agentId),
-        AGENT_MEMORY_DIR: agentMemoryDirPath(agentId),
-        AGENT_MEMORY_FILES_LIST: formatAgentMemoryFilesListForPrompt(agentId),
+        AGENT_WORKSPACE_PATH: agentWorkDir(agentId),
         AGENT_IDENTITY: agentIdentityText(rt.agentId),
         AGENT_PERSONA: agentPersonaText(rt.agentId),
         AGENT_MEMORY: agentMemoryText(agentId, { enabled: truncateMemory, maxChars: maxMemoryChars }),

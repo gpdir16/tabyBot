@@ -7,7 +7,7 @@ export const VOLATILE_PROMPT_SECTIONS = [
     { key: "HIGH_SECURITY_POLICY", title: "High security mode" },
     { key: "SKILLS_LIST", title: "Available skills" },
     { key: "SECRETS_LIST", title: "Stored secrets" },
-    { key: "AGENT_MEMORY_FILES_LIST", title: "Bot memory topic files" },
+    { key: "AGENT_WORKSPACE_PATH", title: "Workspace" },
     { key: "AGENT_IDENTITY", title: "Current agent" },
     { key: "AGENT_PERSONA", title: "Persona" },
     { key: "PEER_AGENTS", title: "Other agents (this session)" },

@@ -19,8 +19,6 @@ const CONTEXT_LOCAL_KEYS = [
     "RUNTIME_INFO",
     "MEMORY",
     "AGENT_MEMORY_PATH",
-    "AGENT_MEMORY_DIR",
-    "AGENT_MEMORY_FILES_LIST",
     "AGENT_IDENTITY",
     "AGENT_PERSONA",
     "AGENT_MEMORY",
@@ -89,7 +87,7 @@ test("K4: 가변 절은 템플릿에서 고정 접두부 뒤에 모여 있다", 
 test("K2: 가변 절은 등록된 항목만 가변으로 취급된다", () => {
     // prompt-state는 VOLATILE_PROMPT_SECTIONS에 등록된 키만 base에 고정한다.
     const registered = new Set(VOLATILE_PROMPT_SECTIONS.map(({ key }) => key));
-    for (const key of ["FILESYSTEM_BLOCK", "AUTONOMY_LINE", "MCP_CONFIG_PATH", "WORKSPACE_PATHS_HINT", "MEMORY_PATH", "SKILLS_DIR"]) {
+    for (const key of ["FILESYSTEM_BLOCK", "AUTONOMY_LINE", "WORKSPACE_PATHS_HINT", "MEMORY_PATH", "SKILLS_DIR"]) {
         assert.equal(registered.has(key), false, `${key}는 경로/환경 값이라 가변이 아니어야 한다`);
     }
 });

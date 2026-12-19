@@ -177,9 +177,10 @@ test("sanitizeMessagesForApi: assistant 메시지에는 헤더가 없다", () =>
 
 test("sanitizeMessagesForApi: 첨부 파일 표기를 헤더에 넣는다", () => {
     const [out] = sanitizeMessagesForApi([
-        { role: "user", content: "봐", attachments: [{ name: "a.png", mime: "image/png", filePath: "/tmp/a.png", relPath: "x" }] },
+        { role: "user", content: "봐", attachments: [{ id: "abc123", name: "a.png", mime: "image/png", filePath: "/tmp/a.png", relPath: "x" }] },
     ]);
-    assert.match(out.content[0].text, /\[attached file: a\.png \(image\/png\) \/tmp\/a\.png\]/);
+    assert.match(out.content[0].text, /\[attached file: a\.png \(image\/png\) id=abc123\]/);
+    assert.equal(JSON.stringify(out).includes("/tmp/a.png"), false);
 });
 
 test("sanitizeMessagesForApi: 도구 호출의 ask 메타를 제거한다", () => {
