@@ -26,10 +26,10 @@ ENV CAMOFOX_HOST=127.0.0.1
 ENV CAMOFOX_PORT=9377
 ENV CAMOFOX_AUTH_MODE=disabled
 ENV CAMOFOX_HUMANIZE=true
-ENV CAMOFOX_PROFILES_DIR=/app/user/camofox/profiles
-ENV CAMOFOX_COOKIES_DIR=/app/user/camofox/cookies
-ENV CAMOFOX_DOWNLOADS_DIR=/app/user/camofox/downloads
-ENV CAMOFOX_TRACES_DIR=/app/user/camofox/traces
+ENV CAMOFOX_PROFILES_DIR=/app/user/system/camofox/profiles
+ENV CAMOFOX_COOKIES_DIR=/app/user/system/camofox/cookies
+ENV CAMOFOX_DOWNLOADS_DIR=/app/user/system/camofox/downloads
+ENV CAMOFOX_TRACES_DIR=/app/user/system/camofox/traces
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
