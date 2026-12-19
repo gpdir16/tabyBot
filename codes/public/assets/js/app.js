@@ -450,6 +450,40 @@
         return bs;
     }
 
+    async function checkMigrationGate(token) {
+        let acct;
+        try {
+            acct = await T.api.accountState();
+        } catch (err) {
+            if (err instanceof T.api.ApiError && err.status === 401) {
+                handleUnauthorized();
+                return true;
+            }
+            return false;
+        }
+        if (token !== bootToken) return true;
+        if (acct) state.state.account = acct;
+        if (acct?.hasAccount && !acct.authed) {
+            handleUnauthorized();
+            return true;
+        }
+        let migration;
+        try {
+            migration = await T.api.migrationState();
+        } catch (err) {
+            if (err instanceof T.api.ApiError && err.status === 401) {
+                handleUnauthorized();
+                return true;
+            }
+            return false;
+        }
+        if (token !== bootToken) return true;
+        T.migrationNotice?.apply?.(migration);
+        if (!migration?.needsMigration || !Array.isArray(migration.system) || !migration.system.length) return false;
+        T.onboarding.showMigration(migration);
+        return true;
+    }
+
     async function boot() {
         if (location.protocol === "file:") {
             enterOffline();
@@ -465,6 +499,8 @@
         const token = ++bootToken;
         adoptLegacySettingsPath();
         const pathBot = botUuidFromPath();
+        if (await checkMigrationGate(token)) return;
+        if (token !== bootToken) return;
 
         if (!booted && !painted && state.restoreSnapshot()) {
             painted = true;

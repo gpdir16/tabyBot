@@ -436,6 +436,17 @@
                 />
                 <path d="M14.5 7.5l2 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
             </symbol>
+            <symbol id="i-workspace" viewBox="0 0 24 24">
+                <rect x="4" y="7" width="16" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8" />
+                <path
+                    d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                />
+                <path d="M4 11.5h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            </symbol>
             <symbol id="i-restore" viewBox="0 0 24 24">
                 <path d="M4.5 10.5A8 8 0 1 1 6 15.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
                 <path d="M4.5 5.5v5h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
@@ -496,6 +507,8 @@
                                 <span id="hdrName"></span>
                             </div>
                         </header>
+
+                        <button type="button" id="migrationBanner" class="mig-banner" hidden></button>
 
                         <div id="scroller" class="space-scroll">
                             <div id="thread" class="thread"></div>
@@ -614,6 +627,7 @@
         <script src="assets/js/ui/settings/components.js"></script>
         <script src="assets/js/ui/settings/router.js"></script>
         <script src="assets/js/ui/settings/layout.js"></script>
+        <script src="assets/js/ui/settings/migration.js"></script>
         <script src="assets/js/ui/settings/general.js"></script>
         <script src="assets/js/ui/settings/generation.js"></script>
         <script src="assets/js/ui/settings/storage.js"></script>
@@ -650,11 +664,13 @@
         <script src="assets/js/ui/computer/terminal.js"></script>
         <script src="assets/js/ui/computer/main.js"></script>
         <script src="assets/js/ui/spaces/main.js"></script>
+        <script src="assets/js/ui/migration-notice.js"></script>
         <script src="assets/js/ui/search.js"></script>
         <script src="assets/js/ui/onboarding/auth.js"></script>
         <script src="assets/js/ui/onboarding/steps.js"></script>
         <script src="assets/js/ui/onboarding/models.js"></script>
         <script src="assets/js/ui/onboarding/wizard.js"></script>
+        <script src="assets/js/ui/onboarding/migration.js"></script>
         <script src="assets/js/app.js"></script>
     </body>
 </html>

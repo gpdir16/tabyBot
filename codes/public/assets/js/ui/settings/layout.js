@@ -8,6 +8,7 @@
     const NAV = [
         [
             { id: "general", label: "general", icon: "settings", color: "#8e8e93" },
+            { id: "migration", label: "migrationTab", icon: "workspace", color: "#ff9f0a" },
             { id: "generation", label: "generationPolicy", icon: "text-select", color: "#5e5ce6" },
             { id: "storage", label: "storageTab", icon: "disk", color: "#32ade6" },
             { id: "folders", label: "folders", icon: "folder", color: "#0a84ff" },
@@ -26,12 +27,14 @@
         ],
     ];
 
-    function navItem({ label, tile, onclick }) {
-        return T.h("button", { type: "button", class: "sp-item", onclick }, [
+    function navItem({ id, label, tile, onclick }) {
+        const button = T.h("button", { type: "button", class: "sp-item", dataset: id ? { settingsTab: id } : {}, onclick }, [
             tile,
             T.h("span", { class: "sp-item-label", text: label }),
             T.icon("chevron", "sp-item-chev"),
         ]);
+        if (id === "migration" && !T.migrationNotice?.needed?.()) button.hidden = true;
+        return button;
     }
 
     function buildNav(body, win) {
@@ -41,6 +44,7 @@
                 { class: "sp-nav-group" },
                 items.map((x) =>
                     navItem({
+                        id: x.id,
                         label: t(x.label),
                         tile: T.h("span", { class: "sp-tile sym", style: `--tile:${x.color}` }, [T.icon(x.icon)]),
                         onclick: () => win.open(`s.${x.id}`),

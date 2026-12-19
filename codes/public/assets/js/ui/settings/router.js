@@ -11,6 +11,7 @@
 
     const TABS = [
         "general",
+        "migration",
         "generation",
         "storage",
         "folders",

@@ -122,6 +122,9 @@
         accountLogoutAll: () => request("/api/account/logout-all", { method: "POST", json: {} }),
         accountUpdate: (b) => request("/api/account", { method: "PUT", json: b }),
 
+        migrationState: () => request("/api/migration/state"),
+        migrationApply: () => request("/api/migration/apply", { method: "POST", json: {} }),
+
         conversations: () => request("/api/conversations"),
         conversation: (id, opt = {}) => {
             const qs = new URLSearchParams();

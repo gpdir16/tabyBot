@@ -918,5 +918,28 @@
         openRouterPinFailed: "プロバイダー一覧を読み込めませんでした。",
         openRouterPinRetry: "再試行",
         openRouterPinUnavailable: "現在このモデルでは利用できません",
+        migrationTab: "ワークスペース",
+        migrationNotice: "ワークスペースの更新が必要です",
+        migrationNoticeRunning: "エージェントのワークスペースを移動中です",
+        migrationNoticeFailed: "ワークスペースの更新に失敗しました",
+        migrationNoticeConfig: "ワークスペースの更新には AI 設定が必要です",
+        migrationNoticeAction: "設定を開く",
+        migrationTitle: "ワークスペースの更新",
+        migrationDesc:
+            "各エージェントが以前のワークスペースのファイルを新しいワークスペースに移動します。更新待ちの間もアプリのほかの機能は使えます。",
+        migrationStart: "更新を開始",
+        migrationWaiting: "各エージェントがワークスペースのファイルを移動しています。",
+        migrationPending: "まだ移行が必要なエージェントのワークスペースがあります。",
+        migrationSystemFiles: "システムファイル",
+        migrationAgentWorkspaces: "エージェントのワークスペース",
+        migrationStatus: "状態",
+        migrationMoving: "移動中",
+        migrationFailure: "失敗",
+        migrationNothing: "更新が必要なワークスペースはありません。",
+        migrationConfigNeeded: "エージェントのワークスペースを移動する前に AI 設定を完了してください。",
+        migrationOpenAISettings: "AI 設定を開く",
+        migrationTaskFailed:
+            "AI API の呼び出しに失敗したため、一部のエージェントのワークスペースを移行できませんでした。AI 設定を確認して再試行してください。",
+        migrationFailed: "移行に失敗しました",
     };
 })(window.Taby);

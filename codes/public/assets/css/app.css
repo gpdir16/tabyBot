@@ -420,6 +420,17 @@ kbd {
     top: 7px;
     right: 11px;
 }
+.space.has-badge::after {
+    content: "";
+    position: absolute;
+    top: 7px;
+    right: 11px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 2px var(--grouped-bg);
+}
 
 .pane-dock {
     position: absolute;
@@ -3211,6 +3222,9 @@ select.td-input {
     touch-action: manipulation;
     transition: background-color 320ms var(--ease);
 }
+.sp-item[hidden] {
+    display: none;
+}
 .sp-item-label {
     flex: 1;
     min-width: 0;
@@ -3928,7 +3942,6 @@ select.td-input {
     flex-direction: column;
     gap: var(--sp-2);
 }
-/* 봇 아바타 색상 스와치 */
 .agent-colors {
     display: flex;
     align-items: center;
@@ -4562,6 +4575,55 @@ select.td-input {
 }
 .menu button.danger .icon {
     color: inherit;
+}
+
+.mig-banner {
+    position: absolute;
+    top: calc(var(--hdr-h) + 6px);
+    left: 50%;
+    z-index: 7;
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    max-width: calc(100% - 24px);
+    padding: 8px 14px;
+    border-radius: var(--radius-pill);
+    background: var(--glass);
+    box-shadow:
+        inset 0 0 0 var(--hairline) var(--glass-border),
+        inset 0 1px 0 var(--glass-shine),
+        0 4px 14px rgba(0, 0, 0, 0.16);
+    backdrop-filter: blur(var(--glass-blur)) saturate(1.6);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.6);
+    color: var(--text);
+    font: inherit;
+    font-size: var(--fs-s);
+    font-weight: 500;
+    line-height: 1.2;
+    transform: translateX(-50%);
+    cursor: pointer;
+}
+.mig-banner[hidden] {
+    display: none;
+}
+.mig-banner .icon {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    color: var(--accent);
+}
+.mig-banner-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.mig-banner-action {
+    flex: none;
+    color: var(--accent);
+    font-weight: 600;
+}
+#main.has-mig-banner #scroller {
+    padding-top: calc(var(--hdr-h) + 48px);
 }
 
 /* 시스템 알림: 화면 가운데 뜨는 경고창, 한 번에 하나만 표시한다. */
@@ -5228,10 +5290,6 @@ body.resizing {
     color: var(--text);
 }
 
-/* 봇 행: 메신저 대화 목록의 셀. 윗줄은 이름과 시각, 아랫줄은 미리보기와 안읽음 배지다.
-   데스크톱(macOS)은 선택된 행을 강조색으로 채우고, 호버로는 칠하지 않는다. */
-/* 대화 목록 셀: 64 높이, 48 아바타, 미리보기 한 줄.
-   구분선은 글자가 시작하는 자리부터 화면 끝까지만 긋는다(아바타 밑은 비운다). */
 .bot-row {
     display: flex;
     align-items: stretch;

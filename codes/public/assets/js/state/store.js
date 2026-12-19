@@ -1,4 +1,3 @@
-/* tabyBot 웹 클라이언트: 상태 저장소(구독/발행, 대화 캐시, 봇·폴더·할 일·설정). */
 ((T) => {
     "use strict";
 
@@ -6,14 +5,14 @@
     const C = T.stateCtx;
 
     const state = {
-        bootstrap: null, // GET /api/bootstrap 응답
-        settings: null, // GET /api/settings 응답
-        bots: [], // GET /api/agents 응답(메신저 라스터)
-        folders: [], // GET /api/agents 응답의 에이전트 폴더(순서 = 표시 순서)
-        groups: [], // GET /api/agents 응답의 그룹 대화방 { id, name, members:[에이전트 uuid] }
-        botQuery: "", // 봇 검색 필터
-        conversations: [], // 스레드 메타(봇 uuid + 스케줄 결과 등)
-        convs: new Map(), // uuid → { meta, loaded, turns, pending, live }
+        bootstrap: null,
+        settings: null,
+        bots: [],
+        folders: [],
+        groups: [],
+        botQuery: "",
+        conversations: [],
+        convs: new Map(),
         currentId: null,
         currentTodoId: null,
         todos: [],
@@ -79,7 +78,6 @@
         return state.currentId ? conv(state.currentId) : null;
     }
 
-    /* ── 봇(메신저 라스터) ─────────────────────────────────── */
     function setBots(list) {
         state.bots = Array.isArray(list) ? list : [];
         for (const bot of state.bots) {

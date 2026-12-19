@@ -131,6 +131,10 @@
         }
     }
 
+    function setBadge(id, on) {
+        buttons.get(id)?.classList.toggle("has-badge", Boolean(on));
+    }
+
     function watchHeight() {
         const navEl = document.getElementById("spaces");
         if (!navEl) return;
@@ -246,5 +250,5 @@
         return !!byId.get(id || current)?.main;
     }
 
-    T.spaces = { init, define, go, syncFromPath, space, spaceOfPath, ownsWindow, noteUrl, paneOf, hasMain };
+    T.spaces = { init, define, go, syncFromPath, space, spaceOfPath, ownsWindow, noteUrl, paneOf, hasMain, setBadge };
 })(window.Taby);
