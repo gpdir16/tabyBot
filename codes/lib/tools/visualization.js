@@ -1,10 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { writeFileAtomic } from "../atomic-file.js";
-import { CODES_DIR, USER_DIR, resolveAgentPath } from "../paths.js";
+import { CODES_DIR, resolveAgentPath, agentWorkPath } from "../paths.js";
+import { isSecretStorePath } from "../secrets/store.js";
 
 const TEMPLATES_DIR = path.join(CODES_DIR, "skills", "visualization", "templates");
-const PLACEHOLDER = "/*__VIZ_CONFIG__*/null/*__VIZ_CONFIG__*/";
+const PLACEHOLDER = "/*__VIZ_CONFIG__*/ null; /*__VIZ_CONFIG__*/";
 
 const TEMPLATE_TYPES = ["quiz", "causal", "decision-tree"];
 
@@ -31,7 +32,7 @@ export const vizToolDefinitions = [
                     },
                     output: {
                         type: "string",
-                        description: "Output file path. Default: /tmp/viz-<timestamp>.html",
+                        description: "Output file path. Default: viz-<timestamp>.html in this agent's workspace",
                     },
                 },
                 required: ["template", "config"],
@@ -100,7 +101,7 @@ const VALIDATORS = {
     "decision-tree": validateDecisionTreeConfig,
 };
 
-export function executeVizTool(name, args) {
+export function executeVizTool(name, args, ctx = {}) {
     if (name !== "viz_create") return { error: `Unknown viz tool: ${name}` };
 
     const template = args?.template;
@@ -109,6 +110,11 @@ export function executeVizTool(name, args) {
     if (!TEMPLATE_TYPES.includes(template)) {
         return { error: `template must be one of: ${TEMPLATE_TYPES.join(", ")}` };
     }
+
+    const outRaw = args?.output?.trim();
+    const outPath = outRaw ? resolveAgentPath(outRaw, ctx.agentId) : agentWorkPath(ctx.agentId, `viz-${Date.now()}.html`);
+    if (!outPath) return { error: "invalid output path" };
+    if (isSecretStorePath(outPath)) return { error: "The secret vault files are off limits. Use {{secret:ID}} placeholders instead." };
 
     const validationError = !config || typeof config !== "object" ? "config must be an object" : VALIDATORS[template]?.(config);
     if (validationError) return { error: validationError };
@@ -129,10 +135,6 @@ export function executeVizTool(name, args) {
     }
 
     html = html.replace(PLACEHOLDER, configStr);
-
-    const outRaw = args?.output?.trim();
-    const outPath = outRaw ? resolveAgentPath(outRaw) : path.join(USER_DIR, "temp", `viz-${Date.now()}.html`);
-    if (!outPath) return { error: "invalid output path" };
 
     writeFileAtomic(outPath, html);
 

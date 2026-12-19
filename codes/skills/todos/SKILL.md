@@ -22,7 +22,7 @@ One store, two lanes:
 - `todo_withdraw`: take back your offer
 - `todo_complete`: only when the user said they finished it
 
-You can only manage automations on your own list. Other bots' jobs are not yours to touch.
+You can only manage automations on your own list. Other agents' jobs are not yours to touch.
 
 ## Triggers (exactly one)
 
@@ -34,7 +34,7 @@ You can only manage automations on your own list. Other bots' jobs are not yours
 
 Set `timezone` (IANA, e.g. `Asia/Seoul`) when the clock time matters. Default is the server timezone.
 
-Optional: `conversationId` (bot thread to post results into; defaults to the current thread), `fireImmediately`, `enabled`.
+Optional: `conversationId` (agent thread to post results into; defaults to the current thread), `fireImmediately`, `enabled`.
 
 ## When to add an automation
 
@@ -44,7 +44,7 @@ Do NOT use `todo_add` when the user wants the item tracked as _their_ task in th
 
 ## Handoff
 
-If a user todo is something you can do with your tools (browse, check a site, run a job), call `todo_offer` with a short `reason` and a `prompt` you will follow when it fires. Other bots may offer too. The user picks who, if anyone, takes it. Do not offer on chores only the user can do (physical attendance, in-person errands) unless you can actually complete them.
+If a user todo is something you can do with your tools (browse, check a site, run a job), call `todo_offer` with a short `reason` and a `prompt` you will follow when it fires. Other agents may offer too. The user picks who, if anyone, takes it. Do not offer on chores only the user can do (physical attendance, in-person errands) unless you can actually complete them.
 
 ## Silence (mandatory)
 

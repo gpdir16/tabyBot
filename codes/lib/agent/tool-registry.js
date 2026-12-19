@@ -5,6 +5,7 @@ import { terminalToolDefinitions, executeTerminalTool } from "../tools/terminal.
 import { todoToolDefinitions, executeTodoTool } from "../tools/todo-tool.js";
 import { stopTodoScheduler } from "../todos/scheduler.js";
 import { sendFileToolDefinitions, executeSendFileTool } from "../tools/send-file-tool.js";
+import { requestFileToolDefinitions, executeRequestFileTool } from "../tools/request-file-tool.js";
 import { userAskToolDefinitions, executeUserAskTool } from "../tools/user-ask-tool.js";
 import { secretToolDefinitions, executeSecretDelete, executeSecretRename, executeSecretRequest } from "../tools/secret-tool.js";
 import { prepareToolSecrets, redactDeep, redactText } from "../secrets/vault.js";
@@ -16,6 +17,7 @@ import { browserToolDefinitions, BROWSER_TOOL_NAMES, executeBrowserTool } from "
 import { withTerminalChallengeHint } from "../tools/browser-click.js";
 import { consultAgentToolDefinitions, executeConsultAgent } from "../tools/consult-agent.js";
 import { sessionSearchToolDefinitions, executeSessionSearchTool } from "../tools/session-search.js";
+import { mcpToolDefinitions, executeMcpTool } from "../tools/mcp-tool.js";
 import { listAgents } from "../agents-store.js";
 import { getDynamicMcpToolDefinitions, invokeMcpTool, syncMcpServers, disconnectMcpServers } from "../mcp/servers.js";
 import { stopUpdateScheduler } from "../update/scheduler.js";
@@ -45,11 +47,13 @@ export async function getAllToolDefinitions() {
         ...todoToolDefinitions,
         ...terminalToolDefinitions,
         ...sendFileToolDefinitions,
+        ...requestFileToolDefinitions,
         ...userAskToolDefinitions,
         ...secretToolDefinitions,
         ...userSayToolDefinitions,
         ...progressToolDefinitions,
         ...sessionSearchToolDefinitions,
+        ...mcpToolDefinitions,
         ...(listAgents().length ? consultAgentToolDefinitions : []),
         ...vizToolDefinitions,
         ...(isDockerRuntime() ? xvfbGuiToolDefinitions : []),
@@ -80,6 +84,7 @@ async function runTool(name, args, ctx) {
         return isDockerRuntime() ? withTerminalChallengeHint(args, result) : result;
     }
     if (name === "send_file") return await executeSendFileTool(name, args, ctx);
+    if (name === "request_file") return await executeRequestFileTool(name, args, ctx);
     if (name === "user_ask") return await executeUserAskTool(name, args, ctx);
     if (name === "secret_request") return await executeSecretRequest(name, args, ctx);
     if (name === "secret_delete") return await executeSecretDelete(name, args, ctx);
@@ -87,8 +92,9 @@ async function runTool(name, args, ctx) {
     if (name === "user_say") return await executeUserSayTool(args, ctx);
     if (name === "report_progress") return await executeProgressTool(args, ctx);
     if (name === "consult_agent") return await executeConsultAgent(name, args, ctx);
-    if (name === "session_search") return await executeSessionSearchTool(name, args);
-    if (name === "viz_create") return await executeVizTool(name, args);
+    if (name === "session_search" || name === "session_read") return await executeSessionSearchTool(name, args, ctx);
+    if (name === "mcp_list" || name === "mcp_add" || name === "mcp_update" || name === "mcp_remove") return await executeMcpTool(name, args);
+    if (name === "viz_create") return await executeVizTool(name, args, ctx);
     if (name.startsWith("mcp__")) return await invokeMcpTool(name, args, ctx);
     if (name === "xvfb_gui") return await executeXvfbGuiTool(name, args, ctx);
     if (BROWSER_TOOL_NAMES.has(name)) return await executeBrowserTool(name, args, ctx);

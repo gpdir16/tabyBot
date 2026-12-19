@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { loadAgentConfig } from "../config-loader.js";
 import { camofoxUser, camofoxEnv } from "../computer/camofox-user.js";
-import { USER_DIR, resolveAgentPath } from "../paths.js";
+import { USER_DIR, agentWorkDir, resolveAgentPath } from "../paths.js";
 import { isDockerRuntime } from "../runtime.js";
 import { terminalCwdParamDescription, terminalRunDescription } from "../path-labels.js";
 import { commandTouchesSecretStore } from "../secrets/store.js";
@@ -199,7 +199,7 @@ function executeBackgroundTool(name, args, { maxChars } = {}) {
     }
 }
 
-export function executeTerminalTool(name, args, { signal, secretEnv } = {}) {
+export function executeTerminalTool(name, args, { signal, secretEnv, agentId } = {}) {
     if (!["terminal_run", "bg_status", "bg_list", "bg_kill"].includes(name)) {
         return { error: `Unknown terminal tool: ${name}` };
     }
@@ -217,9 +217,9 @@ export function executeTerminalTool(name, args, { signal, secretEnv } = {}) {
 
     const command = args?.command?.trim();
     if (!command) return { error: "command is required" };
-    if (commandTouchesSecretStore(command)) return { error: "The secret vault files are off limits. Use {{secret:NAME}} placeholders instead." };
+    if (commandTouchesSecretStore(command)) return { error: "The secret vault files are off limits. Use {{secret:ID}} placeholders instead." };
 
-    const cwd = resolveAgentPath(args?.cwd) || USER_DIR;
+    const cwd = resolveAgentPath(args?.cwd, agentId) || agentWorkDir(agentId);
     const env = camofoxEnv({ ...process.env, ...secretEnv, HOME: isDockerRuntime() ? USER_DIR : process.env.HOME || USER_DIR });
     env.CAMOFOX_CLI_USER = camofoxUser();
 

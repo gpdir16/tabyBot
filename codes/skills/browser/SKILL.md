@@ -62,7 +62,7 @@ Every tab belongs to whoever opened it: you, another agent, or the user. `browse
 
 ## Downloads
 
-A click that starts a download lists it under `downloads` in the result, with `download_folder`. The file appears in that folder when the download finishes.
+A click that starts a download waits for it and copies the finished file into your workspace. It is listed under `downloads` with `name`, `file`, `size`, and `status`. Read the copied file with `file_read` or `terminal_run` using the relative `file` name. A download that is still pending or failed is listed with its status; do not guess its contents.
 
 ## Closing tabs
 

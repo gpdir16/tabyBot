@@ -1,13 +1,24 @@
+import fs from "node:fs";
 import path from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { isDockerRuntime } from "../runtime.js";
-import { USER_DIR } from "../paths.js";
+import { agentWorkDir } from "../paths.js";
 import { loadUserConfig } from "../config-loader.js";
 import { defaultTimeZone, isValidTimeZone } from "../scheduling/time.js";
 import * as display from "../computer/display.js";
 import { getAgent } from "../agents-store.js";
 import { camofoxUser } from "../computer/camofox-user.js";
 import { agentIdOf, agentOwner, entryOf, forgetTab, lastTabOf, ownerOf, reconcile, setOwner, touch } from "../computer/browser-tabs.js";
-import { camofoxApi, camofoxUserTabs, ensureCamofoxServer, ensureProfilePrefs, normalizeUrl, saveTabSnapshot } from "../web/computer/camofox.js";
+import {
+    camofoxApi,
+    camofoxBase,
+    camofoxUserTabs,
+    ensureCamofoxServer,
+    ensureProfilePrefs,
+    normalizeUrl,
+    saveTabSnapshot,
+} from "../web/computer/camofox.js";
 import { fitBrowserWindow } from "../web/computer/browser.js";
 import { setBrowserWindowOpen } from "../computer/browser-window-state.js";
 import { tabScreenshot } from "../web/computer/windows.js";
@@ -55,7 +66,7 @@ export const browserToolDefinitions = [
     ),
     fn(
         "browser_click",
-        'Click an element and wait until the page is ready. Pass a ref from the latest snapshot (preferred) or a CSS selector; returns url, title, a snapshot, and any download it started. Refs change after the page changes, so take them from the latest result. For targets refs cannot reach (cross-origin iframes such as CAPTCHA, payment, and login widgets, closed shadow roots, canvas), pass x and y in pixels from browser_screenshot instead: a real mouse clicks there and a new screenshot comes back. For a Cloudflare "Verify you are human" check, pass target: "turnstile" with no coordinates; it finds the checkbox itself.',
+        'Click an element and wait until the page is ready. Pass a ref from the latest snapshot (preferred) or a CSS selector; returns url, title, a snapshot, and any download it started under downloads (with the copied workspace file name). Refs change after the page changes, so take them from the latest result. For targets refs cannot reach (cross-origin iframes such as CAPTCHA, payment, and login widgets, closed shadow roots, canvas), pass x and y in pixels from browser_screenshot instead: a real mouse clicks there and a new screenshot comes back. For a Cloudflare "Verify you are human" check, pass target: "turnstile" with no coordinates; it finds the checkbox itself.',
         {
             ref: refProp,
             selector: selectorProp,
@@ -297,7 +308,7 @@ async function navigate(user, tabId, args) {
     return pageState(user, tabId);
 }
 
-async function click(user, resolved, args) {
+async function click(user, resolved, args, ctx = {}) {
     const { tab, tabs } = resolved;
     if (!args.ref && !args.selector) {
         if (!isDockerRuntime()) return { error: "Clicking by x and y needs the shared display, which exists only in the Docker container." };
@@ -309,12 +320,82 @@ async function click(user, resolved, args) {
     const r = await post(tabPath(tab.tabId, "click"), { userId: user, ref: args.ref, selector: args.selector }, 40_000).catch(() => null);
     if (!r?.ok) return failure(r, "click", args.ref);
     await settle(user, tab.tabId);
-    const downloads = r.json?.downloads?.length ? { downloads: r.json.downloads, download_folder: downloadFolder(user) } : {};
-    return pageState(user, tab.tabId, downloads);
+    const downloads = await collectDownloads(user, tab.tabId, r.json?.downloads, ctx.agentId);
+    return pageState(user, tab.tabId, downloads.length ? { downloads } : {});
 }
 
-const downloadFolder = (user) =>
-    path.join(process.env.CAMOFOX_DOWNLOADS_DIR || path.join(USER_DIR, "camofox", "downloads"), encodeURIComponent(user));
+const DOWNLOAD_WAIT_MS = 10_000;
+const DOWNLOAD_POLL_MS = 250;
+
+function safeDownloadName(entry) {
+    const base = path.basename(String(entry?.suggestedFilename || entry?.savedFilename || "download").replace(/\\/g, "/"));
+    const cleaned = base
+        .replace(/[^\p{L}\p{N}._\- ()[\]]+/gu, "_")
+        .replace(/^\.+$/, "")
+        .slice(0, 120)
+        .trim();
+    return cleaned || "download";
+}
+
+function uniqueDest(workDir, name) {
+    fs.mkdirSync(workDir, { recursive: true });
+    const ext = path.extname(name);
+    const stem = ext ? name.slice(0, -ext.length) : name;
+    let candidate = name;
+    for (let i = 2; i < 1000; i += 1) {
+        const dest = path.join(workDir, candidate);
+        if (!fs.existsSync(dest)) return dest;
+        candidate = `${stem} (${i})${ext}`;
+    }
+    return path.join(workDir, `${stem} (${Date.now()})${ext}`);
+}
+
+async function listDownloads(user, tabId) {
+    const r = await camofoxApi(`/tabs/${encodeURIComponent(tabId)}/downloads?userId=${encodeURIComponent(user)}`, { timeoutMs: 15_000 }).catch(
+        () => null,
+    );
+    return Array.isArray(r?.json?.downloads) ? r.json.downloads : [];
+}
+
+async function collectDownloads(user, tabId, initial, agentId) {
+    let list = await listDownloads(user, tabId);
+    if (!list.length && Array.isArray(initial)) list = initial;
+    const started = Date.now();
+    while (list.some((entry) => entry?.status === "pending") && Date.now() - started < DOWNLOAD_WAIT_MS) {
+        await new Promise((resolve) => setTimeout(resolve, DOWNLOAD_POLL_MS));
+        const updated = await listDownloads(user, tabId);
+        if (updated.length) list = updated;
+    }
+    if (!list.length) return [];
+    const workDir = agentWorkDir(agentId || "main");
+    const results = [];
+    for (const entry of list) {
+        const name = safeDownloadName(entry);
+        if (entry?.status !== "completed") {
+            results.push({ name, status: entry?.status || "pending", ...(entry?.error ? { error: String(entry.error) } : {}) });
+            continue;
+        }
+        const id = String(entry.id || "");
+        try {
+            const res = await fetch(`${camofoxBase()}/downloads/${encodeURIComponent(id)}/content?userId=${encodeURIComponent(user)}`, {
+                signal: AbortSignal.timeout(60_000),
+            });
+            if (!res.ok || !res.body) throw new Error(`download content failed (${res.status})`);
+            const dest = uniqueDest(workDir, name);
+            await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(dest));
+            results.push({
+                name,
+                file: path.basename(dest),
+                size: fs.statSync(dest).size,
+                ...(entry.mimeType ? { mime: String(entry.mimeType) } : {}),
+                status: "completed",
+            });
+        } catch (err) {
+            results.push({ name, status: "failed", error: err?.message || String(err) });
+        }
+    }
+    return results;
+}
 
 async function type(user, tabId, args) {
     if (!args.ref && !args.selector) return { error: "Pass ref or selector." };
@@ -471,7 +552,7 @@ export async function executeBrowserTool(name, args = {}, ctx = {}) {
         const snap = await readSnapshot(user, tab.tabId, offset, PAGE_SNAPSHOT_CHARS);
         return snap.error ? snap : withChallengeHint({ ok: true, tab_id: tab.tabId, title: tab.title, ...snap });
     }
-    if (name === "browser_click") return click(user, resolved, args);
+    if (name === "browser_click") return click(user, resolved, args, ctx);
     if (name === "browser_type") return type(user, tab.tabId, args);
     if (name === "browser_press") return press(user, tab.tabId, args);
     if (name === "browser_scroll") return scroll(user, tab.tabId, args);

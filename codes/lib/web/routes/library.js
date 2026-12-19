@@ -1,10 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
-import { USER_DIR } from "../../paths.js";
+import { SKILLS_DIR } from "../../paths.js";
 import { writeFileAtomic } from "../../atomic-file.js";
 import { collectAvailableSkills, resolveSkillPath } from "../../skills-catalog.js";
-import { loadMcpConfig, saveMcpConfig } from "../../config-loader.js";
-import { getMcpServerStatus, syncMcpServers, validServerEntry } from "../../mcp/servers.js";
+import { loadMcpConfig } from "../../config-loader.js";
+import { addMcpServer, mcpPayload, removeMcpServer, updateMcpServer } from "../../mcp/config-ops.js";
+import { quarantineOne } from "../computer/trash.js";
 
 function registerSkillsRoutes(router) {
     const SKILL_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
@@ -46,7 +47,7 @@ function registerSkillsRoutes(router) {
         if (!content.trim()) return ctx.json400("empty_skill");
         if (resolveSkillPath(name, null)) return ctx.json409("skill_exists");
         try {
-            writeFileAtomic(path.join(USER_DIR, "skills", name, "SKILL.md"), content);
+            writeFileAtomic(path.join(SKILLS_DIR, name, "SKILL.md"), content);
         } catch (err) {
             return ctx.json400(err?.message || String(err));
         }
@@ -70,14 +71,15 @@ function registerSkillsRoutes(router) {
         ctx.json200({ ...skillsPayload(), skill: { name, source: found.source } });
     });
 
-    router.add("DELETE", "/api/skills/:name", (ctx) => {
+    router.add("DELETE", "/api/skills/:name", async (ctx) => {
         const name = ctx.params.name;
         if (!SKILL_NAME_RE.test(name)) return ctx.json400("invalid_skill_name");
         const found = resolveSkillPath(name, ctx.query.source || null);
         if (!found) return ctx.json404();
         if (found.source === "system") return ctx.json400("skill_builtin");
         try {
-            fs.rmSync(path.dirname(found.skillFile), { recursive: true, force: true });
+            const dir = path.dirname(found.skillFile);
+            await quarantineOne(dir, fs.lstatSync(dir));
         } catch (err) {
             return ctx.json400(err?.message || String(err));
         }
@@ -86,87 +88,30 @@ function registerSkillsRoutes(router) {
 }
 
 function registerMcpRoutes(router) {
-    function mcpPayload() {
-        const status = getMcpServerStatus();
-        const raw = loadMcpConfig()?.servers;
-        const list = Array.isArray(raw) ? raw : [];
-        return {
-            servers: list.map((s) => ({
-                name: typeof s?.name === "string" ? s.name : "",
-                command: typeof s?.command === "string" ? s.command : "",
-                args: Array.isArray(s?.args) ? s.args.map(String) : [],
-                envKeys: s?.env && typeof s.env === "object" && !Array.isArray(s.env) ? Object.keys(s.env) : [],
-                status: status[s?.name] || { connected: false },
-            })),
-        };
-    }
-
-    function normalizeMcpEntry(body, prev) {
-        const name = String(body?.name ?? prev?.name ?? "").trim();
-        const command = String(body?.command ?? prev?.command ?? "").trim();
-        const args =
-            body?.args !== undefined ? (Array.isArray(body.args) ? body.args.map(String) : null) : Array.isArray(prev?.args) ? prev.args : [];
-        if (args === null) return { error: "invalid_args" };
-        const entry = { name, command };
-        if (args.length) entry.args = args;
-        const env = prev?.env && typeof prev.env === "object" && !Array.isArray(prev.env) ? { ...prev.env } : {};
-        if (body?.env !== undefined) {
-            if (!body.env || typeof body.env !== "object" || Array.isArray(body.env)) return { error: "invalid_env" };
-            for (const [k, v] of Object.entries(body.env)) {
-                const key = String(k).trim();
-                if (!key) return { error: "invalid_env_key" };
-                if (v === null) delete env[key];
-                else env[key] = String(v);
-            }
-        }
-        if (Object.keys(env).length) entry.env = env;
-        if (!validServerEntry(entry)) return { error: "invalid_server" };
-        return { entry };
-    }
-
-    // stdio 접속 타임아웃(최대 20초) 동안 응답을 붙잡지 않도록 동기화는 백그라운드로 돌린다.
-    function saveMcpAndSync(conf) {
-        saveMcpConfig(conf);
-        void syncMcpServers().catch((err) => console.error("tabyBot: MCP sync failed:", err?.message || err));
-    }
-
     router.add("GET", "/api/mcp", (ctx) => {
         ctx.json200(mcpPayload());
     });
 
     router.add("POST", "/api/mcp", async (ctx) => {
         const body = await ctx.json();
-        const result = normalizeMcpEntry(body, null);
+        const result = addMcpServer(body, loadMcpConfig());
+        if (result.error === "mcp_exists") return ctx.json409(result.error);
         if (result.error) return ctx.json400(result.error);
-        const conf = loadMcpConfig();
-        const list = Array.isArray(conf.servers) ? conf.servers : [];
-        if (list.some((s) => s?.name === result.entry.name)) return ctx.json409("mcp_exists");
-        conf.servers = [...list, result.entry];
-        saveMcpAndSync(conf);
         ctx.json200(mcpPayload());
     });
 
     router.add("PUT", "/api/mcp/:name", async (ctx) => {
-        const conf = loadMcpConfig();
-        const list = Array.isArray(conf.servers) ? conf.servers : [];
-        const idx = list.findIndex((s) => s?.name === ctx.params.name);
-        if (idx < 0) return ctx.json404();
         const body = await ctx.json();
-        const result = normalizeMcpEntry({ ...body, name: ctx.params.name }, list[idx]);
+        const result = updateMcpServer(ctx.params.name, body, loadMcpConfig());
+        if (result.error === "not_found") return ctx.json404();
         if (result.error) return ctx.json400(result.error);
-        list[idx] = result.entry;
-        conf.servers = list;
-        saveMcpAndSync(conf);
         ctx.json200(mcpPayload());
     });
 
     router.add("DELETE", "/api/mcp/:name", (ctx) => {
-        const conf = loadMcpConfig();
-        const list = Array.isArray(conf.servers) ? conf.servers : [];
-        const next = list.filter((s) => s?.name !== ctx.params.name);
-        if (next.length === list.length) return ctx.json404();
-        conf.servers = next;
-        saveMcpAndSync(conf);
+        const result = removeMcpServer(ctx.params.name, loadMcpConfig());
+        if (result.error === "not_found") return ctx.json404();
+        if (result.error) return ctx.json400(result.error);
         ctx.json200(mcpPayload());
     });
 }

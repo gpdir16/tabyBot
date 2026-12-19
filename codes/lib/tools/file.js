@@ -135,10 +135,10 @@ export const fileToolDefinitions = [
     },
 ];
 
-export function executeFileRead(args, ctx) {
-    const resolved = resolveExistingAgentPath(args?.path);
+export function executeFileRead(args, ctx = {}) {
+    const resolved = resolveExistingAgentPath(args?.path, ctx.agentId);
     if (!resolved) return { error: "path is required" };
-    if (isSecretStorePath(resolved)) return { error: "The secret vault files are off limits. Use {{secret:NAME}} placeholders instead." };
+    if (isSecretStorePath(resolved)) return { error: "The secret vault files are off limits. Use {{secret:ID}} placeholders instead." };
     if (!fs.existsSync(resolved)) return { error: "file not found", path: resolved };
     const stat = fs.statSync(resolved);
     if (!stat.isFile()) return { error: "not a file", path: resolved };
@@ -317,9 +317,9 @@ function applyHunk(fileLines, hunk, index, offset) {
 }
 
 export function executeFilePatch(args, ctx = {}) {
-    const resolved = resolveExistingAgentPath(args?.path);
+    const resolved = resolveExistingAgentPath(args?.path, ctx.agentId);
     if (!resolved) return { error: "path is required" };
-    if (isSecretStorePath(resolved)) return { error: "The secret vault files are off limits. Use {{secret:NAME}} placeholders instead." };
+    if (isSecretStorePath(resolved)) return { error: "The secret vault files are off limits. Use {{secret:ID}} placeholders instead." };
     if (!fs.existsSync(resolved)) return { error: "file not found", path: resolved };
 
     const stat = fs.statSync(resolved);

@@ -44,7 +44,7 @@ export const todoToolDefinitions = [
                     ...scheduleParams,
                     conversationId: {
                         type: "string",
-                        description: "Bot thread id (agent uuid) to post results into. Defaults to the current thread.",
+                        description: "Agent thread id (agent uuid) to post results into. Defaults to the current thread.",
                     },
                     fireImmediately: { type: "boolean", description: "Also queue a run right after creating (default false)" },
                     enabled: { type: "boolean" },
@@ -111,7 +111,7 @@ export const todoToolDefinitions = [
                     id: { type: "string", description: "Existing todo id (required for edit/delete)" },
                     title: { type: "string" },
                     reason: { type: "string", description: "Why you are proposing this. Shown to the user." },
-                    prompt: { type: "string", description: "If a bot later does this, what it should do." },
+                    prompt: { type: "string", description: "If an agent later does this, what it should do." },
                     clearSchedule: { type: "boolean", description: "For edit: remove the existing schedule entirely" },
                     ...scheduleParams,
                 },
@@ -124,7 +124,7 @@ export const todoToolDefinitions = [
         function: {
             name: "todo_offer",
             description:
-                "Offer to do an existing user todo (handoff). Other bots may also offer. The user chooses who, if anyone, takes it. Call this when the task is something you can actually perform with your tools.",
+                "Offer to do an existing user todo (handoff). Other agents may also offer. The user chooses who, if anyone, takes it. Call this when the task is something you can actually perform with your tools.",
             parameters: {
                 type: "object",
                 properties: {

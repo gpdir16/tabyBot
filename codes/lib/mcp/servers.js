@@ -1,5 +1,6 @@
 import { loadMcpConfig } from "../config-loader.js";
 import { mcpConfigEditHint } from "../path-labels.js";
+import { fillSecretPlaceholders } from "../secrets/vault.js";
 
 const servers = new Map();
 const failures = new Map();
@@ -75,12 +76,18 @@ function loadMcpSdk() {
     return sdk;
 }
 
+function resolvedServerEnv(server) {
+    const env = { ...process.env };
+    for (const [key, value] of Object.entries(server.env || {})) env[key] = fillSecretPlaceholders(value);
+    return env;
+}
+
 async function connectServer(server) {
     const { Client, StdioClientTransport } = await loadMcpSdk();
     const transport = new StdioClientTransport({
         command: server.command,
         args: server.args || [],
-        env: { ...process.env, ...(server.env || {}) },
+        env: resolvedServerEnv(server),
     });
     const client = new Client({ name: "tabybot", version: "0.7.0" }, { capabilities: {} });
     const timer = setTimeout(() => {
