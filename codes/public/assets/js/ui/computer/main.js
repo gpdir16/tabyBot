@@ -22,6 +22,7 @@
         C.pickTab(o);
         C.checkStatus();
         C.setTab(C.activeTab || "screen", { url: false });
+        if (o.restore) C.writeRoute("replace");
         focusPage();
     }
 

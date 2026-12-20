@@ -87,12 +87,32 @@ export async function locateTabWindow(user, tabId, displayNum) {
     return { windowId: windowId.trim(), left: Number(info?.left) || 0, top: Number(info?.top) || 0, scale: Number(info?.scale) || 1 };
 }
 
+async function activateTab(user, tabId) {
+    const r = await camofoxApi(`/tabs/${encodeURIComponent(tabId)}/activate`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ userId: user }),
+        timeoutMs: 15_000,
+    }).catch(() => null);
+    return Boolean(r?.ok && r.json?.ok !== false);
+}
+
+async function activeCamoufoxWindow(displayNum) {
+    const active = (await xdo(displayNum, ["getactivewindow"], { stdout: true })).stdout.trim();
+    if (!active) return "";
+    const ids = (await xdo(displayNum, ["search", "--class", "camoufox"], { stdout: true })).stdout.split("\n").map((s) => s.trim());
+    return ids.includes(active) ? active : "";
+}
+
 export async function raiseTabWindow(user, tabId) {
     const sess = display.loadSession();
     if (!sess) return { error: "screen_off" };
+    const activated = await activateTab(user, tabId);
     const win = await locateTabWindow(user, tabId, sess.display).catch(() => null);
-    if (!win?.windowId) return { error: "window_not_found" };
-    await xdo(sess.display, ["windowraise", win.windowId]);
-    await xdo(sess.display, ["windowfocus", win.windowId]);
+    let windowId = win?.windowId || "";
+    if (!windowId && activated) windowId = await activeCamoufoxWindow(sess.display);
+    if (!windowId) return { error: "window_not_found" };
+    await xdo(sess.display, ["windowraise", windowId]);
+    await xdo(sess.display, ["windowfocus", windowId]);
     return { ok: true };
 }

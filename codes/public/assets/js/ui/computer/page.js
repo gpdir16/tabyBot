@@ -291,6 +291,18 @@
             C.pendingRoute = null;
             return;
         }
+        if (o.restore) {
+            const tab = C.activeTab || "screen";
+            const files = T.compFiles?.state;
+            const route = { tab, path: "", trash: false };
+            if (tab === "files" && files) {
+                if (files.mode === "trash") route.trash = true;
+                else if (files.dir) route.path = files.dir;
+            }
+            C.activeTab = tab;
+            C.pendingRoute = route;
+            return;
+        }
         const route = routeFromUrl();
         C.activeTab = route.tab;
         C.pendingRoute = route;
@@ -318,16 +330,16 @@
             const route = C.pendingRoute;
             C.pendingFilePath = null;
             C.pendingRoute = null;
-            if (pending) T.compFiles?.show(pending);
-            else T.compFiles?.route?.(route || {});
+            if (pending) T.compFiles?.show?.(pending);
+            else if (route) T.compFiles?.route?.(route);
+            else if (!T.compFiles?.state?.loaded) T.compFiles?.route?.({});
             if (o.url !== false) writeRoute("replace");
             return;
         }
         if (o.url !== false) writeRoute("replace");
-        if (!C.termAgent) return;
         if (tab === "screen") {
             C.connectScreen();
-        } else {
+        } else if (C.termAgent) {
             C.focusTermOnReady = C.canControl();
             C.connectTerminal();
         }

@@ -199,7 +199,7 @@ export function registerComputerRoutes(router) {
     });
 
     router.add("GET", "/api/computer/windows", async (ctx) => {
-        const tabs = (await listOpenTabs()) || [];
+        const tabs = (await listOpenTabs(camofoxUser())) || [];
         const shared = camofoxUser();
         const names = new Map(listAgents().map((a) => [agentOwner(a.id), a.name || a.id]));
         const profiles = new Map();
@@ -222,7 +222,7 @@ export function registerComputerRoutes(router) {
         const body = await ctx.json().catch(() => ({}));
         const user = String(body?.user || "");
         const tabId = String(body?.tabId || "");
-        if (!(await listOpenTabs())?.some((t) => t.user === user && t.tabId === tabId)) return ctx.json404();
+        if (!(await listOpenTabs(camofoxUser()))?.some((t) => t.user === user && t.tabId === tabId)) return ctx.json404();
         const r = await raiseTabWindow(user, tabId);
         if (r.error) return ctx.json400(r.error);
         ctx.json200(r);

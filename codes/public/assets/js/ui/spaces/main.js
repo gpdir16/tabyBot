@@ -21,7 +21,7 @@
                 btn.dataset.conn = "";
                 btn.append(connDot);
             }
-            btn.addEventListener("click", () => activate(def.id, {}));
+            btn.addEventListener("click", () => activate(def.id, {}, { restore: true }));
             const search = bar.querySelector("#btnSearch");
             if (search) bar.insertBefore(btn, search);
             else bar.append(btn);
@@ -77,7 +77,7 @@
                 }
             }
             setActive(id);
-            def.enter?.(opt, { switching });
+            def.enter?.(opt, { switching, restore: Boolean(o.restore) });
             T.composer?.syncMode?.();
             sync();
         } finally {
@@ -206,9 +206,11 @@
         match: (p) => /^\/c(\/|$)/.test(p || ""),
         path: () => "/c",
         windowKinds: [],
-        enter: () => {
+        enter: (opt, ctx) => {
             const m = /^\/c\/([0-9a-f-]{36})$/.exec(location.pathname || "");
-            T.computerUI?.open?.(m ? { agent: m[1] } : {});
+            const opts = { ...(m ? { agent: m[1] } : {}), ...(opt || {}) };
+            if (ctx?.restore && !opts.tab && !opts.filePath) opts.restore = true;
+            T.computerUI?.open?.(opts);
         },
         leave: () => T.computerUI?.park?.(),
     });
