@@ -4,10 +4,11 @@ import * as display from "../../computer/display.js";
 import { attachTerminal, killAllSessions, terminalEnabled } from "../../computer/pty.js";
 import { isDockerRuntime } from "../../runtime.js";
 import { getAgent, getAgentByUuid, listAgents } from "../../agents-store.js";
+import { hasRunningAgentSessions } from "../../agent/session.js";
 import { agentIdOf, agentOwner, ownerOf } from "../../computer/browser-tabs.js";
 import { camofoxUser } from "../../computer/camofox-user.js";
 import { ensureBrowserWindow, openBrowser } from "./browser.js";
-import { camofoxServerUp, startTabSnapshotter } from "./camofox.js";
+import { browserIdleMs, camofoxServerUp, startTabSnapshotter, stopCamofoxServer, touchBrowserActivity } from "./camofox.js";
 import { setBrowserWindowOpen } from "../../computer/browser-window-state.js";
 import { registerComputerFileRoutes } from "./files.js";
 import { browserDataSummary, browserTabsSummary, clearBrowserData } from "./browser-data.js";
@@ -18,6 +19,7 @@ const FRAME_TARGET_MS = 90;
 const FRAME_MIN_GAP_MS = 30;
 
 const MAX_INPUT_MSG_BYTES = 64 * 1024;
+const BROWSER_IDLE_STOP_MS = 10 * 60 * 1000;
 
 let wsServer = null;
 
@@ -75,6 +77,7 @@ async function handleScreenConn(conn) {
     conn.sendJson({ type: "ready", display: sess.display, width: dims.w, height: dims.h });
     screen.clients.add(conn);
     screen.lastHash = "";
+    touchBrowserActivity();
     if (!screen.timer) {
         screen.timer = true;
         void screenLoop();
@@ -116,6 +119,7 @@ async function handleScreenConn(conn) {
     });
     conn.on("close", () => {
         screen.clients.delete(conn);
+        touchBrowserActivity();
     });
 }
 
@@ -161,12 +165,26 @@ function statusPayload() {
 
 let browserKeepTimer = null;
 
+export function shouldStopIdleBrowser({ clientCount, agentRunning, idleMs }) {
+    return clientCount === 0 && !agentRunning && idleMs >= BROWSER_IDLE_STOP_MS;
+}
+
 function startBrowserKeepAlive() {
     if (browserKeepTimer) return;
     const check = async () => {
         if (!isDockerRuntime()) return;
         if (!(await camofoxServerUp())) {
             setBrowserWindowOpen(false);
+            return;
+        }
+        if (
+            shouldStopIdleBrowser({
+                clientCount: screen.clients.size,
+                agentRunning: hasRunningAgentSessions(),
+                idleMs: browserIdleMs(),
+            })
+        ) {
+            if (await stopCamofoxServer()) setBrowserWindowOpen(false);
             return;
         }
         await ensureBrowserWindow();

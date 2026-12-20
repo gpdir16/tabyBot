@@ -7,6 +7,7 @@ import {
     enqueueAgentMessage,
     findPendingAgentMessage,
     GROUP_SILENCE_HINTS,
+    hasRunningAgentSessions,
     isAgentSessionAutomated,
     isAgentSessionRunning,
     pendingAgentMessages,
@@ -121,6 +122,17 @@ test("beginAgentSession/endAgentSession: chatId를 문자열로 정규화한다"
     assert.equal(beginAgentSession(42), session);
     endAgentSession("42");
     assert.equal(isAgentSessionRunning("42"), false);
+});
+
+test("hasRunningAgentSessions: 실행 중인 세션이 하나라도 있으면 참을 돌려준다", (t) => {
+    assert.equal(hasRunningAgentSessions(), false);
+    startSession(t, "s-running-a");
+    assert.equal(hasRunningAgentSessions(), true);
+    startSession(t, "s-running-b");
+    endAgentSession("s-running-a");
+    assert.equal(hasRunningAgentSessions(), true);
+    endAgentSession("s-running-b");
+    assert.equal(hasRunningAgentSessions(), false);
 });
 
 test("endAgentSession: 세션과 대기 메시지를 함께 버린다", (t) => {

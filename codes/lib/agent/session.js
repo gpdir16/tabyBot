@@ -95,6 +95,10 @@ export function endAgentSession(chatId) {
     sessions.delete(String(chatId));
 }
 
+export function hasRunningAgentSessions() {
+    return sessions.size > 0;
+}
+
 function getActiveAgentSession(chatId) {
     const session = sessions.get(String(chatId));
     return session?.running ? session : null;

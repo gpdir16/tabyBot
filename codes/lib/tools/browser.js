@@ -15,9 +15,9 @@ import {
     camofoxBase,
     camofoxUserTabs,
     ensureCamofoxServer,
-    ensureProfilePrefs,
     normalizeUrl,
     saveTabSnapshot,
+    touchBrowserActivity,
 } from "../web/computer/camofox.js";
 import { fitBrowserWindow } from "../web/computer/browser.js";
 import { setBrowserWindowOpen } from "../computer/browser-window-state.js";
@@ -257,19 +257,9 @@ async function pageState(user, tabId, extra = {}) {
     return withChallengeHint(result);
 }
 
-async function openTab(user, owner, args) {
+async function openTab(user, owner, args, displayNum, displayGeometry) {
     const url = normalizeUrl(args.url);
     if (!/^https?:\/\//i.test(url)) return { error: "url must be an http(s) URL." };
-    let displayNum = null;
-    let displayGeometry = null;
-    if (isDockerRuntime()) {
-        const started = await display.ensureSession();
-        if (started.error) return started;
-        displayNum = started.sess.display;
-        displayGeometry = started.sess.geometry;
-    }
-    if (!(await ensureCamofoxServer(displayNum))) return { error: "The browser server did not start." };
-    ensureProfilePrefs(user);
     const fitWindow = async () => {
         if (displayNum == null) return;
         await fitBrowserWindow(displayNum, display.geometryDims(displayGeometry));
@@ -540,7 +530,17 @@ async function listOrClose(user, owner, args) {
 export async function executeBrowserTool(name, args = {}, ctx = {}) {
     const user = camofoxUser();
     const owner = agentOwner(ctx.agentId);
-    if (name === "browser_open") return openTab(user, owner, args);
+    let displayNum = null;
+    let displayGeometry = null;
+    if (isDockerRuntime()) {
+        const started = await display.ensureSession();
+        if (started.error) return started;
+        displayNum = started.sess.display;
+        displayGeometry = started.sess.geometry;
+    }
+    touchBrowserActivity();
+    if (!(await ensureCamofoxServer(displayNum))) return { error: "The browser server did not start." };
+    if (name === "browser_open") return openTab(user, owner, args, displayNum, displayGeometry);
     if (name === "browser_tabs") return listOrClose(user, owner, args);
 
     const resolved = await resolveTab(user, owner, args.tab_id ? String(args.tab_id) : "");

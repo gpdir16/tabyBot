@@ -9,13 +9,16 @@ import {
     DEFAULT_URL,
     blog,
     camofoxApi,
+    camofoxServerUp,
     camofoxUserTabs,
     ensureCamofoxServer,
     ensureProfilePrefs,
     hasCamofox,
     normalizeUrl,
     readTabSnapshot,
+    restoreBrowserSession,
     runFile,
+    touchBrowserActivity,
 } from "./camofox.js";
 
 export async function openBrowser(url) {
@@ -27,9 +30,11 @@ export async function openBrowser(url) {
     process.env.DISPLAY = `:${sess.display}`;
     const env = camofoxEnv({ ...process.env, DISPLAY: `:${sess.display}`, HOME: USER_DIR });
     const user = camofoxUser();
-    ensureProfilePrefs(user);
     const target = normalizeUrl(url);
     if (target && /^-/.test(target)) return { error: "bad_url" };
+    touchBrowserActivity();
+    ensureProfilePrefs(user);
+    if (!(await ensureCamofoxServer(sess.display))) return { error: "browser_open_failed" };
 
     let out = null;
     const tabs = await camofoxUserTabs(user);
@@ -148,8 +153,11 @@ export async function ensureBrowserWindow() {
         setBrowserWindowOpen(visible);
         if (visible === true) return;
         const user = camofoxUser();
+        const serverWasUp = Boolean(await camofoxServerUp());
         const health = await ensureCamofoxServer(sess.display);
-        if ((health?.activeUserIds || []).includes(user) || (await camofoxUserTabs(user))?.length) {
+        const tabs = await camofoxUserTabs(user);
+        const hasTabs = Boolean(tabs?.length) || Boolean((health?.activeUserIds || []).includes(user));
+        if (serverWasUp && hasTabs) {
             const made = await camofoxApi("/tabs", {
                 method: "POST",
                 headers: { "content-type": "application/json" },
@@ -161,58 +169,18 @@ export async function ensureBrowserWindow() {
             setBrowserWindowOpen(true);
             return;
         }
-        blog("ensureBrowserWindow: launch", { user, serverUp: !!health, snap: readTabSnapshot(user).length });
-        ensureProfilePrefs(user);
-        if (readTabSnapshot(user).length && (await restoreBrowserSession())) {
+        if (tabs?.length || (readTabSnapshot(user).length && (await restoreBrowserSession()))) {
+            blog("ensureBrowserWindow: restore", { user, serverUp: !!health, tabs: tabs?.length ?? 0 });
             await fitBrowserWindow(sess.display, dims);
             setBrowserWindowOpen(true);
             return;
         }
+        blog("ensureBrowserWindow: launch", { user, serverUp: !!health, snap: readTabSnapshot(user).length });
         await openBrowser("");
         await fitBrowserWindow(sess.display, dims);
         setBrowserWindowOpen(true);
     } finally {
         browserInflight = false;
-    }
-}
-
-async function restoreBrowserSession() {
-    const user = camofoxUser();
-    try {
-        const created = await camofoxApi("/tabs", {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ userId: user, sessionKey: "default" }),
-            timeoutMs: 30_000,
-        });
-        if (!created.ok || !created.json?.tabId) {
-            blog("restore: trigger tab failed", { user, status: created.status });
-            return false;
-        }
-        const triggerId = created.json.tabId;
-        const reopened = [];
-        for (const entry of readTabSnapshot(user)) {
-            const made = await camofoxApi("/tabs", {
-                method: "POST",
-                headers: { "content-type": "application/json" },
-                body: JSON.stringify({ userId: user, sessionKey: "default", url: entry.url }),
-                timeoutMs: 30_000,
-            });
-            if (made?.ok && made.json?.tabId) setOwner(made.json.tabId, entry.owner);
-            reopened.push(entry.url);
-        }
-        await camofoxApi(`/tabs/${triggerId}`, {
-            method: "DELETE",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ userId: user }),
-            timeoutMs: 10_000,
-        });
-        forgetTab(triggerId);
-        blog("restore: done", { user, tabs: reopened.length });
-        return true;
-    } catch (e) {
-        blog("restore: error", { user, err: String(e).slice(0, 200) });
-        return false;
     }
 }
 

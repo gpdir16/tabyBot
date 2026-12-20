@@ -6,7 +6,7 @@ import { writeFileAtomic } from "../../atomic-file.js";
 import * as display from "../../computer/display.js";
 import { camofoxEnv, camofoxUser } from "../../computer/camofox-user.js";
 import { CAMOFOX_DIR, USER_DIR } from "../../paths.js";
-import { USER_OWNER, ownerOf, reconcile } from "../../computer/browser-tabs.js";
+import { USER_OWNER, forgetTab, ownerOf, reconcile, setOwner } from "../../computer/browser-tabs.js";
 import { isDockerRuntime } from "../../runtime.js";
 
 let camofoxBin;
@@ -227,14 +227,86 @@ export async function camofoxServerUp() {
     return h?.ok ? h.json || null : null;
 }
 
-export async function ensureCamofoxServer(displayNum) {
-    const health = (await camofoxServerUp()) || (await camofoxServerUp());
-    if (health) return health;
+let lastBrowserActivityAt = Date.now();
+
+export function touchBrowserActivity(at = Date.now()) {
+    lastBrowserActivityAt = at;
+}
+
+export function browserIdleMs(now = Date.now()) {
+    return now - lastBrowserActivityAt;
+}
+
+async function startCamofoxServer(displayNum) {
     const env = camofoxEnv({ ...process.env, HOME: isDockerRuntime() ? USER_DIR : process.env.HOME || USER_DIR });
     if (displayNum != null) env.DISPLAY = `:${displayNum}`;
     const started = await runFile("camofox", ["server", "start", "--background"], env, 20_000);
     blog("camofox server start", { ok: started.ok, err: (started.stderr || "").slice(0, 200) });
-    return await camofoxServerUp();
+    const up = await camofoxServerUp();
+    if (!up) return up;
+    touchBrowserActivity();
+    ensureProfilePrefs(camofoxUser());
+    if (readTabSnapshot(camofoxUser()).length) await restoreBrowserSession();
+    return up;
+}
+
+let camofoxStarting = null;
+
+export async function ensureCamofoxServer(displayNum) {
+    const health = (await camofoxServerUp()) || (await camofoxServerUp());
+    if (health) return health;
+    if (camofoxStarting) return await camofoxStarting;
+    camofoxStarting = startCamofoxServer(displayNum).finally(() => {
+        camofoxStarting = null;
+    });
+    return await camofoxStarting;
+}
+
+export async function stopCamofoxServer() {
+    const env = camofoxEnv({ ...process.env, HOME: isDockerRuntime() ? USER_DIR : process.env.HOME || USER_DIR });
+    const stopped = await runFile("camofox", ["server", "stop"], env, 20_000);
+    blog("camofox server stop", { ok: stopped.ok, err: (stopped.stderr || "").slice(0, 200) });
+    return stopped.ok;
+}
+
+export async function restoreBrowserSession() {
+    const user = camofoxUser();
+    try {
+        const created = await camofoxApi("/tabs", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ userId: user, sessionKey: "default" }),
+            timeoutMs: 30_000,
+        });
+        if (!created.ok || !created.json?.tabId) {
+            blog("restore: trigger tab failed", { user, status: created.status });
+            return false;
+        }
+        const triggerId = created.json.tabId;
+        const reopened = [];
+        for (const entry of readTabSnapshot(user)) {
+            const made = await camofoxApi("/tabs", {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ userId: user, sessionKey: "default", url: entry.url }),
+                timeoutMs: 30_000,
+            });
+            if (made?.ok && made.json?.tabId) setOwner(made.json.tabId, entry.owner);
+            reopened.push(entry.url);
+        }
+        await camofoxApi(`/tabs/${triggerId}`, {
+            method: "DELETE",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ userId: user }),
+            timeoutMs: 10_000,
+        });
+        forgetTab(triggerId);
+        blog("restore: done", { user, tabs: reopened.length });
+        return true;
+    } catch (e) {
+        blog("restore: error", { user, err: String(e).slice(0, 200) });
+        return false;
+    }
 }
 
 export async function camofoxUserTabs(user) {
