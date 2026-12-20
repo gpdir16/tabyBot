@@ -1,6 +1,7 @@
 import { maybePush } from "./push.js";
 import { isNoticeEvent, recordNotice } from "./notices.js";
 import { parseMemberKey } from "../groups-store.js";
+import { recordLiveEvent } from "./live-state.js";
 
 const subscribers = new Set();
 const eventLog = [];
@@ -43,6 +44,7 @@ export function emit(sourceEvent) {
     const item = { ...event, at: event.at || new Date().toISOString(), loggedAt: Date.now(), seq: nextEventSeq++ };
     eventLog.push(item);
     if (eventLog.length > MAX_EVENT_LOG) eventLog.splice(0, eventLog.length - MAX_EVENT_LOG);
+    recordLiveEvent(item);
     const payload = JSON.stringify(item);
     for (const handler of [...subscribers]) {
         try {

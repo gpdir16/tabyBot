@@ -17,6 +17,9 @@
             asks: [],
             intermediate: [],
             automated,
+            speaker: null,
+            origin: "",
+            seq: 0,
             startedAt: Date.now(), // 이보다 먼저 보낸 요청의 "실행 중 아님" 응답으로는 지우지 않는다
         };
     }
@@ -27,6 +30,7 @@
 
     function ensureLive(id, automated = false) {
         const c = C.conv(id);
+        if (c.live?.finished) c.live = null;
         if (!c.live) {
             c.live = freshLive(automated);
             if (!automated) touchMeta(c, id);
@@ -55,12 +59,32 @@
         C.emit("status", { id });
     }
 
+    const liveResyncs = new Map();
+
+    function requestLiveResync(id) {
+        if (liveResyncs.has(id)) return;
+        liveResyncs.set(id, true);
+        void refreshTurnsQuietly(id).finally(() => liveResyncs.delete(id));
+    }
+
     function applyDelta(id, offset, text, automated = false) {
         const c = ensureLive(id, automated);
         if (offset === 0) c.live.text = text || "";
         else if (offset === c.live.text.length) c.live.text += text || "";
-        else c.live.text = "";
+        else {
+            requestLiveResync(id);
+            C.emit("delta", { id });
+            return false;
+        }
         C.emit("delta", { id });
+        return true;
+    }
+
+    function applyLiveSeq(id, seq) {
+        const n = Number(seq) || 0;
+        if (!n) return;
+        const live = C.conv(id)?.live;
+        if (live && n > (live.seq || 0)) live.seq = n;
     }
 
     function applySay(id, text) {
@@ -304,6 +328,32 @@
         if (changed) C.emit("pending", { id: msg.conversationId });
     }
 
+    function applyLiveFields(live, snapshot) {
+        if (!snapshot || typeof snapshot !== "object") return false;
+        const origin = typeof snapshot.origin === "string" ? snapshot.origin : "";
+        if (origin && live.origin && live.origin !== origin) {
+            live.seq = 0;
+            live.origin = origin;
+        } else if (origin && !live.origin) {
+            live.origin = origin;
+        }
+        const seq = Number(snapshot.seq) || 0;
+        if (seq < (live.seq || 0)) return false;
+        if (snapshot.phase) live.phase = snapshot.phase;
+        live.detail = snapshot.detail || "";
+        if (snapshot.elapsedMs != null) live.elapsedMs = snapshot.elapsedMs;
+        live.text = typeof snapshot.text === "string" ? snapshot.text : live.text;
+        if (Array.isArray(snapshot.tools)) live.tools = snapshot.tools.map((tool) => ({ ...tool }));
+        if (Array.isArray(snapshot.progress)) {
+            live.progress = snapshot.progress.map((step) => (step && typeof step === "object" ? { ...step } : step));
+        }
+        if (Array.isArray(snapshot.intermediate)) live.intermediate = [...snapshot.intermediate];
+        live.automated = Boolean(snapshot.automated);
+        if (snapshot.speaker) live.speaker = snapshot.speaker;
+        live.seq = Math.max(live.seq || 0, seq);
+        return true;
+    }
+
     function settleLive(c, id, detail, _incoming, requestedAt) {
         if (detail.running === false) {
             if (!c.live || c.live.startedAt >= requestedAt) return false;
@@ -311,11 +361,20 @@
             C.emit("live", { id });
             return true;
         }
-        if (detail.running === true && !c.live) {
-            c.live = freshLive(Boolean(detail.runningAutomated));
-            C.emit("live", { id });
-            C.emit("status", { id });
-            return true;
+        if (detail.running === true) {
+            if (!c.live || c.live.finished) {
+                c.live = freshLive(Boolean(detail.runningAutomated));
+                if (!c.live.automated) touchMeta(c, id);
+                applyLiveFields(c.live, detail.live);
+                C.emit("live", { id });
+                C.emit("status", { id });
+                return true;
+            }
+            if (applyLiveFields(c.live, detail.live)) {
+                C.emit("status", { id });
+                return true;
+            }
+            if (detail.live && (Number(detail.live.seq) || 0) < (c.live.seq || 0)) requestLiveResync(id);
         }
         return false;
     }
@@ -643,6 +702,7 @@
     }
 
     async function loadAround(id, index) {
+        const requestedAt = Date.now();
         const res = await T.api.conversation(id, { limit: WINDOW_LIMIT, around: Math.max(0, Math.floor(Number(index) || 0)) });
         const data = res.data || {};
         const c = C.conv(id);
@@ -659,6 +719,7 @@
         c.newerGap = false;
         c.etag = "";
         c.fetchedAt = Date.now();
+        if (settleLive(c, id, data, incoming, requestedAt)) c.windowReplaced = true;
         startOlderPrefetch(id, true);
         C.emit("turns", { id });
         return true;
@@ -702,6 +763,7 @@
         if (c.turnsNewer === 0) {
             applyMeta(c, data);
             if (syncPending(c, data.pendingMessages, newer)) C.emit("pending", { id });
+            if (data.live && c.live) applyLiveFields(c.live, data.live);
         }
         startOlderPrefetch(id, true);
         return true;
@@ -894,6 +956,7 @@
         if (!c) return;
         const hadLive = !!c.live;
         const liveSnap = c.live;
+        if (liveSnap) liveSnap.finished = true;
         const fallback = liveSnap && typeof liveSnap.text === "string" ? liveSnap.text : "";
         const intermediate = (liveSnap ? liveSnap.intermediate : []).filter((t) => !isSilentMarkedText(t));
         void (async () => {
@@ -930,6 +993,7 @@
     C.applySpeaker = applySpeaker;
     C.applyStatus = applyStatus;
     C.applyDelta = applyDelta;
+    C.applyLiveSeq = applyLiveSeq;
     C.applySay = applySay;
     C.applyTool = applyTool;
     C.applyToolProgress = applyToolProgress;

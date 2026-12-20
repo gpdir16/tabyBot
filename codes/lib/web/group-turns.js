@@ -80,6 +80,7 @@ function mirrorRun(groupId, turnId, speaker, messages, { final, result }) {
         speaker,
         speakerName: agentName(speaker),
         at: idx >= 0 ? turns[idx].at : new Date().toISOString(),
+        ...(final ? {} : { status: "in_progress" }),
         messages: messages.filter((m) => m?.role !== "user").map(cloneStoredMessage),
     };
     if (final && result?.stats) record.stats = result.stats;

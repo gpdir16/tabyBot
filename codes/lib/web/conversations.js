@@ -23,6 +23,7 @@ import {
     userMessageIdsOf,
 } from "../agent/history/messages.js";
 import { isInternalHintText, isSilentMarkedText, deliveredAttachmentsFromMessages } from "../agent/history/messages.js";
+import { getLiveState } from "./live-state.js";
 
 function manifestPath(id) {
     const dir = conversationDir(id);
@@ -147,7 +148,7 @@ export function getConversationDetail(id) {
     } catch {
         turns = [];
     }
-    return { ...meta, turns: toDisplayTurns(turns), pendingMessages: pendingMessagesOf(id) };
+    return { ...meta, turns: toDisplayTurns(turns), pendingMessages: pendingMessagesOf(id), live: getLiveState(id) };
 }
 
 /* 구간 읽기: 최근 대화만 화면에 보낸다. */
@@ -300,7 +301,7 @@ function fileStamp(filePath) {
     }
 }
 
-function windowFingerprint({ id, size, skip, aroundIndex, used, sessions, meta, pending }) {
+function windowFingerprint({ id, size, skip, aroundIndex, used, sessions, meta, pending, live }) {
     return JSON.stringify({
         id,
         limit: size,
@@ -314,6 +315,7 @@ function windowFingerprint({ id, size, skip, aroundIndex, used, sessions, meta, 
         unread: meta.unread,
         updatedAt: meta.updatedAt,
         pending: pending.map((p) => [p.id, p.delivered, p.text, p.at]),
+        live,
     });
 }
 
@@ -333,13 +335,15 @@ export function getConversationWindow(id, { limit = 40, before = 0, around = nul
     const turns = display.slice(start, end);
     const hasOlder = aroundIndex != null ? start > 0 : start > 0 || used < sessions.length || (skip === 0 && tailLength < raw.length);
     const pending = pendingMessagesOf(id);
-    const fingerprint = windowFingerprint({ id, size, skip, aroundIndex, used, sessions, meta, pending });
+    const live = getLiveState(id);
+    const fingerprint = windowFingerprint({ id, size, skip, aroundIndex, used, sessions, meta, pending, live });
     const etag = crypto.createHash("sha1").update(fingerprint).digest("base64url").slice(0, 20);
 
     return {
         ...meta,
         turns,
         pendingMessages: pending,
+        live,
         newer: aroundIndex != null ? available - end : skip,
         hasOlder,
         ...(aroundIndex != null ? { turnStart: start } : {}),

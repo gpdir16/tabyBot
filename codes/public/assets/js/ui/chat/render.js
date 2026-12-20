@@ -275,6 +275,7 @@
         });
         C.liveEls = {
             live,
+            conv: state.currentConv(),
             root,
             bubble,
             speakerEl,
@@ -285,7 +286,7 @@
             interEl,
             stream,
             progressSig: null,
-            interN: -1,
+            interSig: null,
             askSig: "",
             labelKey: null,
         };
@@ -293,8 +294,27 @@
         syncLive(live);
     }
 
+    function activeStoredAssistantTexts(c) {
+        const turns = c?.turns || [];
+        for (let i = turns.length - 1; i >= 0; i -= 1) {
+            const turn = turns[i];
+            if (turn.status !== "in_progress") continue;
+            const speaker = c.live?.speaker || null;
+            if (speaker && turn.speaker && turn.speaker !== speaker) continue;
+            const texts = new Set();
+            for (const message of turn.messages || []) {
+                if (message?.role !== "assistant") continue;
+                const value = typeof message.content === "string" ? message.content.trim() : "";
+                if (value) texts.add(value);
+            }
+            return texts;
+        }
+        return new Set();
+    }
+
     function syncLive(live) {
         if (!C.liveEls) return;
+        const storedTexts = activeStoredAssistantTexts(C.liveEls.conv || state.currentConv());
 
         if (live.speaker !== C.liveEls.speaker) {
             C.liveEls.speaker = live.speaker || null;
@@ -309,20 +329,23 @@
             C.liveEls.statusEl.setAttribute("aria-label", t(key));
         }
 
-        const text = live.automated ? "" : live.text;
+        const rawText = live.automated ? "" : live.text;
+        const text = rawText && storedTexts.has(rawText.trim()) ? "" : rawText;
         C.liveEls.stream.update(text);
         if (!text) C.liveEls.statusEl.classList.remove("hidden");
 
-        if (live.intermediate.length !== C.liveEls.interN) {
-            C.liveEls.interN = live.intermediate.length;
+        const intermediate = live.intermediate.filter((item) => !storedTexts.has(String(item || "").trim()));
+        const interSig = JSON.stringify(intermediate);
+        if (interSig !== C.liveEls.interSig) {
+            C.liveEls.interSig = interSig;
             C.liveEls.interEl.replaceChildren(
-                ...live.intermediate.map((text) => {
-                    const bubble = T.h("div", { class: "bubble inter" }, [T.md.render(text)]);
+                ...intermediate.map((item) => {
+                    const bubble = T.h("div", { class: "bubble inter" }, [T.md.render(item)]);
                     C.enhanceFileLinks(bubble);
                     return bubble;
                 }),
             );
-            C.liveEls.interEl.classList.toggle("hidden", !live.intermediate.length);
+            C.liveEls.interEl.classList.toggle("hidden", !intermediate.length);
         }
 
         const progressSig = `${live.progress?.length || 0}:${live.progress?.filter((s) => s.done).length || 0}:${live.tools.length}:${live.tools.some((x) => x.phase !== "end") ? 1 : 0}`;

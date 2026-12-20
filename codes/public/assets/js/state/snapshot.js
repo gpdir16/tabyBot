@@ -130,6 +130,7 @@
         C.replaceConversations(conversations.map(({ running: _running, runningAutomated: _automated, ...meta }) => meta));
         if (snap.todos) C.setTodos(snap.todos);
         for (const [id, raw] of cachedTurnEntries(cached)) restoreConversationTurns(id, raw);
+        C.state.offline = false;
         return true;
     }
 
@@ -182,6 +183,7 @@
         applyTool: C.applyTool,
         applyToolProgress: C.applyToolProgress,
         applyProgress: C.applyProgress,
+        applyLiveSeq: C.applyLiveSeq,
         applyAsk: C.applyAsk,
         applyAskResolved: C.applyAskResolved,
         applyUserMessage: C.applyUserMessage,

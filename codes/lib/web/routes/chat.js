@@ -43,7 +43,7 @@ function registerConversationsRoutes(router) {
         delete detail.etag;
         ctx.res.setHeader("ETag", etag);
         ctx.res.setHeader("Cache-Control", "no-store");
-        if (etagMatches(ctx.req, etag)) {
+        if (detail.running !== true && etagMatches(ctx.req, etag)) {
             ctx.res.writeHead(304, { "Cache-Control": "no-store" });
             ctx.res.end();
             return;

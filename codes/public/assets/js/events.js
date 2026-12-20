@@ -39,8 +39,6 @@
     }
 
     const FRESH_LOAD_GAP_MS = 15000;
-    const FRESH_BOOT_MS = 5000;
-    let freshUntil = 0;
 
     async function replayGap(since, retried, recentMs) {
         try {
@@ -57,6 +55,8 @@
     const GAP_SAFE_TYPES = new Set(["todo_due", "todos_changed", "conversations_changed", "notices_changed", "turns_changed", "hello"]);
 
     const REPLAY_AS_REFRESH = new Set(["user_message", "turn_done", "pending_changed", "pending_delivered"]);
+
+    const LIVE_EVENT_TYPES = new Set(["status", "delta", "say", "tool", "tool_progress", "progress", "ask", "ask_resolved", "turn_done"]);
 
     function trackHello(seq, replay) {
         const prev = pollCursor;
@@ -108,10 +108,6 @@
             backoff = 1000;
             state.setConn("connected");
             restorePendingAsks();
-            if (Date.now() < freshUntil) {
-                freshUntil = 0;
-                return;
-            }
             refreshConversations();
             reloadAgents();
             state.fetchTodos().catch(() => {
@@ -126,7 +122,7 @@
         },
         delta(msg) {
             state.applySpeaker(msg.conversationId, msg.speaker, Boolean(msg.automated));
-            state.applyDelta(msg.conversationId, Number(msg.offset) || 0, msg.text || "", Boolean(msg.automated));
+            return state.applyDelta(msg.conversationId, Number(msg.offset) || 0, msg.text || "", Boolean(msg.automated));
         },
         say(msg) {
             state.applySpeaker(msg.conversationId, msg.speaker, Boolean(msg.automated));
@@ -232,7 +228,10 @@
             refreshConversations();
             return;
         }
-        HANDLERS[msg.type]?.(msg);
+        const applied = HANDLERS[msg.type]?.(msg);
+        if (applied !== false && msg.conversationId && msg.seq && LIVE_EVENT_TYPES.has(msg.type)) {
+            state.applyLiveSeq?.(msg.conversationId, msg.seq);
+        }
     }
 
     let todosTimer = null;
@@ -414,9 +413,8 @@
         }
     }
 
-    function connect(opt) {
+    function connect() {
         stopInternal();
-        freshUntil = opt?.fresh ? Date.now() + FRESH_BOOT_MS : 0;
         const gen = generation;
         stopped = false;
         backoff = 1000;
