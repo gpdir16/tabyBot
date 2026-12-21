@@ -4,7 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { VOLATILE_PROMPT_SECTIONS } from "../../codes/lib/agent/prompt-sections.js";
-import { buildEnvironmentPromptVars } from "../../codes/lib/agent/system-prompt.js";
+import { buildEnvironmentPromptVars, buildRuntimeInfoLine } from "../../codes/lib/agent/system-prompt.js";
 import { buildGenerationPolicyVars } from "../../codes/lib/user-settings.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -64,6 +64,19 @@ test("불변 조건: 긴 리포트는 채팅에 요약하고 전체 .md 파일�
         replyFormat,
         /^- For a long report or other long-form deliverable, .*complete document to a `\.md` file and attach it with `send_file`.*In chat, give only a short summary/m,
     );
+});
+
+test("불변 조건: 시스템 프롬프트가 가운뎃점, 화살표, 굵게, 끝맺음 제안을 금지하고 런타임 줄에도 가운뎃점을 쓰지 않는다", () => {
+    const template = fs.readFileSync(TEMPLATE_PATH, "utf8");
+    assert.match(template, /가운뎃점\(·\)으로 낱말을 잇지 않습니다/);
+    assert.match(template, /화살표\(→\)나 빗금\(\/\)으로 단계를 잇지 않고/);
+    assert.match(template, /이름, 숫자, 라벨을 굵게 만들지 않습니다/);
+    assert.match(template, /같은 라벨 아래 목록으로 늘어놓지 않습니다/);
+    assert.match(template, /끝마다 "필요하시면 말씀해 주세요" 같은 제안을 붙이지 않습니다/);
+    assert.match(template, /Do not use middle dots \(·\) or chain steps/);
+    assert.match(template, /Use bold only for a warning/);
+    const line = buildRuntimeInfoLine({ language: "ko", model: "m", sessionKey: "s", agentId: "a", channel: "c" });
+    assert.equal(line.includes("·"), false, line);
 });
 
 test("K4: 고정 접두부가 템플릿의 90% 이상을 차지한다", () => {

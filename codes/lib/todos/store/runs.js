@@ -172,15 +172,15 @@ export function formatTodosForPrompt(agentId) {
     const open = userOn ? items.filter((row) => row.status === "open" && (row.list || "user") === "user") : [];
     const jobs = items.filter((row) => row.status === "open" && (row.list || "user") === agentId);
     const lines = open.map((row) => {
-        const when = row.when ? ` · ${row.when}` : "";
-        const assigned = row.assignee ? ` · assigned: ${row.assignee.name} (${row.assignee.id})` : " · assigned: none";
-        const offers = row.offers.length ? ` · offers: ${row.offers.map((o) => `${o.name} (${o.agentId})`).join(", ")}` : "";
-        const mine = row.assignee?.id === agentId ? " · you are assigned" : "";
-        const offered = row.offers.some((o) => o.agentId === agentId) ? " · you already offered" : "";
-        const periodDone = row.periodDone ? " · done for this period" : "";
+        const when = row.when ? ` | ${row.when}` : "";
+        const assigned = row.assignee ? ` | assigned: ${row.assignee.name} (${row.assignee.id})` : " | assigned: none";
+        const offers = row.offers.length ? ` | offers: ${row.offers.map((o) => `${o.name} (${o.agentId})`).join(", ")}` : "";
+        const mine = row.assignee?.id === agentId ? " | you are assigned" : "";
+        const offered = row.offers.some((o) => o.agentId === agentId) ? " | you already offered" : "";
+        const periodDone = row.periodDone ? " | done for this period" : "";
         const lastEdit =
             row.lastEdit?.by === "user"
-                ? ` · last edited by user at ${row.lastEdit.at}${row.lastEdit.fields?.length ? ` (${row.lastEdit.fields.join(", ")})` : ""}`
+                ? ` | last edited by user at ${row.lastEdit.at}${row.lastEdit.fields?.length ? ` (${row.lastEdit.fields.join(", ")})` : ""}`
                 : "";
         return `- \`${row.id}\` ${row.title}${when}${assigned}${offers}${mine}${offered}${periodDone}${lastEdit}`;
     });
@@ -189,9 +189,9 @@ export function formatTodosForPrompt(agentId) {
         return `- [${row.kind}] ${row.title || row.targetId}, ${who}${row.reason ? `: ${row.reason}` : ""}`;
     });
     const jobLines = jobs.map((row) => {
-        const when = row.when ? ` · ${row.when}` : "";
-        const paused = row.enabled === false ? " · paused" : "";
-        const err = row.lastError?.message ? ` · last error: ${String(row.lastError.message).slice(0, 80)}` : "";
+        const when = row.when ? ` | ${row.when}` : "";
+        const paused = row.enabled === false ? " | paused" : "";
+        const err = row.lastError?.message ? ` | last error: ${String(row.lastError.message).slice(0, 80)}` : "";
         return `- \`${row.id}\` ${row.title}${when}${paused}${err}`;
     });
     return {

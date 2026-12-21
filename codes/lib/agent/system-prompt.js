@@ -58,5 +58,5 @@ export function buildRuntimeInfoLine(info = {}) {
     if (safe.agentId) parts.push(`Agent: ${safe.agentId}`);
     if (safe.channel) parts.push(`Channel: ${safe.channel}`);
     if (!parts.length) return "";
-    return `- ${parts.join(" · ")}`;
+    return `- ${parts.join(" | ")}`;
 }
