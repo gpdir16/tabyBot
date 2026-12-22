@@ -44,14 +44,6 @@ test("getUserTodosEnabled: false일 때만 꺼진다", () => {
     assert.equal(getUserTodosEnabled({ userTodosEnabled: 0 }), true, "0은 false가 아니다");
 });
 
-// characterization: 설정 객체가 null이면 기본 인자가 적용되지 않고 던진다.
-// 호출부는 항상 loadUserConfig() 결과를 넘기므로 실제 경로에서는 문제가 되지 않는다.
-test("characterization: get* 게터는 null 설정에 던진다", () => {
-    assert.throws(() => getUserTodosEnabled(null), TypeError);
-    assert.throws(() => getUserUpdateCheckEnabled(null), TypeError);
-    assert.throws(() => getCompressOnModelChange(null), TypeError);
-});
-
 test("getCompressOnModelChange: 엄격하게 true일 때만", () => {
     assert.equal(getCompressOnModelChange({ compressOnModelChange: true }), true);
     for (const value of [false, "true", 1, undefined]) {

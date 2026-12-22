@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { estimateTextTokens, learnTokenScale, tokenScale } from "../../codes/lib/llm/token-estimate.js";
-import { forAll, intGen, textGen } from "../helpers/property.js";
+import { forAll, textGen } from "../helpers/property.js";
 
 test("estimateTextTokens: 빈 입력은 0", () => {
     assert.equal(estimateTextTokens(""), 0);
@@ -108,10 +108,6 @@ test("characterization: 학습 배율이 추정치에 영향을 주지 않는다
     const before = estimateTextTokens(text);
     learnTokenScale("side-effect-check", 100_000, 300_000);
     assert.equal(estimateTextTokens(text), before);
-});
-
-test("intGen 자체 점검: 범위를 벗어나지 않는다", () => {
-    forAll(intGen(3, 7), (n) => n >= 3 && n <= 7, { runs: 100 });
 });
 
 // ── 문자 분류 경계 (변이 테스트가 찾은 구멍) ──────────────

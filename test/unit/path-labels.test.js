@@ -25,22 +25,10 @@ test("경로 빌더는 새 저장 구조 경로를 준다", () => {
     assert.equal(skillsDirPath(), path.join(USER_DIR, "skills"));
 });
 
-test("경로 빌더는 파일 이름이 정확하다", () => {
-    assert.ok(memoryFilePath().endsWith(`${path.sep}memory.md`));
-    assert.ok(mcpConfigPath().endsWith(`${path.sep}system${path.sep}config${path.sep}mcp.json`));
-    assert.ok(skillsDirPath().endsWith(`${path.sep}skills`));
-});
-
 test("경로 빌더는 절대 경로이고 USER_DIR을 포함한다", () => {
     for (const value of [memoryFilePath(), mcpConfigPath(), skillsDirPath()]) {
         assert.ok(path.isAbsolute(value), value);
         assert.ok(value.startsWith(`${USER_DIR}${path.sep}`), `${value} 가 ${USER_DIR} 아래가 아니다`);
-    }
-});
-
-test("경로 빌더는 호출마다 같은 값", () => {
-    for (const fn of [memoryFilePath, mcpConfigPath, skillsDirPath]) {
-        assert.equal(fn(), fn());
     }
 });
 

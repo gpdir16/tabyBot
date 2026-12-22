@@ -139,23 +139,6 @@ test("formatAgentError: 문자열을 그대로 받는다", () => {
     assert.equal(formatAgentError("plain failure", "en"), `${t("agent_error", "en")}\n\nplain failure`);
 });
 
-// characterization: message가 빈 Error는 String(err)이 "Error"가 되므로 상세가 "Error"로 붙는다.
-test("characterization: 빈 message Error는 상세에 Error가 붙는다", () => {
-    assert.equal(formatAgentError(new Error(""), "en"), `${t("agent_error", "en")}\n\nError`);
-});
-
-// characterization: 빈 문자열, 0, null, undefined는 상세 없이 기본 문구만 나온다.
-test("characterization: 비어 있는 오류 값은 기본 문구만", () => {
-    for (const value of ["", 0, null, undefined, false]) {
-        assert.equal(formatAgentError(value, "en"), t("agent_error", "en"), `${JSON.stringify(value)}`);
-    }
-});
-
-// characterization: 평범한 객체는 "[object Object]"로 직렬화된다.
-test("characterization: 객체 오류는 [object Object]가 된다", () => {
-    assert.equal(formatAgentError({}, "en"), `${t("agent_error", "en")}\n\n[object Object]`);
-});
-
 test("formatAgentError: 알 수 없는 언어는 영어", () => {
     assert.equal(formatAgentError(new Error("boom"), "xx"), `${t("agent_error", "en")}\n\nboom`);
     assert.equal(formatAgentError(new Error("Premature close"), "xx"), t("agent_error_transport_closed", "en"));

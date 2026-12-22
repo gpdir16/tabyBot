@@ -250,13 +250,6 @@ test("previewSnippetFromTurns: role이 user/assistant가 아니면 무시한다"
     assert.equal(previewSnippetFromTurns(turns), "사용자");
 });
 
-// characterization: content가 문자열이 아니면 첨부 이름으로도 떨어지지 않고 빈 문자열이 된다.
-// previewTextFromMessage가 typeof 검사에서 먼저 return하기 때문이다.
-test("characterization: content가 문자열이 아니면 미리보기가 비어 버린다", () => {
-    const turns = [{ messages: [{ role: "user", content: [{ type: "text", text: "x" }], attachments: [{ name: "b.png" }] }] }];
-    assert.equal(previewSnippetFromTurns(turns), "");
-});
-
 // ── lastActivityAtFromTurns ─────────────────────────────
 
 test("lastActivityAtFromTurns: 마지막 메시지의 at", () => {

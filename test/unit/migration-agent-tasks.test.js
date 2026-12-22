@@ -44,11 +44,9 @@ test("buildAgentMigrationPrompt: main은 공용 메모리와 사용자 스킬도
 
 test("dispatchAgentMigrationTasks: 남은 에이전트 작업이 없으면 보내지 않는다", (t) => {
     const userDir = path.join(makeTempDir(t), "user");
-    const L = layoutOf(userDir);
     writeFile(userDir, "agents/main/memory.md", "# main\n");
     writeFile(userDir, "agents/main/work/note.md", "note\n");
     assert.deepEqual(dispatchAgentMigrationTasks({ userDir, agents: [{ id: "main", uuid: "u-main" }] }), { dispatched: [] });
     assert.deepEqual(getRunningAgentMigrationIds(userDir), []);
     assert.deepEqual(getAgentMigrationErrors(userDir), []);
-    assert.equal(L.agentsDir !== "", true);
 });

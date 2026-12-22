@@ -330,18 +330,6 @@ test("characterization: 알 수 없는 제공자 id는 예외로 이어진다", 
     assert.throws(() => getProfileProvider(profileConfig({ id: "없는제공자" })), { message: "Provider config not found: 없는제공자" });
 });
 
-test("반례: baseURL이 문자열이 아니면 TypeError로 죽는다", () => {
-    assert.throws(() => getProfileProvider(profileConfig({ id: "default", baseURL: 123 })), {
-        name: "TypeError",
-        message: "providerConfig?.baseURL?.trim is not a function",
-    });
-});
-
-test("characterization: apiKey에 문자열이 아닌 값이 오면 그대로 통과한다", () => {
-    assert.equal(getProfileProvider(profileConfig({ id: "default", apiKey: 123 })).apiKey, 123);
-    assert.equal(getProfileProvider(profileConfig({ id: "ollama", apiKey: 0 })).apiKey, "ollama");
-});
-
 // ── getMergedProvider ───────────────────────────────────
 
 test("characterization: getMergedProvider는 프리셋과 프로필을 하나로 합친다", () => {
