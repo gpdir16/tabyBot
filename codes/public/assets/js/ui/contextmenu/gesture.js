@@ -24,16 +24,27 @@
     function init() {
         document.addEventListener("contextmenu", (e) => {
             if (e.defaultPrevented) return;
+            if (C.layer && C.openedByPress && Date.now() - C.openedAt < C.ANDROID_DUP_MS) {
+                e.preventDefault();
+                return;
+            }
+            const touch =
+                e.pointerType === "touch" || e.sourceCapabilities?.firesTouchEvents === true || (!e.pointerType && C.lastPointerType === "touch");
+            const spec = C.resolve(e.target, touch);
+            if (!spec) {
+                C.close(true);
+                if (touch) e.preventDefault();
+                return;
+            }
             e.preventDefault();
-            if (C.layer && C.openedByPress && Date.now() - C.openedAt < C.ANDROID_DUP_MS) return;
-            const spec = C.resolve(e.target, false);
             C.close(true);
-            if (spec) C.open({ ...spec, x: e.clientX, y: e.clientY, touch: false });
+            C.open({ ...spec, x: e.clientX, y: e.clientY, touch });
         });
 
         document.addEventListener(
             "pointerdown",
             (e) => {
+                C.lastPointerType = e.pointerType || "mouse";
                 C.suppressClick = false;
                 if (e.pointerType !== "touch" || !e.isPrimary) return;
                 cancelPress();

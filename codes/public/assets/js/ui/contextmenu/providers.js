@@ -151,20 +151,33 @@
         return { items, source: target.closest(".bubble, .thumb, .file-attachment") || row.querySelector(".bubble") };
     }
 
-    function resolve(target, touch) {
-        if (!(target instanceof Element)) return null;
-        const ed = editableEl(target);
-        if (ed) return { items: editableItems(ed) };
-
-        const sel = String(window.getSelection()?.toString() || "");
-        if (sel && !touch) return { items: [{ label: t("copy"), icon: "copy", onSelect: () => void T.copyText(sel) }] };
-
+    function attachedSpec(target) {
         for (let el = target; el && el !== document.body; el = el.parentElement) {
             const own = C.attached.get(el);
             if (!own) continue;
             const items = (typeof own === "function" ? own() : own) || [];
-            return items.length ? { source: el, items } : null;
+            if (items.length) return { source: el, items };
         }
+        return null;
+    }
+
+    function validLink(target) {
+        const link = target.closest("a[href]");
+        return link?.href && link.getAttribute("href") !== "#" ? link : null;
+    }
+
+    function resolve(target, touch) {
+        if (!(target instanceof Element)) return null;
+        const ed = editableEl(target);
+        if (ed) return touch ? { items: editableItems(ed) } : null;
+
+        const sel = String(window.getSelection()?.toString() || "");
+        if (sel && !touch) return null;
+
+        const attached = attachedSpec(target);
+        if (attached) return attached;
+
+        if (!touch && (target.closest("img, video, audio") || validLink(target))) return null;
 
         for (const provide of C.providers) {
             const spec = provide(target, touch);
@@ -174,10 +187,8 @@
         const msg = messageSpec(target);
         if (msg) return msg;
 
-        const link = target.closest("a[href]");
-        if (link?.href && link.getAttribute("href") !== "#") {
-            return { items: [{ label: t("copyLink"), icon: "copy", onSelect: () => void T.copyText(link.href) }] };
-        }
+        const link = validLink(target);
+        if (link) return touch ? { items: [{ label: t("copyLink"), icon: "copy", onSelect: () => void T.copyText(link.href) }] } : null;
         return null;
     }
 
