@@ -144,10 +144,6 @@ body {
     -webkit-touch-callout: none;
 }
 
-::selection {
-    background: rgba(10, 132, 255, 0.8);
-}
-
 input,
 textarea,
 [contenteditable],
