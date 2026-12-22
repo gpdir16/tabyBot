@@ -29,9 +29,9 @@ tabyBot은 내 컴퓨터에서 직접 돌리는 AI 에이전트입니다. 질문
 
 ### 요구사항
 
-- macOS 또는 Linux
-- Docker (로컬 실행에는 해당하지 않음)
-- Node.js 22 이상
+- macOS, Linux, Windows 10/11
+- Docker (Windows에서는 필수, macOS와 Linux에서는 선택)
+- Node.js 22 이상 (로컬 설치에 필요)
 - 키보드, 마우스
 
 ### 설치 (Linux / macOS)
@@ -41,6 +41,14 @@ curl -fsSL https://raw.githubusercontent.com/gpdir16/tabyBot/main/scripts/instal
 ```
 
 설치에 시간이 걸리므로 끝날 때까지 몇분정도 기다리세요.
+
+### 설치 (Windows)
+
+먼저 Docker Desktop을 설치하고 Linux 컨테이너 모드로 실행합니다. 그런 다음 아래 명령을 입력합니다.
+
+```powershell
+irm https://raw.githubusercontent.com/gpdir16/tabyBot/main/scripts/install.ps1 | iex
+```
 
 <details>
 <summary>[클릭해서 펼치기] Docker Compose를 통한 설치 방법</summary>
@@ -96,7 +104,7 @@ docker compose up -d
 
 Docker에서 실행되는 tabyBot을 백업하려면 `tabybot-user` 볼륨을, 로컬에서 실행되는 tabyBot을 백업하려면 `~/.tabybot/user`를 복사해 안전한곳에 저장하세요. 설정과 세션, 메모리, 스킬, 할 일, 암호화된 시크릿 저장소 등 모든것이 여기에 있습니다. 유출되지 않도록 각별히 조심히 관리하세요.
 
-설치 스크립트는 설정을 `~/.tabybot/.env`에 씁니다. `TABYBOT_PORT`나 `TABYBOT_BIND`를 바꾸고 스크립트를 다시 실행합니다.
+설치 스크립트는 설정을 `~/.tabybot/.env`에 저장합니다. 윈도우에서는 설정 파일이 `%USERPROFILE%\.tabybot\.env`입니다. 포트나 접속 주소를 바꾸려면 이 파일에서 `TABYBOT_PORT`나 `TABYBOT_BIND`를 고친 뒤 설치 스크립트를 다시 실행해 적용합니다.
 
 ## 할 수 있는 것
 

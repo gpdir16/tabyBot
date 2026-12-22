@@ -130,7 +130,8 @@ ENV CAMOFOX_SESSION_TIMEOUT=3153600000000
 COPY codes ./codes
 
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh \
+    && chmod +x /usr/local/bin/docker-entrypoint.sh
 
 ENTRYPOINT ["tini", "--", "docker-entrypoint.sh"]
 CMD ["start"]

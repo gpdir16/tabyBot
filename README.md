@@ -29,9 +29,9 @@ tabyBot is an AI agent that runs on your computer. It answers questions, manages
 
 ### Requirements
 
-- macOS or Linux
-- Docker (not needed for a local run)
-- Node.js 22 or later
+- macOS, Linux, or Windows 10/11
+- Docker (required on Windows, optional on macOS and Linux)
+- Node.js 22 or later (local installs)
 - A keyboard and a mouse
 
 ### Install (Linux / macOS)
@@ -41,6 +41,14 @@ curl -fsSL https://raw.githubusercontent.com/gpdir16/tabyBot/main/scripts/instal
 ```
 
 Installation takes a while. Wait a few minutes for it to finish.
+
+### Install (Windows)
+
+Install Docker Desktop and start it with Linux containers, then run:
+
+```powershell
+irm https://raw.githubusercontent.com/gpdir16/tabyBot/main/scripts/install.ps1 | iex
+```
 
 <details>
 <summary>[Click to expand] Install with Docker Compose</summary>
@@ -96,7 +104,7 @@ To update, run the install script again. It replaces the code (the app) and leav
 
 To back up a Docker install, copy the `tabybot-user` volume. To back up a local install, copy `~/.tabybot/user`. Config, sessions, memory, skills, todos, and the encrypted secret store all live there. Keep the copy safe and do not leak it.
 
-The install script writes settings to `~/.tabybot/.env`. Change `TABYBOT_PORT` or `TABYBOT_BIND` there and run the script again.
+The install script saves settings to `~/.tabybot/.env`. On Windows the settings file is `%USERPROFILE%\.tabybot\.env`. To change the port or bind address, edit `TABYBOT_PORT` or `TABYBOT_BIND` in that file and run the install script again to apply the change.
 
 ## What it can do
 
