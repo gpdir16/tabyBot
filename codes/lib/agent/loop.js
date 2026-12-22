@@ -287,12 +287,11 @@ class AgentTurn {
             llm: this.llm,
             messages: this.messages,
             finalText: text,
+            currentIndex: this.contextBaseLength,
             language: loadUserConfig().language || "en",
             signal: this.session?.signal,
-            cacheKey: this.cacheKey,
         });
         if (verdict.aborted) return { stopped: true };
-        this.recordUsage(verdict.usage);
         this.modelCallCount += 1;
         this.verification = sanitizeVerification({ status: verdict.status, issues: verdict.issues });
         return { done: true };
