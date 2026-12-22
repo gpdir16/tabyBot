@@ -1,3 +1,5 @@
+# syntax=docker/dockerfile:1
+
 FROM node:22-bookworm-slim
 
 ARG TABYBOT_VERSION=dev
@@ -83,11 +85,14 @@ COPY docker/desktop/rc.xml /etc/xdg/openbox/rc.xml
 
 # camoufox 바이너리는 볼륨 밖 /opt에 두고, 번들 폰트와 Firefox 메모리 설정은 설치 단계에서 정리한다.
 # 브라우저 릴리스는 고정하고, juggler 패치가 실패하면 빌드를 멈춘다.
-COPY scripts/prune-camoufox-fonts.mjs scripts/patch-camoufox-tabs.mjs scripts/patch-camofox-tabs.mjs scripts/pin-camoufox-version.mjs scripts/camoufox-tabs.cfg /tmp/
-RUN mkdir -p /app/user \
+COPY scripts/prune-camoufox-fonts.mjs scripts/patch-camoufox-tabs.mjs scripts/patch-camofox-tabs.mjs scripts/pin-camoufox-version.mjs scripts/patch-camoufox-github-auth.mjs scripts/camoufox-tabs.cfg /tmp/
+RUN --mount=type=secret,id=github_token \
+    export GITHUB_TOKEN="$(cat /run/secrets/github_token 2>/dev/null || true)" \
+    && mkdir -p /app/user \
     && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --global "camofox-browser@${CAMOFOX_VERSION}" \
     && node /tmp/patch-camofox-tabs.mjs "$(npm root --global)/camofox-browser" \
     && node /tmp/pin-camoufox-version.mjs "$(npm root --global)/camofox-browser/node_modules/camoufox-js" "${CAMOFOX_BROWSER_RELEASE}" \
+    && node /tmp/patch-camoufox-github-auth.mjs "$(npm root --global)/camofox-browser/node_modules/camoufox-js" \
     && node "$(npm root --global)/camofox-browser/node_modules/camoufox-js/dist/__main__.js" fetch \
     && npm cache clean --force \
     && mv /app/user/.cache/camoufox /opt/camoufox \
@@ -96,7 +101,7 @@ RUN mkdir -p /app/user \
     && node /tmp/patch-camoufox-tabs.mjs /opt/camoufox \
     && mkdir -p /app/user/.cache \
     && ln -s /opt/camoufox /app/user/.cache/camoufox \
-    && rm -rf /tmp/camoufox-* /tmp/node-compile-cache /tmp/prune-camoufox-fonts.mjs /tmp/patch-camoufox-tabs.mjs /tmp/patch-camofox-tabs.mjs /tmp/pin-camoufox-version.mjs
+    && rm -rf /tmp/camoufox-* /tmp/node-compile-cache /tmp/prune-camoufox-fonts.mjs /tmp/patch-camoufox-tabs.mjs /tmp/patch-camofox-tabs.mjs /tmp/pin-camoufox-version.mjs /tmp/patch-camoufox-github-auth.mjs
 
 # 모두가 함께 쓰는 브라우저 프로필에 기본으로 넣는 차단 확장(uBlock Origin).
 # 버전을 고정해 빌드마다 같은 파일을 쓴다. 런타임에 프로필 extensions/로 복사한다.
