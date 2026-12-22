@@ -222,7 +222,7 @@ export async function sendTest(endpoint) {
     }
     const tag = `push-test-${crypto.randomBytes(4).toString("hex")}`;
     const keys = loadKeys();
-    webpush ??= (await import("web-push")).default;
+    webpush ??= await import("web-push");
     try {
         const res = await webpush.sendNotification(sub, JSON.stringify({ title: "tabyBot", body: "테스트 알림", tag, url: "/" }), {
             vapidDetails: { subject: "https://github.com/gpdir16/tabyBot", publicKey: keys.publicKey, privateKey: keys.privateKey },
@@ -247,7 +247,7 @@ export async function maybePush(event) {
     const subs = all.filter((sub) => !isForeground(sub.endpoint));
     if (!subs.length) return;
     const keys = loadKeys();
-    webpush ??= (await import("web-push")).default;
+    webpush ??= await import("web-push");
     const body = JSON.stringify(payload);
     const opts = {
         vapidDetails: {

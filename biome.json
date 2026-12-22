@@ -1,8 +1,8 @@
 {
-    "$schema": "https://biomejs.dev/schemas/2.5.15/schema.json",
+    "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
     "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
     "files": {
-        "includes": ["**", "!**/node_modules", "!codes/public/assets/vendor", "!**/*.min.*", "!package-lock.json", "!user", "!**/*.html"]
+        "includes": ["**", "!**/node_modules", "!codes/public/assets/vendor", "!**/*.min.*", "!package-lock.json", "!user", "!**/*.html", "!**/*.md"]
     },
     "formatter": {
         "enabled": true,

@@ -1,6 +1,6 @@
 {
     "name": "tabybot",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "Self-improving AI agent",
     "type": "module",
     "engines": {
@@ -18,16 +18,16 @@
         "format:check": "biome check . && prettier --check \"**/*.{md,yml,yaml,html}\""
     },
     "dependencies": {
-        "@anthropic-ai/claude-agent-sdk": "0.3.296",
-        "@modelcontextprotocol/sdk": "^1.12.1",
-        "node-cron": "^3.0.3",
-        "openai": "^4.104.0",
-        "web-push": "^3.6.7",
+        "@anthropic-ai/claude-agent-sdk": "0.3.347",
+        "@modelcontextprotocol/sdk": "^1.32.2",
+        "node-cron": "^4.6.0",
+        "openai": "^7.74.1",
+        "web-push": "^4.0.0",
         "zod": "4.6.7"
     },
     "devDependencies": {
-        "@biomejs/biome": "2.5.15",
-        "prettier": "^3.8.3"
+        "@biomejs/biome": "2.6.11",
+        "prettier": "^3.10.3"
     },
     "overrides": {
         "openai": {
