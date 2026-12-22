@@ -8323,3 +8323,45 @@ body.viewer-open {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     letter-spacing: 0.06em;
 }
+
+.drop-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 240;
+    display: grid;
+    place-items: center;
+    padding: var(--sp-5);
+    background: rgba(0, 0, 0, 0.5);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--dur-1) var(--ease);
+}
+.drop-overlay.in {
+    opacity: 1;
+}
+.drop-panel {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--sp-2);
+    width: min(340px, 100%);
+    padding: var(--sp-6) var(--sp-5);
+    border: 1px dashed var(--accent);
+    border-radius: var(--radius-l);
+    background: var(--surface);
+    box-shadow: var(--shadow-pop);
+    text-align: center;
+}
+.drop-panel .icon {
+    width: 36px;
+    height: 36px;
+    color: var(--accent);
+}
+.drop-panel strong {
+    font-size: var(--fs-l);
+    font-weight: 600;
+}
+.drop-panel span {
+    font-size: var(--fs-t);
+    color: var(--text-secondary);
+}

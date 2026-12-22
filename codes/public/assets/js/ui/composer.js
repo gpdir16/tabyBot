@@ -11,8 +11,10 @@
     const btnAttach = document.getElementById("btnAttach");
     const btnHandoff = document.getElementById("btnHandoff");
     const fileInput = document.getElementById("fileInput");
+    const dropOverlay = document.getElementById("dropOverlay");
 
     const MAX_UPLOAD_BYTES = 1024 * 1024 * 1024;
+    const DRAFT_PREFIX = "tabybot.composerDraft.";
 
     const touchMq = window.matchMedia?.("(max-width: 860px)");
 
@@ -377,6 +379,10 @@
                 drafts.set("__todos__", { text, attachments: [] });
             }
         } else {
+            if (draftId) {
+                drafts.delete(draftId);
+                writeStoredDraft(draftId, "");
+            }
             input.focus();
         }
     }
@@ -391,6 +397,7 @@
 
         input.value = "";
         const sent = attachments;
+        const sentKey = draftId;
         attachments = [];
         renderChips();
         grow();
@@ -406,7 +413,14 @@
                     // 이미 해제된 URL이면 무시한다
                 }
             }
-            if (state.state.currentId) drafts.delete(state.state.currentId);
+            if (sentKey) {
+                drafts.delete(sentKey);
+                writeStoredDraft(sentKey, "");
+            }
+            if (state.state.currentId) {
+                drafts.delete(state.state.currentId);
+                writeStoredDraft(state.state.currentId, "");
+            }
         }
         input.focus();
         return ok;
@@ -428,9 +442,28 @@
         saveDraft();
     }
 
+    function readStoredDraft(key) {
+        try {
+            return localStorage.getItem(DRAFT_PREFIX + key) || "";
+        } catch {
+            return "";
+        }
+    }
+
+    function writeStoredDraft(key, text) {
+        if (!key) return;
+        try {
+            if (text) localStorage.setItem(DRAFT_PREFIX + key, text);
+            else localStorage.removeItem(DRAFT_PREFIX + key);
+        } catch {
+            // 저장소를 쓸 수 없는 환경에서는 저장하지 않는다
+        }
+    }
+
     function saveDraft() {
         if (!draftId) return;
         drafts.set(draftId, { text: input.value, attachments: attachments.slice() });
+        writeStoredDraft(draftId, input.value);
     }
 
     function loadDraft(id) {
@@ -441,7 +474,7 @@
             drafts.set(key, { text: input.value, attachments: attachments.slice() });
         }
         draftId = key;
-        const d = drafts.get(key) || { text: "", attachments: [] };
+        const d = drafts.get(key) || { text: readStoredDraft(key), attachments: [] };
         input.value = d.text || "";
         attachments = Array.isArray(d.attachments) ? d.attachments.slice() : [];
         renderChips();
@@ -449,10 +482,132 @@
         updateSendState();
     }
 
+    function hasFileDrag(e) {
+        return Array.from(e.dataTransfer?.types || []).includes("Files");
+    }
+
+    function canDropFiles() {
+        return T.spaces?.space?.() === "chat" && !editing && !T.todosUI?.isOpen?.() && box.getClientRects().length > 0;
+    }
+
+    function resetDrag() {
+        dragDepth = 0;
+        dropOverlay?.classList.remove("in");
+        box.classList.remove("dragover");
+    }
+
+    async function entryFiles(entry, out) {
+        if (!entry) return;
+        if (entry instanceof File) {
+            out.push(entry);
+            return;
+        }
+        if (entry.isFile) {
+            const file = await new Promise((resolve) => entry.file(resolve, () => resolve(null)));
+            if (file) out.push(file);
+            return;
+        }
+        if (!entry.isDirectory) return;
+        const reader = entry.createReader();
+        for (;;) {
+            const batch = await new Promise((resolve) => reader.readEntries(resolve, () => resolve([])));
+            if (!batch.length) break;
+            for (const child of batch) await entryFiles(child, out);
+        }
+    }
+
+    async function filesFromDataTransfer(dataTransfer) {
+        const items = Array.from(dataTransfer?.items || []);
+        const roots = items
+            .filter((item) => item.kind === "file")
+            .map((item) => (item.webkitGetAsEntry ? item.webkitGetAsEntry() : item.getAsFile?.()));
+        if (roots.length) {
+            const out = [];
+            for (const root of roots) await entryFiles(root, out);
+            if (out.length) return out;
+        }
+        return Array.from(dataTransfer?.files || []);
+    }
+
+    function fileDropEvent(e, allowDrop) {
+        if (T.spaces?.space?.() === "computer") return false;
+        if (!hasFileDrag(e) && !(allowDrop && e.dataTransfer?.files?.length)) return false;
+        e.preventDefault();
+        return true;
+    }
+
+    function showDropTarget(active) {
+        dropOverlay?.classList.toggle("in", active);
+        box.classList.toggle("dragover", active);
+    }
+
+    function onDragEnter(e) {
+        if (!fileDropEvent(e, false)) return;
+        if (!canDropFiles()) return resetDrag();
+        dragDepth += 1;
+        showDropTarget(true);
+    }
+
+    function onDragOver(e) {
+        if (!fileDropEvent(e, false)) return;
+        if (!canDropFiles()) {
+            if (e.dataTransfer) e.dataTransfer.dropEffect = "none";
+            resetDrag();
+            return;
+        }
+        if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+        showDropTarget(true);
+    }
+
+    function onDragLeave(e) {
+        if (T.spaces?.space?.() === "computer" || !hasFileDrag(e)) return;
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (e.relatedTarget === null || dragDepth === 0) resetDrag();
+    }
+
+    function onDrop(e) {
+        if (!fileDropEvent(e, true)) return;
+        const allowed = canDropFiles();
+        const dataTransfer = e.dataTransfer;
+        resetDrag();
+        if (!allowed) {
+            T.toast.show("info", t("dropChatOnly"));
+            return;
+        }
+        void filesFromDataTransfer(dataTransfer).then((files) => {
+            if (!files.length) return;
+            addFiles(files);
+            input.focus();
+        });
+    }
+
+    function onPasteFiles(e) {
+        if (T.spaces?.space?.() !== "chat" || editing || box.getClientRects().length === 0) return;
+        const files = e.clipboardData?.files;
+        if (!files?.length) return;
+        const target = e.target;
+        const editable = target?.closest?.("input, textarea, [contenteditable]");
+        if (editable && target !== input) return;
+        e.preventDefault();
+        addFiles([...files]);
+        input.focus();
+    }
+
+    function initFileDrop() {
+        document.addEventListener("dragenter", onDragEnter);
+        document.addEventListener("dragover", onDragOver);
+        document.addEventListener("dragleave", onDragLeave);
+        document.addEventListener("drop", onDrop);
+        document.addEventListener("paste", onPasteFiles);
+        window.addEventListener("blur", resetDrag);
+        window.addEventListener("dragend", resetDrag);
+    }
+
     function init() {
         input.addEventListener("input", () => {
             grow();
             updateSendState();
+            if (!editing) saveDraft();
         });
 
         input.addEventListener("keydown", (e) => {
@@ -494,35 +649,7 @@
             fileInput.value = "";
         });
 
-        for (const ev of ["dragenter", "dragover", "dragleave", "drop"]) {
-            box.addEventListener(ev, (e) => {
-                e.preventDefault();
-                if (ev === "dragenter") {
-                    dragDepth++;
-                    box.classList.add("dragover");
-                    return;
-                }
-                if (ev === "dragover") {
-                    box.classList.add("dragover");
-                    return;
-                }
-                if (ev === "dragleave") {
-                    dragDepth = Math.max(0, dragDepth - 1);
-                } else if (ev === "drop") {
-                    dragDepth = 0;
-                    if (e.dataTransfer?.files?.length) addFiles([...e.dataTransfer.files]);
-                }
-                if (!dragDepth) box.classList.remove("dragover");
-            });
-        }
-
-        input.addEventListener("paste", (e) => {
-            const files = e.clipboardData?.files;
-            if (files?.length) {
-                e.preventDefault();
-                addFiles([...files]);
-            }
-        });
+        initFileDrop();
 
         state.on("current", (id) => {
             if (editing && editing.conversationId !== id) cancelEdit();
