@@ -370,8 +370,8 @@
             for (const w of leaving) {
                 if (main) unlift(w.el);
                 else w.el.classList.remove("col-away");
-                w.el.hidden = true;
             }
+            showOnlyTop();
         });
     }
 
@@ -639,8 +639,16 @@
     }
 
     function replace(win, next, o = {}) {
+        const list = stackOf(win.space);
+        const at = list.indexOf(win);
         const opened = open(next, { ...o, from: win });
-        if (opened && opened !== win) void close(win, { force: true, instant: true });
+        if (!opened || opened === win) return opened;
+        if (at >= 0) {
+            const idx = list.indexOf(opened);
+            if (idx >= 0) list.splice(idx, 1);
+            list.splice(at, 0, opened);
+        }
+        void close(win, { force: true, instant: true });
         return opened;
     }
 
