@@ -224,15 +224,32 @@
         spaceBtn?.setAttribute("aria-label", lost ? `${t("settings")}, ${label}` : t("settings"));
     }
 
+    function folderEntries(bots) {
+        const folders = state.state.folders || [];
+        const groups = folders.map((folder) => {
+            const members = bots.filter((b) => C.folderOf(b) === folder.id);
+            let at = "";
+            for (const bot of members) {
+                const time = recencyOf(bot);
+                if (time > at) at = time;
+            }
+            return { folder, members, at };
+        });
+        const loose = bots.filter((b) => !C.folderOf(b)).map((bot) => ({ bot, at: recencyOf(bot) }));
+        return [...groups, ...loose].sort((a, b) => b.at.localeCompare(a.at));
+    }
+
     function botRows(bots, active) {
         if (!active && C.foldersInList()) {
             const rows = [];
-            for (const f of state.state.folders || []) {
-                const members = bots.filter((b) => C.folderOf(b) === f.id);
-                rows.push(C.buildFolderHeader(f, members));
-                if (!C.isFolderCollapsed(f.id)) for (const bot of members) rows.push(buildRow(bot, true));
+            for (const entry of folderEntries(bots)) {
+                if (entry.bot) {
+                    rows.push(buildRow(entry.bot));
+                    continue;
+                }
+                rows.push(C.buildFolderHeader(entry.folder, entry.members));
+                if (!C.isFolderCollapsed(entry.folder.id)) for (const bot of entry.members) rows.push(buildRow(bot, true));
             }
-            for (const bot of bots) if (!C.folderOf(bot)) rows.push(buildRow(bot));
             return rows;
         }
         const shown = active ? bots.filter((b) => C.folderOf(b) === active) : C.allExcludesFoldered() ? bots.filter((b) => !C.folderOf(b)) : bots;

@@ -77,7 +77,8 @@
         });
         resizeEl.addEventListener("pointermove", (e) => {
             if (!dragging) return;
-            const w = Math.min(460, Math.max(240, e.clientX));
+            const left = sidebarEl.getBoundingClientRect().left;
+            const w = Math.min(460, Math.max(240, e.clientX - left));
             applyWidth(w);
         });
         resizeEl.addEventListener("pointerup", () => {
