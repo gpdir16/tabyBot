@@ -29,12 +29,12 @@ export function getDreamingConfig() {
     };
 }
 
-export function getReviewConfig() {
-    const agent = loadAgentConfig().dreaming || {};
-    const user = loadUserConfig().selfImprovement?.review || {};
+export function getReviewConfig(userCfg = loadUserConfig(), agentCfg = loadAgentConfig()) {
+    const agent = agentCfg.dreaming || {};
+    const user = userCfg.selfImprovement?.review || {};
     return {
         enabled: boolOr(user.enabled, boolOr(agent.reviewEnabled, true)),
-        minToolCalls: numOr(user.minToolCalls, numOr(agent.reviewMinToolCalls, 5)),
+        minToolCalls: numOr(user.minToolCalls, numOr(agent.reviewMinToolCalls, 16)),
     };
 }
 
@@ -63,7 +63,7 @@ const SI_FIELDS = {
     },
     review: {
         enabled: "bool",
-        minToolCalls: ["int", 1, 100],
+        minToolCalls: ["int", 8, 100],
     },
     proactive: {
         enabled: "bool",

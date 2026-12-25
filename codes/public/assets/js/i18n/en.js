@@ -547,9 +547,9 @@
         siSchedDaily: "Every day at 4 AM",
         siSchedWeekly: "Weekly (Sun 4 AM)",
         siReviewLevel: "Review sessions with",
-        siRevSmall: "Any real work (3+ tools)",
-        siRevMid: "Typical work (5+ tools)",
-        siRevLarge: "Big tasks only (10+ tools)",
+        siRevSmall: "Any real work (8+ tools)",
+        siRevMid: "Typical work (16+ tools)",
+        siRevLarge: "Big tasks only (32+ tools)",
         siUsageWarn:
             "These features make many AI calls in the background. To save usage, turn off Proactive check-in and Session review, the two heaviest.",
         oauthAccount: "Account",

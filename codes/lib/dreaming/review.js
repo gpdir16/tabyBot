@@ -88,7 +88,7 @@ export function maybeScheduleSessionReview({ sessionKey, agentId, result, automa
     if (String(sessionKey || "").startsWith("dream:")) return;
     if (!agentBackgroundEnabled(getAgentByUuid(sessionKey))) return;
 
-    const minToolCalls = Number.isFinite(getReviewConfig().minToolCalls) ? getReviewConfig().minToolCalls : 5;
+    const minToolCalls = Number.isFinite(getReviewConfig().minToolCalls) ? getReviewConfig().minToolCalls : 16;
     if ((result.stats?.toolCallCount || 0) < minToolCalls) return;
 
     const turns = loadChatHistory(sessionKey);

@@ -38,7 +38,7 @@ async function buildLlmClient(overrides) {
     const userConfig = loadUserConfig();
     const provider = agentProvider(userConfig, overrides);
     const thinkingLevel = normalizeThinkingLevel(provider.thinkingLevel, provider.id);
-    const attempts = Math.max(1, Number(provider.retryCount ?? 1) + 1);
+    const attempts = Math.max(1, Number(provider.retryCount ?? 4) + 1);
 
     if (!OAUTH_PROVIDER_TYPES.has(provider.type)) {
         if (!provider.apiKey && !provider.apiKeyOptional) throw new Error("provider.apiKey is not set in settings.json");

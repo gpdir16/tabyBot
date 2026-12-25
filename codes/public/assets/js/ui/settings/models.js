@@ -327,7 +327,7 @@
             autoModelCandidates: preset?.autoModelCandidates ? [...preset.autoModelCandidates] : [],
             contextTriggerPercent: Number(preset?.contextTriggerPercent) || 0,
             contextTriggerTokens: Number(preset?.contextTriggerTokens) || 0,
-            retryCount: Number.isFinite(Number(preset?.retryCount)) ? Number(preset.retryCount) : 1,
+            retryCount: Number.isFinite(Number(preset?.retryCount)) ? Number(preset.retryCount) : 4,
         };
     }
 

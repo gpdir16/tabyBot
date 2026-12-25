@@ -549,9 +549,9 @@
         siSchedDaily: "毎日 午前4時",
         siSchedWeekly: "毎週日曜 午前4時",
         siReviewLevel: "レビューする作業",
-        siRevSmall: "小さな作業から (ツール3回+)",
-        siRevMid: "普通の作業から (ツール5回+)",
-        siRevLarge: "大きな作業のみ (ツール10回+)",
+        siRevSmall: "小さな作業から (ツール8回+)",
+        siRevMid: "普通の作業から (ツール16回+)",
+        siRevLarge: "大きな作業のみ (ツール32回+)",
         siUsageWarn:
             "これらの機能はバックグラウンドでAI使用量を大きく消費します。使用量を抑えたい場合は、最も消費の多い自動チェックインとセッションレビューを無効にしてください。",
         oauthAccount: "アカウント",

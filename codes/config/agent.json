@@ -12,7 +12,7 @@
         "enabled": true,
         "cron": "0 4 * * *",
         "maxOpsPerRun": 5,
-        "reviewMinToolCalls": 5,
+        "reviewMinToolCalls": 16,
         "idleMin": 30
     },
     "proactive": {

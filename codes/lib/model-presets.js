@@ -12,7 +12,7 @@ export function clampContextTriggerPercent(value) {
 }
 
 export const RETRY_COUNT_OPTIONS = [0, 1, 4, 8, 16, 32, 64];
-const DEFAULT_RETRY_COUNT = 1;
+const DEFAULT_RETRY_COUNT = 4;
 
 export function retryCountOf(preset) {
     const n = Math.round(Number(preset?.retryCount));

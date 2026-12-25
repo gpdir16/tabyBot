@@ -410,7 +410,7 @@ test("getMergedProvider: 설정이 없어도 기본 제공자로 동작한다", 
         openRouterPins: {},
         contextTriggerPercent: 0,
         contextTriggerTokens: 0,
-        retryCount: 1,
+        retryCount: 4,
     });
 });
 
@@ -471,7 +471,7 @@ test("getMergedProvider: contextTriggerPercent와 retryCount를 정규화한다"
     assert.equal(getMergedProvider(configOf({ contextTriggerPercent: 42 })).contextTriggerPercent, 42);
     assert.equal(getMergedProvider(configOf({ retryCount: 99 })).retryCount, 64);
     assert.equal(getMergedProvider(configOf({ retryCount: 0 })).retryCount, 0);
-    assert.equal(getMergedProvider(configOf({})).retryCount, 1);
+    assert.equal(getMergedProvider(configOf({})).retryCount, 4);
 });
 
 test("불변 조건: getMergedProvider는 설정을 수정하지 않는다", () => {

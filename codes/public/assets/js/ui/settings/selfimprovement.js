@@ -138,14 +138,14 @@
                 C.settingSelect(
                     C.presetOptions(
                         [
-                            { value: "3", label: t("siRevSmall") },
-                            { value: "5", label: t("siRevMid") },
-                            { value: "10", label: t("siRevLarge") },
+                            { value: "8", label: t("siRevSmall") },
+                            { value: "16", label: t("siRevMid") },
+                            { value: "32", label: t("siRevLarge") },
                         ],
-                        String(r.minToolCalls ?? 5),
-                        String(r.minToolCalls ?? 5),
+                        String(r.minToolCalls ?? 16),
+                        String(r.minToolCalls ?? 16),
                     ),
-                    String(r.minToolCalls ?? 5),
+                    String(r.minToolCalls ?? 16),
                     (v) => putSi("review", { minToolCalls: Number(v) }),
                     t("siReviewLevel"),
                 ),

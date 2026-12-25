@@ -37,13 +37,13 @@ test("불변 조건: 모델 재시도 선택지는 0, 1, 4, 8, 16, 32, 64회입�
     }
 });
 
-test("retryCountOf: 최대 64회로 제한하고 잘못된 값에는 기본값 1을 씁니다", () => {
+test("retryCountOf: 최대 64회로 제한하고 잘못된 값에는 기본값 4를 씁니다", () => {
     assert.equal(retryCountOf({ retryCount: 5 }), 5);
     assert.equal(retryCountOf({ retryCount: 99 }), 64);
-    assert.equal(retryCountOf({ retryCount: -1 }), 1);
-    assert.equal(retryCountOf({ retryCount: "abc" }), 1);
-    assert.equal(retryCountOf({}), 1);
-    assert.equal(retryCountOf(null), 1);
+    assert.equal(retryCountOf({ retryCount: -1 }), 4);
+    assert.equal(retryCountOf({ retryCount: "abc" }), 4);
+    assert.equal(retryCountOf({}), 4);
+    assert.equal(retryCountOf(null), 4);
     assert.equal(retryCountOf({ retryCount: 2.6 }), 3);
 });
 
