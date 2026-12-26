@@ -108,11 +108,17 @@
         C.screenMsg.classList.add("hidden");
     }
 
-    function connectScreen() {
+    async function connectScreen() {
         if (C.screenWs && C.screenWs.readyState <= WebSocket.OPEN) return;
         showScreenMsg(t("computerConnecting"), false);
-        const ws = new WebSocket(C.wsUrl("/ws/computer/screen", { agent: C.termAgent }));
+        const ws = T.transport?.openWs
+            ? await T.transport.openWs("/ws/computer/screen", { agent: C.termAgent })
+            : new WebSocket(C.wsUrl("/ws/computer/screen", { agent: C.termAgent }));
         ws.binaryType = "blob";
+        if (C.screenWs && C.screenWs.readyState <= WebSocket.OPEN) {
+            ws.close?.();
+            return;
+        }
         let sawError = false;
         C.screenWs = ws;
         ws.onmessage = (ev) => {
@@ -139,7 +145,7 @@
                 }
                 return;
             }
-            framePending = ev.data;
+            framePending = ev.data instanceof ArrayBuffer ? new Blob([ev.data], { type: "image/jpeg" }) : ev.data;
             if (!frameRaf) {
                 frameRaf = requestAnimationFrame(async () => {
                     frameRaf = 0;

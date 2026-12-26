@@ -150,12 +150,60 @@ export function createSse() {
         return close;
     }
 
+    function openEncrypted(req, res, token, seal) {
+        res.writeHead(200, {
+            "Content-Type": "application/octet-stream",
+            "Cache-Control": "no-store",
+            Connection: "keep-alive",
+            "X-Accel-Buffering": "no",
+        });
+        req.socket?.setKeepAlive?.(true);
+        req.socket?.setTimeout?.(0);
+        res.on("error", () => {
+            /* 정리는 close에서 한다 */
+        });
+        req.on("error", () => {
+            /* 정리는 close에서 한다 */
+        });
+        const send = (payload) => {
+            if (res.destroyed) return;
+            const plain = Buffer.isBuffer(payload) ? payload : Buffer.from(typeof payload === "string" ? payload : JSON.stringify(payload), "utf8");
+            const frame = seal(plain);
+            const head = Buffer.allocUnsafe(4);
+            head.writeUInt32BE(frame.length, 0);
+            res.write(Buffer.concat([head, frame]));
+        };
+        send({ type: "hello", seq: seqNow() });
+        const heartbeat = setInterval(() => send({ type: "ping" }), 15_000);
+        const unsubscribe = sseSubscribe
+            ? sseSubscribe((payload) => send(payload))
+            : () => {
+                  /* 구독할 이벤트 버스가 없으면 해제할 것도 없다 */
+              };
+        let closed = false;
+        const connection = { token, close: null };
+        const close = () => {
+            if (closed) return;
+            closed = true;
+            connections.delete(connection);
+            clearInterval(heartbeat);
+            unsubscribe();
+            if (!res.destroyed) res.end();
+        };
+        connection.close = close;
+        req.on("close", close);
+        res.on("close", close);
+        connections.add(connection);
+        return close;
+    }
+
     function closeWhere(drop) {
         for (const { token, close } of [...connections]) if (drop(token)) close();
     }
 
     return {
         openSse,
+        openEncrypted,
         closeWhere,
         setSseSubscribe(fn) {
             sseSubscribe = fn;

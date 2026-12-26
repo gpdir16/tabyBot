@@ -67,8 +67,60 @@
         }
     }
 
+    async function rawBytes(o) {
+        if (o.json !== undefined) return new TextEncoder().encode(JSON.stringify(o.json));
+        if (o.raw == null) return null;
+        if (typeof o.raw.arrayBuffer === "function") return new Uint8Array(await o.raw.arrayBuffer());
+        if (o.raw instanceof ArrayBuffer) return new Uint8Array(o.raw);
+        if (ArrayBuffer.isView(o.raw)) return new Uint8Array(o.raw.buffer, o.raw.byteOffset, o.raw.byteLength);
+        if (typeof o.raw === "string") return new TextEncoder().encode(o.raw);
+        return null;
+    }
+
+    async function transportFetch(method, path, headers, o, tk) {
+        if (!T.transport?.ensure) return null;
+        let active = false;
+        try {
+            active = await T.transport.ensure();
+        } catch (err) {
+            throw new ApiError(err?.status || 0, { error: err?.code || "transport_failed" });
+        }
+        if (!active) return null;
+        try {
+            return await T.transport.rpc(method, path, {
+                token: tk,
+                headers: o.etag ? { "If-None-Match": o.etag } : {},
+                body: await rawBytes(o),
+                contentType: headers["Content-Type"] || "",
+                fileName: headers["X-File-Name"] || "",
+            });
+        } catch (err) {
+            if (err?.code === "transport_disabled") return null;
+            if (err?.status) throw new ApiError(err.status, { error: err.code || "transport_failed" });
+            throw new ApiError(0, null, true);
+        }
+    }
+
+    async function plainFetch(method, path, headers, body, o, tk) {
+        let res;
+        try {
+            res = await fetch(path, { method, headers, body, keepalive: Boolean(o.keepalive) });
+        } catch (_) {
+            throw new ApiError(0, null, true);
+        }
+        if (res.status !== 426 || !T.transport?.detect) return res;
+        try {
+            const info = await T.transport.detect(true);
+            if (!info?.enabled) return res;
+            return (await transportFetch(method, path, headers, o, tk)) || res;
+        } catch (_) {
+            return res;
+        }
+    }
+
     async function request(path, opt) {
         const o = opt || {};
+        const method = o.method || "GET";
         const headers = { Accept: "application/json" };
         let body;
         if (o.json !== undefined) {
@@ -83,12 +135,8 @@
         if (tk) headers.Authorization = `Bearer ${tk}`;
         if (o.etag) headers["If-None-Match"] = o.etag;
 
-        let res;
-        try {
-            res = await fetch(path, { method: o.method || "GET", headers, body, keepalive: Boolean(o.keepalive) });
-        } catch (_) {
-            throw new ApiError(0, null, true);
-        }
+        let res = await transportFetch(method, path, headers, o, tk);
+        if (!res) res = await plainFetch(method, path, headers, body, o, tk);
         if (res.status === 401) T.app?.handleUnauthorized?.();
         if (o.meta) {
             const etag = res.headers.get("etag") || "";
@@ -108,6 +156,14 @@
         errorText,
         getToken,
         setToken,
+        mediaUrl: async (href) => {
+            if (!T.transport?.mediaUrl) return href;
+            try {
+                return await T.transport.mediaUrl(href);
+            } catch (_) {
+                return "";
+            }
+        },
 
         bootstrap: () => request("/api/bootstrap"),
 
@@ -167,7 +223,17 @@
             request(`/api/providers/openrouter/endpoints?model=${enc(model || "")}${profile ? `&profile=${enc(profile)}` : ""}`),
 
         getSettings: () => request("/api/settings"),
-        putSettings: (patch) => request("/api/settings", { method: "PUT", json: patch }),
+        putSettings: async (patch) => {
+            const s = await request("/api/settings", { method: "PUT", json: patch });
+            if (patch && Object.hasOwn(patch, "transportEncryption") && T.transport?.detect) {
+                try {
+                    await T.transport.detect(true);
+                } catch (_) {
+                    /* 다음 요청에서 다시 확인한다 */
+                }
+            }
+            return s;
+        },
         addProviderProfile: (providerId) => request("/api/provider-profiles", { method: "POST", json: { providerId } }),
         updateProviderProfile: (uid, body) => request(`/api/provider-profiles/${enc(uid)}`, { method: "PUT", json: body }),
         deleteProviderProfile: (uid) => request(`/api/provider-profiles/${enc(uid)}`, { method: "DELETE" }),

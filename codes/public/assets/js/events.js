@@ -382,6 +382,34 @@
         return rest;
     }
 
+    async function streamEncrypted(ctrl) {
+        const tk = api.getToken();
+        if (!tk || !T.transport?.ensure) return false;
+        let active = false;
+        try {
+            active = await T.transport.ensure();
+        } catch (_) {
+            active = false;
+        }
+        if (!active) return false;
+        let streamError = null;
+        try {
+            await T.transport.streamEvents(tk, ctrl.signal, (payload) => {
+                lastSeen = Date.now();
+                if (state.state.conn !== "connected") state.setConn("connected");
+                try {
+                    handle(JSON.parse(payload));
+                } catch (_) {
+                    /* 잘못된 프레임 무시 */
+                }
+            });
+        } catch (err) {
+            streamError = err;
+        }
+        if (streamError?.status === 401 || streamError?.code === "unauthorized") T.app?.handleUnauthorized?.();
+        throw streamError || new Error("stream closed");
+    }
+
     async function startFetch(gen) {
         usingFetch = true;
         lastSeen = Date.now();
@@ -390,6 +418,7 @@
         while (!stopped && !polling && gen === generation) {
             ctrl = new AbortController();
             try {
+                if (await streamEncrypted(ctrl)) return;
                 const headers = { Accept: "text/event-stream" };
                 const tk = api.getToken();
                 if (tk) headers.Authorization = `Bearer ${tk}`;

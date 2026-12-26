@@ -940,5 +940,8 @@
         migrationOpenAISettings: "Open AI settings",
         migrationTaskFailed: "Some agent workspaces were not migrated because the AI API call failed. Check the AI settings and try again.",
         migrationFailed: "Migration failed",
+        transportEncryption: "Encrypt app traffic (post-quantum)",
+        transportEncryptionDesc:
+            "Encrypts API requests, streaming events, files, and WebSocket traffic with keys agreed using ML-KEM-1024 and X25519, independent of HTTPS.",
     };
 })(window.Taby);

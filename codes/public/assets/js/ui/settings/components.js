@@ -356,13 +356,21 @@
                             name: p.name,
                             onclick: () =>
                                 use(async () => {
-                                    const res = await fetch(p.href);
+                                    const url = await T.api.mediaUrl(p.href);
+                                    if (!url) throw new Error("http_404");
+                                    const res = await fetch(url);
                                     if (!res.ok) throw new Error(`http_${res.status}`);
                                     return res.blob();
                                 }),
                         });
                         row.classList.add("ci-agent-row");
-                        row.prepend(T.h("span", { class: "bot-avatar has-img" }, [T.h("img", { class: "avatar-img", src: p.href, alt: "" })]));
+                        const img = T.h("img", { class: "avatar-img", alt: "" });
+                        if (T.transport?.isActive()) {
+                            void T.api.mediaUrl(p.href).then((url) => {
+                                if (url) img.src = url;
+                            });
+                        } else img.src = p.href;
+                        row.prepend(T.h("span", { class: "bot-avatar has-img" }, [img]));
                         return row;
                     }),
                 );

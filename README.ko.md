@@ -31,7 +31,7 @@ tabyBot은 내 컴퓨터에서 직접 돌리는 AI 에이전트입니다. 질문
 
 - macOS, Linux, Windows 10/11
 - Docker (Windows에서는 필수, macOS와 Linux에서는 선택)
-- Node.js 22 이상 (로컬 설치에 필요)
+- Node.js 26 이상 (로컬 설치에 필요)
 - 키보드, 마우스
 
 ### 설치 (Linux / macOS)

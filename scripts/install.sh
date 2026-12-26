@@ -701,17 +701,17 @@ ensure_node() {
 
     if ! command -v node >/dev/null 2>&1; then
         if is_ko; then
-            die "Node.js 22 이상이 필요합니다. https://nodejs.org 에서 설치하거나 TABYBOT_MODE=docker 로 Docker 설치를 선택하세요."
+            die "Node.js 26 이상이 필요합니다. https://nodejs.org 에서 설치하거나 TABYBOT_MODE=docker 로 Docker 설치를 선택하세요."
         else
-            die "Node.js 22+ is required. Install from https://nodejs.org or choose Docker with TABYBOT_MODE=docker."
+            die "Node.js 26+ is required. Install from https://nodejs.org or choose Docker with TABYBOT_MODE=docker."
         fi
     fi
 
     node_ver="$(node -p 'process.versions.node' 2>/dev/null || true)"
     major="${node_ver%%.*}"
-    if [ -z "${major}" ] || [ "${major}" -lt 22 ] 2>/dev/null; then
-        if is_ko; then die "Node.js 22 이상이 필요합니다. 현재: ${node_ver:-unknown}"
-        else die "Node.js 22+ required. Found: ${node_ver:-unknown}"; fi
+    if [ -z "${major}" ] || [ "${major}" -lt 26 ] 2>/dev/null; then
+        if is_ko; then die "Node.js 26 이상이 필요합니다. 현재: ${node_ver:-unknown}"
+        else die "Node.js 26+ required. Found: ${node_ver:-unknown}"; fi
     fi
 
     command -v npm >/dev/null 2>&1 || die "$(if is_ko; then echo "npm이 필요합니다."; else echo "npm is required."; fi)"

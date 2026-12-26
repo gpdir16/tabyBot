@@ -31,7 +31,7 @@ tabyBot is an AI agent that runs on your computer. It answers questions, manages
 
 - macOS, Linux, or Windows 10/11
 - Docker (required on Windows, optional on macOS and Linux)
-- Node.js 22 or later (local installs)
+- Node.js 26 or later (local installs)
 - A keyboard and a mouse
 
 ### Install (Linux / macOS)

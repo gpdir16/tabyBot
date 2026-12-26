@@ -332,6 +332,7 @@ function buildSettingsPayload() {
         thinkingLevelsByProvider,
         showReplyFooter: config.showReplyFooter !== false, // 레거시 필드: 이전 클라이언트 호환용
         updateCheckEnabled: config.updateCheckEnabled !== false,
+        transportEncryption: config.transportEncryption === true,
         userTodosEnabled: config.userTodosEnabled !== false,
         allTabExcludesFoldered: config.allTabExcludesFoldered === true,
         foldersInList: config.foldersInList === true,
@@ -398,6 +399,7 @@ const BOOLEAN_FIELDS = [
     "bypassCaptcha",
     "promptInjectionDefense",
     "highSecurityMode",
+    "transportEncryption",
 ];
 const MAX_AUTO_MODEL_CANDIDATES = 30;
 

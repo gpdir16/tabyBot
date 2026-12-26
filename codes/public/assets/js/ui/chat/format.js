@@ -66,6 +66,17 @@
 
     function setThumbSrc(img, pathOrUrl) {
         if (!pathOrUrl) return;
+        if (T.transport?.isActive() && pathOrUrl.startsWith("/api/")) {
+            T.api
+                .mediaUrl(pathOrUrl)
+                .then((url) => {
+                    if (url) img.src = url;
+                })
+                .catch(() => {
+                    /* 화면 표시를 건너뛴다 */
+                });
+            return;
+        }
         if (pathOrUrl.startsWith("blob:") || pathOrUrl.startsWith("data:") || pathOrUrl.includes("?token=") || !T.api.getToken()) {
             img.src = pathOrUrl;
             return;

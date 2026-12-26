@@ -197,7 +197,7 @@
         }
     }
 
-    function connectTerminal() {
+    async function connectTerminal() {
         if (!term && !window.Terminal) {
             C.setMsg(C.termMsg, t("computerConnecting"));
             void loadXterm().then((ok) => {
@@ -214,8 +214,14 @@
         }
         if (C.termWs && C.termWs.readyState <= WebSocket.OPEN) return;
         C.setMsg(C.termMsg, t("computerConnecting"));
-        const ws = new WebSocket(C.wsUrl("/ws/computer/terminal", { agent: C.termAgent }));
+        const ws = T.transport?.openWs
+            ? await T.transport.openWs("/ws/computer/terminal", { agent: C.termAgent })
+            : new WebSocket(C.wsUrl("/ws/computer/terminal", { agent: C.termAgent }));
         ws.binaryType = "arraybuffer";
+        if (C.termWs && C.termWs.readyState <= WebSocket.OPEN) {
+            ws.close?.();
+            return;
+        }
         let sawError = false;
         C.termWs = ws;
         ws.onopen = () => {

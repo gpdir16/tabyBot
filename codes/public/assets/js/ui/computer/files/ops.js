@@ -275,8 +275,10 @@
         }
     };
 
-    F.download = (path) => {
-        const a = T.h("a", { href: T.api.containerFileHref(path), download: "" });
+    F.download = async (path) => {
+        const url = await T.api.mediaUrl(T.api.containerFileHref(path));
+        if (!url) return;
+        const a = T.h("a", { href: url, download: "" });
         document.body.append(a);
         a.click();
         a.remove();

@@ -944,5 +944,8 @@
         migrationTaskFailed:
             "AI API の呼び出しに失敗したため、一部のエージェントのワークスペースを移行できませんでした。AI 設定を確認して再試行してください。",
         migrationFailed: "移行に失敗しました",
+        transportEncryption: "アプリ通信の暗号化 (耐量子)",
+        transportEncryptionDesc:
+            "HTTPS とは別に、ML-KEM-1024 と X25519 で合意した鍵で API リクエスト、ストリーミングイベント、ファイル、WebSocket を暗号化します。",
     };
 })(window.Taby);

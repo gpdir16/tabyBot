@@ -67,11 +67,16 @@
         }
     }
 
-    function open(file, { inChat = false } = {}) {
+    async function resolveMediaUrl(url) {
+        if (!url || !T.transport?.isActive() || url.startsWith("blob:") || url.startsWith("data:")) return url;
+        return (await T.api.mediaUrl(url)) || url;
+    }
+
+    async function open(file, { inChat = false } = {}) {
         close();
 
         const name = file.name || t("file");
-        const url = String(file.url || "");
+        const url = await resolveMediaUrl(String(file.url || ""));
         const kind = kindOf(file.mime, name);
         const isDocument = inChat && kind === "markdown";
         const isText = kind === "text" || kind === "markdown";

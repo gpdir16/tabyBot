@@ -41,16 +41,26 @@
     }
 
     function downloadLink(entry, inline) {
+        const href = T.api.containerFileHref(entry.path, inline);
         return T.h(
             "a",
             {
                 class: "btn-icon cf-tool",
-                href: T.api.containerFileHref(entry.path, inline),
+                href,
                 download: inline ? null : entry.name || "",
                 target: inline ? "_blank" : null,
                 rel: inline ? "noopener" : null,
                 "data-tip": t("filesDownload"),
                 "aria-label": t("filesDownload"),
+                onclick(e) {
+                    if (!T.transport?.isActive()) return;
+                    e.preventDefault();
+                    if (inline) {
+                        void T.api.mediaUrl(href).then((url) => {
+                            if (url) window.open(url, "_blank", "noopener");
+                        });
+                    } else void F.download(entry.path);
+                },
             },
             [T.icon("download")],
         );
@@ -109,20 +119,28 @@
         wrap.append(info);
 
         const inline = T.api.containerFileHref(entry.path, true);
+        const attachSrc = (el) => {
+            if (T.transport?.isActive()) {
+                void T.api.mediaUrl(inline).then((url) => {
+                    if (url) el.src = url;
+                });
+            } else el.src = inline;
+            return el;
+        };
 
         if (F.isImage(entry.name)) {
-            body.append(T.h("img", { class: "cf-preview-img", src: inline, alt: entry.name || "", loading: "lazy" }));
+            body.append(attachSrc(T.h("img", { class: "cf-preview-img", alt: entry.name || "", loading: "lazy" })));
             fillInfo(info, entry, t("filesKindFile"));
             return;
         }
         if (F.isPdf(entry.name)) {
-            body.append(T.h("iframe", { class: "cf-preview-frame", src: inline, title: entry.name || "" }));
+            body.append(attachSrc(T.h("iframe", { class: "cf-preview-frame", title: entry.name || "" })));
             fillInfo(info, entry, t("filesKindFile"));
             return;
         }
         if (F.isMedia(entry.name)) {
             const tag = F.isAudio(entry.name) ? "audio" : "video";
-            body.append(T.h(tag, { class: "cf-preview-media", src: inline, controls: true, preload: "metadata" }));
+            body.append(attachSrc(T.h(tag, { class: "cf-preview-media", controls: true, preload: "metadata" })));
             fillInfo(info, entry, t("filesKindFile"));
             return;
         }

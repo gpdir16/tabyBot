@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { presentedToken } from "./http/auth.js";
+import { getSession, openFrame, sealFrame, transportEnabled } from "./transport-crypto.js";
 
 const WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 const MAX_MESSAGE_BYTES = 16 * 1024 * 1024;
@@ -12,9 +13,11 @@ function acceptKey(key) {
 }
 
 class WsConn {
-    constructor(req, socket) {
+    constructor(req, socket, session = null) {
         this.req = req;
         this.socket = socket;
+        this.session = session;
+        this.sessionCloser = null;
         this.buf = Buffer.alloc(0);
         this.frags = null;
         this.handlers = new Map();
@@ -85,6 +88,17 @@ class WsConn {
     }
 
     #emitMessage(opcode, payload) {
+        if (this.session) {
+            if (opcode !== 0x2) return this.#closeWith(1002);
+            const plaintext = openFrame(this.session, "c2s", payload);
+            if (!plaintext?.length) return this.#closeWith(1002);
+            const kind = plaintext[0];
+            const body = plaintext.subarray(1);
+            if (kind === 1) this.#emit("message", body.toString("utf8"), false);
+            else if (kind === 2) this.#emit("message", Buffer.from(body), true);
+            else return this.#closeWith(1002);
+            return;
+        }
         this.#emit("message", opcode === 0x1 ? payload.toString("utf8") : payload, opcode === 0x2);
     }
 
@@ -169,6 +183,16 @@ class WsConn {
     }
 
     send(data) {
+        if (this.session) {
+            if (typeof data === "string") {
+                const body = Buffer.from(data, "utf8");
+                this.#sendFrame(0x2, sealFrame(this.session, "s2c", Buffer.concat([Buffer.from([1]), body])));
+            } else if (data) {
+                const body = Buffer.isBuffer(data) ? data : Buffer.from(data);
+                this.#sendFrame(0x2, sealFrame(this.session, "s2c", Buffer.concat([Buffer.from([2]), body])));
+            }
+            return;
+        }
         if (typeof data === "string") this.#sendFrame(0x1, Buffer.from(data, "utf8"));
         else if (data) this.#sendFrame(0x2, Buffer.isBuffer(data) ? data : Buffer.from(data));
     }
@@ -193,6 +217,7 @@ class WsConn {
         if (this.closed) return;
         this.closed = true;
         clearInterval(this.pingTimer);
+        if (this.session && this.sessionCloser) this.session.closers?.delete(this.sessionCloser);
         try {
             this.socket.destroy();
         } catch {
@@ -238,7 +263,17 @@ export function createWsServer({ auth = {} } = {}) {
             return;
         }
         const hit = routes.find((r) => url.pathname.startsWith(r.pathPrefix));
-        if (!hit || !authorized(url, req, auth)) {
+        let session = null;
+        if (transportEnabled()) {
+            session = getSession(url.searchParams.get("sid") || "");
+            const authEnabled = Boolean(auth && typeof auth.enabled === "function" && auth.enabled());
+            const sessionOk = session && (!authEnabled || (session.token && typeof auth.verify === "function" && auth.verify(session.token)));
+            if (!hit || !sessionOk) {
+                socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
+                socket.destroy();
+                return;
+            }
+        } else if (!hit || !authorized(url, req, auth)) {
             socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
             socket.destroy();
             return;
@@ -251,8 +286,12 @@ export function createWsServer({ auth = {} } = {}) {
                 "Connection: Upgrade\r\n" +
                 `Sec-WebSocket-Accept: ${acceptKey(key)}\r\n\r\n`,
         );
-        const conn = new WsConn(req, socket);
-        open.set(conn, presentedToken(url, req));
+        const conn = new WsConn(req, socket, session);
+        if (session) {
+            conn.sessionCloser = () => conn.close(1008);
+            session.closers?.add(conn.sessionCloser);
+        }
+        open.set(conn, session ? session.token : presentedToken(url, req));
         conn.on("close", () => open.delete(conn));
         if (head?.length) socket.unshift(head);
         hit.handler(conn, req, url);

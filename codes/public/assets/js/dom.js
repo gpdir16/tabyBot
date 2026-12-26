@@ -43,7 +43,18 @@
         el.classList.toggle("has-img", Boolean(photo));
         if (photo) {
             el.style.backgroundColor = "";
-            el.replaceChildren(h("img", { class: "avatar-img", src: photo, alt: "", draggable: "false" }));
+            const img = h("img", { class: "avatar-img", alt: "", draggable: "false" });
+            if (T.transport?.isActive())
+                T.api
+                    .mediaUrl(photo)
+                    .then((url) => {
+                        if (url) img.src = url;
+                    })
+                    .catch(() => {
+                        /* 화면 표시를 건너뛴다 */
+                    });
+            else img.src = photo;
+            el.replaceChildren(img);
             return el;
         }
         el.textContent = initial(who?.name);

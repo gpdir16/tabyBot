@@ -103,7 +103,12 @@
             return;
         }
         if (F.isImage(item.name) || F.isPdf(item.name) || F.isMedia(item.name)) {
-            window.open(T.api.containerFileHref(item.path, true), "_blank", "noopener");
+            const href = T.api.containerFileHref(item.path, true);
+            if (T.transport?.isActive()) {
+                void T.api.mediaUrl(href).then((url) => {
+                    if (url) window.open(url, "_blank", "noopener");
+                });
+            } else window.open(href, "_blank", "noopener");
         }
     }
 

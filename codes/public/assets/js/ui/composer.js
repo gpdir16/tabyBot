@@ -113,13 +113,30 @@
                     T.viewer.open({ name: a.name || t("file"), mime: a.mime, url: a.objUrl });
                     return;
                 }
+                if (T.transport?.isActive() && a.objUrl && !a.objUrl.startsWith("blob:")) {
+                    T.api.mediaUrl(a.objUrl).then((url) => {
+                        if (url) window.open(url, "_blank");
+                    });
+                    return;
+                }
                 try {
                     window.open(a.objUrl, "_blank");
                 } catch {
                     // 팝업이 막혀도 동작에는 영향이 없다
                 }
             });
-            if (preview.tagName === "IMG") preview.src = a.objUrl;
+            if (preview.tagName === "IMG") {
+                if (T.transport?.isActive() && a.objUrl && !a.objUrl.startsWith("blob:")) {
+                    T.api
+                        .mediaUrl(a.objUrl)
+                        .then((url) => {
+                            if (url) preview.src = url;
+                        })
+                        .catch(() => {
+                            /* 화면 표시를 건너뛴다 */
+                        });
+                } else preview.src = a.objUrl;
+            }
             chip.append(preview);
             if (a.uploading) chip.append(T.h("div", { class: "spin-overlay" }, [T.h("div", { class: "spin" })]));
             chip.append(

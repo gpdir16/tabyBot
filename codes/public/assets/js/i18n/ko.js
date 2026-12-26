@@ -937,5 +937,7 @@
         migrationOpenAISettings: "AI 설정 열기",
         migrationTaskFailed: "AI API 호출에 실패해 일부 에이전트 작업 공간을 옮기지 못했습니다. AI 설정을 확인한 뒤 다시 시도하세요.",
         migrationFailed: "마이그레이션에 실패했습니다",
+        transportEncryption: "앱 전송 암호화 (양자내성)",
+        transportEncryptionDesc: "HTTPS와 별개로 ML-KEM-1024와 X25519로 합의한 키로 API 요청, 스트리밍 이벤트, 파일, WebSocket을 암호화합니다.",
     };
 })(window.Taby);

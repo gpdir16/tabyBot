@@ -105,6 +105,13 @@
             C.pullFields(ed);
             const parsed = C.draftToPatch(ed.draft);
             if (parsed.error || !Object.keys(parsed.body).length) continue;
+            const payload = { ...parsed.body, baseUpdatedAt: ed.draft.base };
+            if (T.transport?.isActive()) {
+                void T.api.updateTodo(ed.id, payload).catch(() => {
+                    /* 화면을 떠나는 중이라 실패는 다음 편집에서 다시 저장된다 */
+                });
+                continue;
+            }
             try {
                 const headers = { "Content-Type": "application/json" };
                 const tk = localStorage.getItem("tabybot.web.token");
@@ -112,7 +119,7 @@
                 fetch(`/api/todos/${encodeURIComponent(ed.id)}`, {
                     method: "PATCH",
                     headers,
-                    body: JSON.stringify({ ...parsed.body, baseUpdatedAt: ed.draft.base }),
+                    body: JSON.stringify(payload),
                     keepalive: true,
                 });
             } catch {

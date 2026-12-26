@@ -83,6 +83,20 @@
                 C.switchEl(s.updateCheckEnabled, (v) => C.put({ updateCheckEnabled: v }), t("updateCheck")),
             ]),
         );
+        sec.append(
+            T.h("div", { class: "set-row" }, [
+                T.h("div", { class: "set-label", text: t("transportEncryption") }),
+                C.switchEl(
+                    s.transportEncryption === true,
+                    async (v) => {
+                        await C.put({ transportEncryption: v });
+                        win?.rebuild();
+                    },
+                    t("transportEncryption"),
+                ),
+            ]),
+        );
+        sec.append(T.h("div", { class: "set-desc", text: t("transportEncryptionDesc") }));
 
         sec.append(T.h("hr", { class: "divider" }));
 
