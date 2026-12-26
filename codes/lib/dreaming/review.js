@@ -39,7 +39,7 @@ Decide whether the session produced something reusable for future sessions:
 
 If yes: create or update a skill under \`${skillsDirPath()}/<slug>/SKILL.md\` with YAML frontmatter (name, description) plus concise markdown a future run can follow. Check the Available skills list in your system prompt first, and prefer patching an existing related skill over creating a near-duplicate. Create the directory first (mkdir -p via terminal_run), then write the file.
 
-If the session surfaced a durable user fact or correction not yet in memory, you may also patch the memory files.
+If the session surfaced a durable user fact or correction not yet in memory, you may also patch the memory files. Keep the scope strict: shared memory.md is only for basic user facts every agent needs (identity, region, school or occupation, reply language and tone, stable communication preferences). Put agent-specific projects, schedules, holdings, tools, and decisions in that agent's private memory, and never duplicate or leave a misplaced entry in the wrong scope. Delete expired or superseded entries instead of adding another copy. Never store secrets, passwords, tokens, or one-time codes in memory.
 
 If nothing durable surfaced, change nothing. Either way, reply with ONLY __SILENT__.`;
 }

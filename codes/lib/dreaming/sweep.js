@@ -124,7 +124,9 @@ function formatMemorySections(targets) {
     for (const t of targets) {
         const body = truncate(readFull(t.filePath), t.cap) || "(empty)";
         const heading =
-            t.target === "shared" ? `### target "shared" (file "memory.md")` : `### target "${t.target}" (private memory, file "memory.md")`;
+            t.target === "shared"
+                ? `### target "shared" (file "memory.md", basic user facts shared by every agent only)`
+                : `### target "${t.target}" (private memory, file "memory.md", only this agent's context)`;
         parts.push(`${heading}\n\n${body}`);
     }
     return parts.join("\n\n");
@@ -142,33 +144,46 @@ You receive:
 2. SKILLS: the user's skills. Each entry has the slug, last update date, and description. The full text of some skills is included this run, rotating across runs.
 3. CANDIDATES: conversation lines produced since the last sweep (user and assistant messages only). This can be empty.
 
-Maintain memory and skills: keep what matters, remove what no longer matters, and merge duplicates. Return a JSON object:
-{"ops":[{"op":"add"|"replace"|"remove","target":"shared"|"<agentId>","section":"<heading without ##>","find":"<exact existing substring>","text":"declarative fact","reason":"why"}],"skillOps":[{"op":"remove"|"replace"|"append","skill":"<slug>","find":"<exact existing substring for replace>","text":"...","reason":"why"}],"routines":[{"target":"<agentId>","key":"<slug>","text":"<activity>, usually around <HH:MM> local","day":"<YYYY-MM-DD of that candidate>"}],"summary":"<one line>"}
+Maintain memory and skills: keep what matters, move misplaced entries to the right scope, remove expired or unneeded entries, and merge duplicates. Return a JSON object:
+{"ops":[{"op":"add"|"replace"|"remove"|"move","target":"shared"|"<agentId>","to":"<destination target for move>","section":"<heading without ##>","find":"<exact existing substring>","text":"declarative fact","reason":"why"}],"skillOps":[{"op":"remove"|"replace"|"append","skill":"<slug>","find":"<exact existing substring for replace>","text":"...","reason":"why"}],"routines":[{"target":"<agentId>","key":"<slug>","text":"<activity>, usually around <HH:MM> local","day":"<YYYY-MM-DD of that candidate>"}],"summary":"<one line>"}
+
+Memory scopes (enforce every run):
+- target "shared" holds ONLY basic user facts every agent needs: name/identity, age range, region, school or occupation, reply language and tone, stable communication and collaboration preferences, and long-term interests or fields the user is learning. Never put one agent's work there.
+- target "<agentId>" holds only that agent's private context: projects, tasks, schedules, holdings, watchlists, devices, workspaces, tools, decisions, and references.
+- "## Routines" belongs in the observing agent's private memory, never in "shared".
+- Scope audit (do this even when CANDIDATES is empty): scan every file. When an entry is in the wrong scope, emit one move op: {"op":"move","target":"<wrong>","to":"<correct>","section":"<heading>","find":"<exact existing substring>","text":"<full fact text>","reason":"wrong scope"}. Do not leave a copy behind or duplicate the fact.
 
 Adding:
 - Promote only what still matters in a week: stable user facts, preferences, corrections, decisions, durable project context. Skip small talk, one-off task details, anything secret-shaped.
 - Write declarative facts ("User prefers concise replies"), never self-instructions ("Always reply concisely").
-- target "shared" is for basic user facts every agent needs (school, region, occupation, stable communication preferences). An agent's own id targets that agent's private memory (its domain, holdings, watchlists, decisions).
 - Routines are recurring time-anchored user patterns ("studies Japanese around 21:00"). If the user explicitly stated it as a routine, "add" it under "## Routines" of the observing agent's memory (never "shared", or every agent would nudge it). Format: "- <activity>, usually around <HH:MM> local". If you only OBSERVED it in candidates, do NOT write memory; emit it in "routines" instead. Sightings accumulate across sweeps and auto-promote after 3 separate days. Remove "## Routines" entries the user clearly dropped.
 
-Cleaning (do this even when CANDIDATES is empty):
-- Remove or replace entries that are no longer valid or needed: finished one-off tasks and their paths, bookings and links; dates or deadlines that have passed and no longer matter; items superseded or contradicted by a newer entry; duplicated entries; details of past events that no longer affect future conversation; skills that are no longer used or overlap another skill.
-- Keep stable user facts, preferences, corrections, ongoing commitments and future deadlines, and decisions whose reason would be costly to rediscover.
-- Use replace or remove instead of adding a second copy. Merge near-duplicates into one entry. Prefer the existing wording when it is still accurate.
-- A skill's "replace" needs "find" occurring exactly once in its SKILL.md; "append" adds text at the end; "remove" deletes the skill folder. To merge two skills, append or replace into one and remove the other. Edit only user skills shown in SKILLS; never edit built-in or shared skills.
+Expired and unnecessary cleanup (do this even when CANDIDATES is empty):
+- Today's date and timezone are in the user message. Judge dates against them. Remove or replace entries that expired or stopped being needed: past exams, appointments, bookings, trips, deadlines, reminders, and temporary plans; finished one-off tasks and their paths or links; resolved incidents; abandoned projects; outdated snapshots; links, offers, and promotions that ended.
+- Merge duplicates and near-duplicates into one entry. Replace contradictions with the newest fact. Delete entries the user corrected or dropped.
+- Keep stable user facts, preferences, ongoing commitments, future deadlines, and decisions whose reason would be costly to rediscover. Prefer the existing wording when it is still accurate.
+- Never keep secrets, passwords, tokens, or one-time codes in memory. Delete them without copying them anywhere.
+- Use replace, remove, or move instead of adding a second copy.
+
+Skills:
+- Keep user skills that hold a reusable procedure. Remove unused, obsolete, or duplicate/overlapping skills; merge the useful part into one skill before removing the other. Update stale instructions or descriptions with replace or append instead of keeping two copies.
+- A skill's "replace" needs "find" occurring exactly once in its SKILL.md; "append" adds text at the end; "remove" deletes the skill folder. Edit only user skills shown in SKILLS; never edit built-in or shared skills.
+
+Scope and safety:
 - "add" appends "- <text>" under the "## <section>" heading (created if missing). "replace" and "remove" require "find": a substring that occurs EXACTLY ONCE in the target file. Copy it verbatim from CURRENT MEMORY.
+- "move" removes "find" from "target" and appends "- <text>" under "## <section>" (or "## General") in "to". "target" and "to" must differ; "find" must occur exactly once.
 - Never touch the "## Setup" section.
 
 Limits:
-- At most {{MAX_ADDS}} add ops. At most {{MAX_CLEANUPS}} cleanup ops in total (memory replace/remove plus all skillOps). Ops beyond a limit are rejected.
+- At most {{MAX_ADDS}} add ops. At most {{MAX_CLEANUPS}} cleanup ops in total (memory replace/remove/move plus all skillOps). Ops beyond a limit are rejected.
 - Zero ops is a valid, common result. Do not invent memories to justify the run.
 - Respond with JSON only. No prose, no code fences.`;
 
 const CLEANUP_SYSTEM = `You are cleaning the part of a memory file that was cut off by the normal prompt window. Return a JSON object:
 {"ops":[{"op":"replace"|"remove","target":"<target>","find":"<exact substring occurring once below>","text":"replacement text for replace","reason":"why"}]}
 
-Remove or replace entries that are no longer valid or needed: finished one-off tasks and their paths, bookings and links; dates or deadlines that have passed and no longer matter; items superseded or contradicted by a newer entry; duplicated entries; details of past events that no longer affect future conversation.
-Keep stable user facts, preferences, corrections, ongoing commitments and future deadlines, and decisions whose reason would be costly to rediscover.
+Remove or replace entries that expired or are no longer needed: past exams, appointments, bookings, trips, deadlines, reminders, and temporary plans; finished one-off tasks and their paths or links; resolved incidents; items superseded or contradicted by a newer entry; duplicates; details of past events that no longer affect future conversation. Never keep secrets, passwords, tokens, or one-time codes.
+Keep stable user facts, preferences, ongoing commitments, future deadlines, and decisions whose reason would be costly to rediscover.
 Never touch the "## Setup" section. Do not add facts. Zero ops is a valid result. Respond with JSON only.`;
 
 export function parseDecision(text) {
@@ -263,13 +278,26 @@ export function resolveTarget(op, targets) {
     return targets.find((t) => t.target === target) || null;
 }
 
+function resolveMoveDestination(op, targets) {
+    const to = String(op?.to || "").trim();
+    if (!to) return null;
+    return targets.find((t) => t.target === to) || null;
+}
+
 export function validateOp(op, targets) {
     if (!op || typeof op !== "object") return "not an object";
     const kind = String(op.op || "");
-    if (!["add", "replace", "remove"].includes(kind)) return `unknown op: ${kind}`;
-    if (!resolveTarget(op, targets)) return "unknown target";
+    if (!["add", "replace", "remove", "move"].includes(kind)) return `unknown op: ${kind}`;
+    const target = resolveTarget(op, targets);
+    if (!target) return "unknown target";
     if (kind === "add") {
         if (!String(op.text || "").trim()) return "add needs text";
+        if (normalizeSectionName(op.section).toLowerCase() === "setup") return "Setup section is off-limits";
+    } else if (kind === "move") {
+        const dest = resolveMoveDestination(op, targets);
+        if (!dest) return "unknown destination";
+        if (dest.filePath === target.filePath) return "move needs a different target";
+        if (!String(op.find || "").trim()) return "move needs find";
         if (normalizeSectionName(op.section).toLowerCase() === "setup") return "Setup section is off-limits";
     } else {
         if (!String(op.find || "").trim()) return `${kind} needs find`;
@@ -303,6 +331,24 @@ export function applyOps(ops, { maxOps, targets }) {
         const findIdx = op.find ? content.indexOf(String(op.find)) : -1;
         if (op.find && findIdx !== -1 && insideSetupSection(content, findIdx)) {
             results.push({ op, ok: false, detail: "find lands inside ## Setup" });
+            continue;
+        }
+
+        if (op.op === "move") {
+            const dest = resolveMoveDestination(op, targets);
+            const destContent = loadContent(dest.filePath);
+            const nextSource = applyRemove(content, op.find);
+            const nextDest = applyAdd(destContent, String(op.section || "General"), op.text ?? normalizeFactText(op.find));
+            if (nextSource === null || nextSource === content || nextDest === destContent) {
+                results.push({ op, ok: false, detail: "find not unique or not found" });
+                continue;
+            }
+            contents.set(target.filePath, nextSource);
+            contents.set(dest.filePath, nextDest);
+            writeFileAtomic(dest.filePath, nextDest);
+            writeFileAtomic(target.filePath, nextSource);
+            applied += 1;
+            results.push({ op, ok: true, detail: `${target.label} -> ${dest.label}` });
             continue;
         }
 
@@ -387,8 +433,10 @@ export function tailChunks(content, cap) {
 
 export function describeOp(op) {
     const target = String(op.target || "shared");
-    const where = `${target}${op.section ? `/${op.section}` : ""}`;
     const what = op.op === "add" ? `"${normalizeFactText(op.text).slice(0, 80)}"` : `"${String(op.find || "").slice(0, 60)}"`;
+    if (op.op === "move")
+        return `move ${target}->${String(op.to || "")}/${op.section || "General"} "${normalizeFactText(op.text || op.find).slice(0, 80)}"`;
+    const where = `${target}${op.section ? `/${op.section}` : ""}`;
     return `${op.op} on ${where} ${what}`;
 }
 

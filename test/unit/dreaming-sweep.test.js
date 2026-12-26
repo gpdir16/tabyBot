@@ -43,7 +43,10 @@ test("validateOp: op별 필수 값과 Setup 보호를 검사한다", (t) => {
     assert.equal(validateOp({ op: "replace", target: "shared", find: "x" }, targets), "replace needs text");
     assert.equal(validateOp({ op: "replace", target: "shared", text: "y" }, targets), "replace needs find");
     assert.equal(validateOp({ op: "remove", target: "shared" }, targets), "remove needs find");
-    assert.equal(validateOp({ op: "move", target: "shared" }, targets), "unknown op: move");
+    assert.equal(validateOp({ op: "move", target: "shared" }, targets), "unknown destination");
+    assert.equal(validateOp({ op: "move", target: "shared", to: "shared", find: "x" }, targets), "move needs a different target");
+    assert.equal(validateOp({ op: "move", target: "shared", to: "main", find: "x" }, targets), null);
+    assert.equal(validateOp({ op: "move", target: "shared", to: "main", find: "x", section: "Setup" }, targets), "Setup section is off-limits");
     assert.equal(validateOp({ op: "add", target: "main", text: "x" }, targets), null);
     assert.equal(validateOp(null, targets), "not an object");
 });
@@ -155,6 +158,55 @@ test("parseDecision: ops, skillOps, routines, summary를 읽고 JSON이 없으�
     assert.equal(decision.routines.length, 1);
     assert.equal(decision.summary, "done");
     assert.throws(() => parseDecision("no json"), /no JSON object/);
+});
+
+test("applyOps: 잘못된 스코프의 항목을 move로 다른 메모리로 옮긴다", (t) => {
+    const root = makeTempDir(t);
+    const { targets, shared, agent } = makeTargets(root);
+
+    const results = applyOps(
+        [{ op: "move", target: "main", to: "shared", section: "User", find: "- uses A and A", text: "Uses A", reason: "shared preference" }],
+        { maxOps: 10, targets },
+    );
+
+    assert.deepEqual(
+        results.map((r) => [r.ok, r.detail]),
+        [[true, "main/memory.md -> memory.md"]],
+    );
+    assert.equal(fs.readFileSync(agent, "utf8").includes("uses A"), false);
+    assert.equal(fs.readFileSync(shared, "utf8"), "## User\n- old fact\n- Uses A\n");
+});
+
+test("applyOps: move는 원본을 찾지 못하거나 중복이면 아무 파일도 바꾸지 않는다", (t) => {
+    const root = makeTempDir(t);
+    writeFile(root, "memory.md", "## User\n- dup\n- dup\n");
+    writeFile(root, "agents/main/memory.md", "## Tools\n- unique\n");
+    const targets = [
+        { target: "shared", label: "memory.md", filePath: path.join(root, "memory.md"), cap: 40000 },
+        { target: "main", label: "main/memory.md", filePath: path.join(root, "agents/main/memory.md"), cap: 20000 },
+    ];
+
+    const results = applyOps(
+        [
+            { op: "move", target: "shared", to: "main", section: "Tools", find: "- dup", text: "dup" },
+            { op: "move", target: "main", to: "shared", section: "User", find: "- missing", text: "missing" },
+        ],
+        { maxOps: 10, targets },
+    );
+
+    assert.deepEqual(
+        results.map((r) => [r.ok, r.detail]),
+        [
+            [false, "find not unique or not found"],
+            [false, "find not unique or not found"],
+        ],
+    );
+    assert.equal(fs.readFileSync(path.join(root, "memory.md"), "utf8"), "## User\n- dup\n- dup\n");
+    assert.equal(fs.readFileSync(path.join(root, "agents/main/memory.md"), "utf8"), "## Tools\n- unique\n");
+});
+
+test("describeOp: move는 원본과 대상을 표시한다", () => {
+    assert.equal(describeOp({ op: "move", target: "main", to: "shared", section: "User", text: "fact" }), 'move main->shared/User "fact"');
 });
 
 test("describeOp: 절과 대상을 표시한다", () => {
