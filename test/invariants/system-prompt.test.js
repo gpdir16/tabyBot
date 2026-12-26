@@ -94,6 +94,13 @@ test("불변 조건: 한국어 말투는 해요체가 기본이고 기억에 저
     assert.doesNotMatch(template, /한국어 산문은 "합니다"와 "했습니다"로 끝냅니다/);
 });
 
+test("불변 조건: 한국어 답변은 사용자를 네가가 아니라 사용자님이나 이름님으로 부른다", () => {
+    const template = fs.readFileSync(TEMPLATE_PATH, "utf8");
+    assert.match(template, /"네가", "너", "네 기준대로"처럼 쓰지 않고/);
+    assert.match(template, /"사용자님이", "길동님의 기준으로"처럼/);
+    assert.match(template, /사용자가 기억에 다른 호칭 선호를 남겼으면 그 호칭을 먼저 따릅니다/);
+});
+
 test("불변 조건: 한국어는 한국어 절에만 쓴다", () => {
     const template = fs.readFileSync(TEMPLATE_PATH, "utf8");
     const [beforeKorean, rest] = template.split("### Korean\n");

@@ -104,6 +104,50 @@
             .join("");
     }
 
+    const TABLE_DELIMITER_ROW = /^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
+
+    function splitTableCells(line) {
+        return line
+            .trim()
+            .replace(/^\|/, "")
+            .replace(/\|$/, "")
+            .split(/(?<!\\)\|/)
+            .map((cell) => cell.trim());
+    }
+
+    function isPipeRow(line) {
+        if (/^(?: {4}|\t)/.test(line)) return false;
+        if (!line.includes("|")) return false;
+        if (TABLE_DELIMITER_ROW.test(line)) return true;
+        const cells = splitTableCells(line);
+        return cells.length >= 2 && cells.some(Boolean);
+    }
+
+    function addTableDelimiters(src) {
+        const lines = src.split("\n");
+        const out = [];
+        let fence = null;
+        for (let i = 0; i < lines.length; i += 1) {
+            const line = lines[i];
+            const fenceMatch = /^\s{0,3}(`{3,}|~{3,})/.exec(line);
+            if (fenceMatch) {
+                const marker = fenceMatch[1][0];
+                if (!fence) fence = marker;
+                else if (fence === marker) fence = null;
+                out.push(line);
+                continue;
+            }
+            out.push(line);
+            if (fence || !isPipeRow(line) || TABLE_DELIMITER_ROW.test(line)) continue;
+            const prev = i > 0 ? lines[i - 1] : undefined;
+            if (prev !== undefined && isPipeRow(prev)) continue;
+            const next = lines[i + 1];
+            if (next === undefined || !isPipeRow(next) || TABLE_DELIMITER_ROW.test(next)) continue;
+            out.push(`| ${Array(splitTableCells(line).length).fill("---").join(" | ")} |`);
+        }
+        return out.join("\n");
+    }
+
     function render(text, opt) {
         const o = opt || {};
         const box = T.h("div", { class: `md${o.extraClass ? ` ${o.extraClass}` : ""}` });
@@ -113,7 +157,7 @@
         let content = null;
         if (ready) {
             try {
-                content = DOMPurify.sanitize(marked.parse(fixCjkEmphasis(src)), o.document ? DOCUMENT_SANITIZE : CHAT_SANITIZE);
+                content = DOMPurify.sanitize(marked.parse(fixCjkEmphasis(addTableDelimiters(src))), o.document ? DOCUMENT_SANITIZE : CHAT_SANITIZE);
             } catch {
                 content = null;
             }
@@ -197,12 +241,14 @@
         `(^|\\n)[ \\t]*[^\\n]*\\|[^\\n]*\\n[ \\t]*${TABLE_DELIM}[ \\t]*(?=\\n|$)(?:\\n[ \\t]*[^\\n]*\\|[^\\n]*)*`,
         "g",
     );
+    const PREVIEW_PIPE_TABLE_RE = /(^|\n)[ \t]*\|[^\n]*\|[ \t]*(?=\n[ \t]*\|[^\n]*\|)(?:\n[ \t]*\|[^\n]*\|[ \t]*)+/g;
 
     function stripPreview(text) {
         let s = String(text || "");
         if (!s) return "";
         s = s.replace(/(^|\n)[ \t]*```[\s\S]*?(\n[ \t]*```|$)/g, `$1 ${PREVIEW_CODE} `);
         s = s.replace(PREVIEW_TABLE_RE, `$1 ${PREVIEW_TABLE} `);
+        s = s.replace(PREVIEW_PIPE_TABLE_RE, `$1 ${PREVIEW_TABLE} `);
         s = s.replace(/\|[^\n]*\|[ \t]*:?-{2,}:?[ \t]*\|[^\n]*/g, ` ${PREVIEW_TABLE} `);
         s = s.replace(/`([^`]+)`/g, "$1");
         s = s.replace(/!\[[^\]]*\]\([^)]*\)/g, ` ${PREVIEW_IMAGE} `);

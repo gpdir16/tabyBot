@@ -37,6 +37,12 @@ test("stripMarkdownForPreview: 표는 자리표시로 바뀐다", () => {
     assert.equal(stripMarkdownForPreview(`앞\n${table}\n뒤`), `앞 ${TABLE} 뒤`);
 });
 
+test("반례: 구분선 없는 파이프 표도 자리표시로 바뀐다", () => {
+    const table = ["| 기능 | 요청 수 | 청구액 |", "| 캐시 유지 핑 | 1,517 | $4.05 |"].join("\n");
+    assert.equal(stripMarkdownForPreview(table), TABLE);
+    assert.equal(stripMarkdownForPreview(`앞\n${table}\n뒤`), `앞 ${TABLE} 뒤`);
+});
+
 test("stripMarkdownForPreview: 정렬 표와 파이프 없는 표도 처리한다", () => {
     assert.equal(stripMarkdownForPreview(["| a | b |", "|:---|---:|", "| 1 | 2 |"].join("\n")), TABLE);
     assert.equal(stripMarkdownForPreview(["a | b", "--- | ---", "1 | 2"].join("\n")), TABLE);

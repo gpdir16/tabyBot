@@ -19,12 +19,14 @@ const TABLE_CELL = "[ \\t]*:?-+:?[ \\t]*";
 const TABLE_DELIM = `(?:\\|${TABLE_CELL}(?:\\|${TABLE_CELL})*\\|?|${TABLE_CELL}(?:\\|${TABLE_CELL})+\\|?)`;
 
 const PREVIEW_TABLE_RE = new RegExp(`(^|\\n)[ \\t]*[^\\n]*\\|[^\\n]*\\n[ \\t]*${TABLE_DELIM}[ \\t]*(?=\\n|$)(?:\\n[ \\t]*[^\\n]*\\|[^\\n]*)*`, "g");
+const PREVIEW_PIPE_TABLE_RE = /(^|\n)[ \t]*\|[^\n]*\|[ \t]*(?=\n[ \t]*\|[^\n]*\|)(?:\n[ \t]*\|[^\n]*\|[ \t]*)+/g;
 
 export function stripMarkdownForPreview(text) {
     let s = stripMessageBreaks(text);
     if (!s) return "";
     s = s.replace(/(^|\n)[ \t]*```[\s\S]*?(\n[ \t]*```|$)/g, `$1 ${PREVIEW_CODE} `);
     s = s.replace(PREVIEW_TABLE_RE, `$1 ${PREVIEW_TABLE} `);
+    s = s.replace(PREVIEW_PIPE_TABLE_RE, `$1 ${PREVIEW_TABLE} `);
     s = s.replace(/\|[^\n]*\|[ \t]*:?-{2,}:?[ \t]*\|[^\n]*/g, ` ${PREVIEW_TABLE} `);
     s = s.replace(/`([^`]+)`/g, "$1");
     s = s.replace(/!\[[^\]]*\]\([^)]*\)/g, ` ${PREVIEW_IMAGE} `);
