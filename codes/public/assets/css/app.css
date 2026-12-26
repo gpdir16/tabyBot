@@ -1322,7 +1322,7 @@ kbd {
     overflow-wrap: break-word;
 }
 .md > * + * {
-    margin-top: 0.8em;
+    margin-top: 0.6em;
 }
 .md h1,
 .md h2,
@@ -1457,7 +1457,7 @@ kbd {
 .md th,
 .md td {
     border: 1px solid var(--border);
-    padding: 6px var(--sp-3);
+    padding: 4px var(--sp-2);
     text-align: left;
 }
 .md th {
