@@ -6,8 +6,6 @@ import { readJsonFile, writeFileAtomic, writeJsonAtomic } from "../../codes/lib/
 import { makeTempDir } from "../helpers/fs-fixture.js";
 import { arrayGen, forAll, intGen, recordGen, textGen } from "../helpers/property.js";
 
-// writeFileAtomic이 쓰는 임시 파일 이름. 이 규칙 자체를 시험에서 고정한다.
-const tmpNameFor = (filePath) => `${filePath}.tmp-${process.pid}`;
 const modeOf = (filePath) => fs.statSync(filePath).mode & 0o777;
 const DEFAULT_MODE = 0o666 & ~process.umask();
 
@@ -23,7 +21,6 @@ test("characterization: writeFileAtomic는 중첩 디렉터리를 만들고 내�
     const file = path.join(dir, "a", "b", "c.json");
     writeFileAtomic(file, "본문\n");
     assert.equal(fs.readFileSync(file, "utf8"), "본문\n");
-    // 임시 파일이 남지 않아야 한다.
     assert.deepEqual(fs.readdirSync(path.join(dir, "a", "b")), ["c.json"]);
 });
 
@@ -35,45 +32,27 @@ test("writeFileAtomic: Buffer는 바이트 그대로 쓴다", (t) => {
     assert.deepEqual(fs.readFileSync(file), bytes);
 });
 
-test("characterization: 임시 파일 이름은 <경로>.tmp-<pid>이고, 쓰기가 실패하면 기존 파일은 그대로다", (t) => {
+test("writeFileAtomic: 쓰기가 실패하면 기존 파일은 그대로이고 임시 파일이 남지 않는다", (t) => {
     const dir = makeTempDir(t);
-    const file = path.join(dir, "config.json");
-    fs.writeFileSync(file, "OLD");
-    // 임시 파일 경로를 디렉터리로 선점한다. 코드가 다른 이름을 쓴다면 쓰기가 성공해 버려 이 시험이 실패한다.
-    fs.mkdirSync(tmpNameFor(file));
-    assert.throws(() => writeFileAtomic(file, "NEW"), { code: "EISDIR" });
-    assert.equal(fs.readFileSync(file, "utf8"), "OLD", "실패한 쓰기가 기존 파일을 바꿨다");
+    const target = path.join(dir, "asdir");
+    fs.mkdirSync(target);
+    assert.throws(() => writeFileAtomic(target, "x"), { code: "EISDIR" });
+    assert.ok(fs.statSync(target).isDirectory(), "대상 디렉터리는 그대로여야 한다");
+    assert.deepEqual(fs.readdirSync(dir), ["asdir"], "임시 파일이 남으면 안 된다");
 });
 
-test("characterization: writeFileAtomic는 기존 파일의 권한을 임시 파일 권한으로 덮어쓴다", (t) => {
-    const dir = makeTempDir(t);
-    const file = path.join(dir, "x.json");
-    fs.writeFileSync(file, "old", { mode: 0o600 });
-    assert.equal(modeOf(file), 0o600);
-    writeFileAtomic(file, "new");
-    assert.equal(modeOf(file), DEFAULT_MODE, `umask=${process.umask().toString(8)} 기본 권한이어야 한다`);
-});
-
-test("writeFileAtomic: mode를 주면 그 권한으로 만든다", (t) => {
+test("writeFileAtomic: mode를 주면 그 권한으로 만들고, 생략하면 기존 파일 권한을 유지한다", (t) => {
     const dir = makeTempDir(t);
     const file = path.join(dir, "x.json");
     writeFileAtomic(file, "a", { mode: 0o640 });
     assert.equal(modeOf(file), 0o640);
     writeFileAtomic(file, "b", { mode: 0o444 });
     assert.equal(modeOf(file), 0o444);
-    // mode가 없으면(빈 옵션) 기본 권한으로 돌아간다.
     writeFileAtomic(file, "c", {});
-    assert.equal(modeOf(file), DEFAULT_MODE);
-});
-
-test("반례: writeFileAtomic가 실패하면 임시 파일이 디스크에 남는다", (t) => {
-    const dir = makeTempDir(t);
-    // 대상이 디렉터리면 rename 단계에서 EISDIR로 실패한다.
-    const target = path.join(dir, "asdir");
-    fs.mkdirSync(target);
-    assert.throws(() => writeFileAtomic(target, "x"), { code: "EISDIR" });
-    assert.ok(fs.statSync(target).isDirectory(), "대상 디렉터리는 그대로여야 한다");
-    assert.deepEqual(fs.readdirSync(dir), ["asdir", `asdir.tmp-${process.pid}`], "임시 파일이 정리되지 않는다");
+    assert.equal(modeOf(file), 0o444);
+    const fresh = path.join(dir, "fresh.json");
+    writeFileAtomic(fresh, "d", {});
+    assert.equal(modeOf(fresh), DEFAULT_MODE);
 });
 
 test("characterization: writeJsonAtomic는 2칸 들여쓰기와 끝 개행을 쓴다", (t) => {
@@ -104,10 +83,10 @@ test("writeJsonAtomic: JSON 스칼라와 빈 컨테이너도 그대로 직렬화
 test("반례: writeJsonAtomic(file, undefined)는 JSON이 아닌 'undefined\\n'을 쓴다", (t) => {
     const dir = makeTempDir(t);
     const file = path.join(dir, "u.json");
-    writeJsonAtomic(file, undefined);
-    assert.equal(fs.readFileSync(file, "utf8"), "undefined\n");
-    // 그래서 다시 읽으면 파싱에 실패해 fallback이 나온다.
-    assert.deepEqual(readJsonFile(file, { fallback: true }), { fallback: true });
+    fs.writeFileSync(file, "OLD\n");
+    assert.throws(() => writeJsonAtomic(file, undefined), TypeError);
+    assert.equal(fs.readFileSync(file, "utf8"), "OLD\n");
+    assert.deepEqual(fs.readdirSync(dir), ["u.json"]);
 });
 
 test("writeJsonAtomic: mode 옵션을 그대로 전달한다", (t) => {

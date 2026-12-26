@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { USER_DIR } from "../../paths.js";
+import { USER_DIR, isSecretVaultPath } from "../../paths.js";
 import {
     INLINE_OK,
     MAX_PATH_LENGTH,
@@ -38,6 +38,7 @@ export function registerComputerFileRoutes(router) {
     router.add("GET", "/api/computer/files", (ctx) => {
         const full = resolveIncoming(ctx.query.path);
         if (!full) return ctx.json400("invalid_path");
+        if (isSecretVaultPath(full)) return ctx.sendJson(403, { error: "protected_path" });
         const stat = statOrNull(full);
         if (!stat) return ctx.json404();
         if (stat.isFile()) {
@@ -60,13 +61,14 @@ export function registerComputerFileRoutes(router) {
         } catch (err) {
             return ctx.json400(err?.code || "read_failed");
         }
+        const entries = listing.entries.filter((entry) => !isSecretVaultPath(entry.path));
         ctx.json200({
             path: full,
             home: USER_DIR,
             parent: full === path.parse(full).root ? null : path.dirname(full),
             kind: "dir",
-            entries: listing.entries,
-            total: listing.total,
+            entries,
+            total: entries.length,
             truncated: listing.truncated,
         });
     });
@@ -90,6 +92,7 @@ export function registerComputerFileRoutes(router) {
     router.add("GET", "/api/computer/files/text", (ctx) => {
         const full = resolveIncoming(ctx.query.path);
         if (!full) return ctx.json400("invalid_path");
+        if (isSecretVaultPath(full)) return ctx.sendJson(403, { error: "protected_path" });
         const stat = statOrNull(full);
         if (!stat?.isFile()) return ctx.json404();
         let fd;
@@ -116,6 +119,7 @@ export function registerComputerFileRoutes(router) {
     router.add("GET", "/api/computer/files/raw", (ctx) => {
         const full = resolveIncoming(ctx.query.path);
         if (!full) return ctx.json400("invalid_path");
+        if (isSecretVaultPath(full)) return ctx.sendJson(403, { error: "protected_path" });
         const stat = statOrNull(full);
         if (!stat?.isFile()) return ctx.json404();
         sendFile(ctx, full, stat);

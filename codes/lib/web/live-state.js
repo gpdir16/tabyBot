@@ -59,6 +59,7 @@ function applyDelta(state, event) {
     const offset = Number(event.offset) || 0;
     const text = String(event.text || "");
     if (offset === 0) state.text = text;
+    else if (offset >= state.text.length) state.text += text;
     else state.text = `${state.text.slice(0, offset)}${text}`;
 }
 

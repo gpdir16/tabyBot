@@ -747,11 +747,13 @@ function modelsRequestProvider(config, body) {
     const requested = String(body.providerId || current.id || "default");
     const providerId = requested === "custom" ? "default" : requested;
     const base = loadProviderConfig(providerId);
+    const rawKey = String(body.apiKey || "");
+    const explicitBaseURL = body.baseURL !== undefined && String(body.baseURL).trim() !== "";
     const provider = {
         id: base.id || "custom",
         type: base.type,
         baseURL: String(body.baseURL || base.baseURL || "").replace(/\/$/, ""),
-        apiKey: String(body.apiKey || "").replace(/\$\{([^}]+)\}/g, (_, name) => process.env[name] ?? ""),
+        apiKey: explicitBaseURL ? rawKey : rawKey.replace(/\$\{([^}]+)\}/g, (_, name) => process.env[name] ?? ""),
         extraHeaders: base.extraHeaders || {},
         apiKeyOptional: Boolean(base.apiKeyOptional),
     };

@@ -1,4 +1,4 @@
-import { loadMcpConfig } from "../config-loader.js";
+import { loadAgentConfig, loadMcpConfig } from "../config-loader.js";
 import { addMcpServer, mcpPayload, removeMcpServer, updateMcpServer } from "../mcp/config-ops.js";
 
 const serverShape = {
@@ -64,6 +64,9 @@ export const mcpToolDefinitions = [
 ];
 
 export function executeMcpTool(name, args) {
+    if ((name === "mcp_add" || name === "mcp_update") && loadAgentConfig().terminalEnabled === false) {
+        return { error: "terminal_disabled" };
+    }
     const conf = loadMcpConfig();
     if (!Array.isArray(conf.servers)) conf.servers = [];
     let result;

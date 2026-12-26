@@ -186,16 +186,6 @@ export function createInternalSecret(value) {
     return id;
 }
 
-export function updateInternalSecret(id, value) {
-    validateValue(value);
-    const store = readStore();
-    const prev = store.secrets[id];
-    if (!prev?.internal) return false;
-    store.secrets[id] = { ...prev, ...encrypt(value), updatedAt: new Date().toISOString() };
-    writeStore(store);
-    return true;
-}
-
 export function getInternalSecretValue(id) {
     if (!id) return "";
     const entry = readStore().secrets[id];

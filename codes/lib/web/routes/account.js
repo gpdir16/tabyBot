@@ -37,8 +37,10 @@ function clientKey(req) {
     const remote = String(req.socket?.remoteAddress || "");
     const localProxy = remote === "127.0.0.1" || remote === "::1" || remote === "::ffff:127.0.0.1";
     const xff = String(req.headers["x-forwarded-for"] || "")
-        .split(",")[0]
-        .trim();
+        .split(",")
+        .map((part) => part.trim())
+        .filter(Boolean)
+        .at(-1);
     return (localProxy && xff) || remote || "unknown";
 }
 
@@ -64,7 +66,7 @@ function registerLoginRoutes(router) {
     });
 
     router.add("POST", "/api/account/setup", async (ctx) => {
-        const body = await ctx.json();
+        const body = await ctx.json(8192);
         const result = accountAuth.createAccount({ username: body.username, password: body.password });
         if (result.error === "account_exists") return ctx.json409("account_exists");
         if (result.error) return ctx.json400(result.error);
@@ -73,7 +75,7 @@ function registerLoginRoutes(router) {
     });
 
     router.add("POST", "/api/account/login", async (ctx) => {
-        const body = await ctx.json();
+        const body = await ctx.json(8192);
         const result = await accountAuth.login({ key: clientKey(ctx.req), username: body.username, password: body.password });
         if (result.error === "too_many_attempts") {
             ctx.res.setHeader("Retry-After", String(result.retryAfter));
@@ -93,8 +95,12 @@ function registerLoginRoutes(router) {
     });
 
     router.add("POST", "/api/account/login/2fa", async (ctx) => {
-        const body = await ctx.json();
+        const body = await ctx.json(8192);
         const result = await accountAuth.completeTwoFactor({ flow: body.flow, code: body.code });
+        if (result.error === "too_many_attempts") {
+            ctx.res.setHeader("Retry-After", String(result.retryAfter || 60));
+            return ctx.sendJson(429, { error: "too_many_attempts", retryAfter: result.retryAfter || 60 });
+        }
         if (result.error) return ctx.json400(result.error);
         ctx.json200({ ok: true, username: result.account.username, ...result.session });
     });
@@ -111,7 +117,7 @@ function registerLoginRoutes(router) {
     });
 
     router.add("PUT", "/api/account", async (ctx) => {
-        const body = await ctx.json();
+        const body = await ctx.json(8192);
         const result = accountAuth.updateAccount({
             currentPassword: body.currentPassword,
             username: body.username,
@@ -124,17 +130,17 @@ function registerLoginRoutes(router) {
     });
 
     router.add("POST", "/api/account/2fa/totp/start", async (ctx) => {
-        const body = await ctx.json();
+        const body = await ctx.json(8192);
         respond(ctx, accountAuth.startTotpSetup({ password: body.password, session: accountAuth.resolveSession(ctx.token) }));
     });
 
     router.add("POST", "/api/account/2fa/totp/enable", async (ctx) => {
-        const body = await ctx.json();
+        const body = await ctx.json(8192);
         respond(ctx, accountAuth.enableTotp({ code: body.code, session: accountAuth.resolveSession(ctx.token), keepToken: ctx.token }));
     });
 
     router.add("POST", "/api/account/2fa/totp/disable", async (ctx) => {
-        const body = await ctx.json();
+        const body = await ctx.json(8192);
         respond(ctx, accountAuth.disableTotp({ password: body.password }));
     });
 }

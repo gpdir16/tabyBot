@@ -1,11 +1,11 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { readJsonFile, writeJsonAtomic } from "../atomic-file.js";
+import { readJsonFile } from "../atomic-file.js";
 import { firstAgentId, getAgentByUuid, listAgents } from "../agents-store.js";
 import { isGroupId, listGroups, parseMemberKey } from "../groups-store.js";
 import { isAgentSessionAutomated, isAgentSessionRunning, pendingAgentMessages, findPendingAgentMessage } from "../agent/session.js";
-import { loadManifest } from "../agent/history/files.js";
+import { loadManifest, saveManifest } from "../agent/history/files.js";
 import {
     conversationDir,
     lastActivityAtFromTurns,
@@ -61,7 +61,7 @@ function readMeta(id) {
     const mPath = manifestPath(id);
     const dir = conversationDir(id);
     if (!mPath || !dir) return null;
-    const manifest = readJsonFile(mPath);
+    const manifest = loadManifest(id);
     if (!manifest?.activeSessionId) return null;
     const createdAt = statTime(mPath, "birthtimeMs") || statTime(mPath);
     let lastActivityAt = typeof manifest.lastActivityAt === "string" ? manifest.lastActivityAt : "";
@@ -94,7 +94,7 @@ function readMeta(id) {
     }
     if (manifestDirty) {
         try {
-            writeJsonAtomic(mPath, manifest);
+            saveManifest(id, manifest);
         } catch {
             /* 목록 응답은 유지 */
         }
@@ -140,8 +140,8 @@ export function getConversationMeta(id) {
     return readMeta(id);
 }
 
-export function getConversationDetail(id) {
-    const meta = getConversationMeta(id);
+export function getConversationDetail(id, preloadedMeta = null) {
+    const meta = preloadedMeta || getConversationMeta(id);
     if (!meta) return null;
     let turns = [];
     try {
@@ -320,9 +320,9 @@ function windowFingerprint({ id, size, skip, aroundIndex, used, sessions, meta, 
     });
 }
 
-export function getConversationWindow(id, { limit = 40, before = 0, around = null } = {}) {
+export function getConversationWindow(id, { limit = 40, before = 0, around = null } = {}, preloadedMeta = null) {
     if (!isValidId(id)) return null;
-    const meta = getConversationMeta(id);
+    const meta = preloadedMeta || getConversationMeta(id);
     if (!meta) return null;
     const size = Math.min(100, Math.max(1, Math.floor(Number(limit) || 40)));
     const skip = Math.max(0, Math.floor(Number(before) || 0));
@@ -363,9 +363,9 @@ function activityTurnSummary(turn) {
     };
 }
 
-export function getActivityWindow(id, { limit = 40, before = 0 } = {}) {
+export function getActivityWindow(id, { limit = 40, before = 0 } = {}, preloadedMeta = null) {
     if (!isValidId(id)) return null;
-    const meta = getConversationMeta(id);
+    const meta = preloadedMeta || getConversationMeta(id);
     if (!meta) return null;
     let raw;
     try {

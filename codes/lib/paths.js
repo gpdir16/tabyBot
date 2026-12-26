@@ -72,19 +72,36 @@ export const AGENTS_DIR = USER_LAYOUT.agentsDir;
 export const SHARED_MEMORY_PATH = USER_LAYOUT.sharedMemory;
 export const SKILLS_DIR = USER_LAYOUT.skillsDir;
 
-export const SYSTEM_DIR = USER_LAYOUT.systemDir;
-export function systemPath(...parts) {
-    return path.join(SYSTEM_DIR, ...parts);
-}
-
-export const SYSTEM_CONFIG_DIR = USER_LAYOUT.configDir;
 export const SYSTEM_SECRETS_DIR = USER_LAYOUT.secretsDir;
-export const SYSTEM_STATE_DIR = USER_LAYOUT.stateDir;
-export const SYSTEM_DATA_DIR = path.dirname(USER_LAYOUT.todosJson);
+
+export function isSecretVaultPath(targetPath) {
+    if (!targetPath) return false;
+    let current = path.resolve(String(targetPath));
+    const suffix = [];
+    while (!fs.existsSync(current)) {
+        const parent = path.dirname(current);
+        if (parent === current) break;
+        suffix.unshift(path.basename(current));
+        current = parent;
+    }
+    let real;
+    try {
+        real = fs.realpathSync(current);
+    } catch {
+        real = current;
+    }
+    const resolved = path.join(real, ...suffix);
+    let root = path.resolve(SYSTEM_SECRETS_DIR);
+    try {
+        root = fs.realpathSync(root);
+    } catch {
+        // 없는 디렉터리는 경로 비교만 한다
+    }
+    return resolved === root || resolved.startsWith(`${root}${path.sep}`);
+}
 export const SESSION_DIR = USER_LAYOUT.sessionDir;
 export const UPLOADS_DIR = USER_LAYOUT.uploadsDir;
 export const DREAMS_DIR = USER_LAYOUT.dreamsDir;
-export const BACKUPS_DIR = USER_LAYOUT.backupsDir;
 export const CAMOFOX_DIR = USER_LAYOUT.camofoxDir;
 export const AVATARS_DIR = USER_LAYOUT.avatarsDir;
 export const TEMP_DIR = USER_LAYOUT.tempDir;
@@ -114,7 +131,9 @@ export const OPENROUTER_ALIASES_PATH = USER_LAYOUT.openrouterAliases;
 export const UPDATE_STATE_PATH = USER_LAYOUT.updateState;
 
 export function agentDir(agentId) {
-    return path.join(AGENTS_DIR, String(agentId || "main"));
+    const id = String(agentId || "main");
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(id)) return path.join(AGENTS_DIR, "main");
+    return path.join(AGENTS_DIR, id);
 }
 
 export function agentMemoryPath(agentId) {

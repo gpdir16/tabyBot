@@ -8,6 +8,8 @@ const MANAGED_CODES_SUFFIX = `${MANAGED_HOME_MARKER}${path.sep}app${path.sep}cod
 function homeFromManagedCodesPath(resolvedPath) {
     const markerIdx = resolvedPath.indexOf(MANAGED_CODES_SUFFIX);
     if (markerIdx < 0) return null;
+    const end = markerIdx + MANAGED_CODES_SUFFIX.length;
+    if (end !== resolvedPath.length && resolvedPath[end] !== path.sep) return null;
     return path.resolve(resolvedPath.slice(0, markerIdx + MANAGED_HOME_MARKER.length));
 }
 

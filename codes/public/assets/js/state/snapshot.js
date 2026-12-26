@@ -196,7 +196,6 @@
         loadAroundTurns: C.loadAroundTurns,
         loadLatestWindow: C.loadLatestWindow,
         startOlderPrefetch: C.startOlderPrefetch,
-        prefetchStats: C.prefetchStats,
         touchTurns: C.touchTurns,
         normalizeTurn: C.normalizeTurn,
         setSettings: C.setSettings,

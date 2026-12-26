@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { APP_ROOT, CODES_DIR, USER_DIR, TRASH_DIR as SYSTEM_TRASH_DIR, resolveAgentPath } from "../../paths.js";
+import { APP_ROOT, CODES_DIR, USER_DIR, TRASH_DIR as SYSTEM_TRASH_DIR, isSecretVaultPath, resolveAgentPath } from "../../paths.js";
 
 export const MAX_TEXT_BYTES = 1024 * 1024;
 export const MAX_WRITE_BYTES = 2 * 1024 * 1024;
@@ -11,7 +11,6 @@ export const MAX_RESOLVE_PATHS = 100;
 const MAX_ROWS = 5000;
 
 export const TRASH_DIR = SYSTEM_TRASH_DIR;
-export const TRASH_STORE_DIR = path.join(TRASH_DIR, "store");
 
 export const MIME = {
     ".txt": "text/plain; charset=utf-8",
@@ -115,11 +114,34 @@ export function listDirectory(dir, opt = {}) {
     return { entries: all.slice(0, MAX_ROWS), total: all.length, truncated: all.length > MAX_ROWS };
 }
 
+function realResolvedPath(resolved) {
+    let current = path.resolve(resolved);
+    const suffix = [];
+    while (!fs.existsSync(current)) {
+        const parent = path.dirname(current);
+        if (parent === current) break;
+        suffix.unshift(path.basename(current));
+        current = parent;
+    }
+    try {
+        const real = fs.realpathSync(current);
+        return path.join(real, ...suffix);
+    } catch {
+        return path.join(current, ...suffix);
+    }
+}
+
+function isSecretTarget(resolved) {
+    return isSecretVaultPath(resolved);
+}
+
 function isProtectedTarget(resolved) {
     if (!resolved) return true;
-    const target = path.resolve(resolved);
+    const target = realResolvedPath(resolved);
     const prefix = target.endsWith(path.sep) ? target : `${target}${path.sep}`;
-    for (const root of [path.resolve(APP_ROOT), path.resolve(CODES_DIR), path.resolve(USER_DIR)]) {
+    const codesRoot = path.resolve(CODES_DIR);
+    if (target === codesRoot || target.startsWith(`${codesRoot}${path.sep}`)) return true;
+    for (const root of [path.resolve(APP_ROOT), codesRoot, path.resolve(USER_DIR)]) {
         if (target === root || root.startsWith(prefix)) return true;
     }
     return false;
@@ -134,10 +156,11 @@ function isTrashStorePath(resolved) {
 
 export function assertWritable(resolved, { allowProtected = false } = {}) {
     if (!resolved) throw opError("invalid_path");
-    if (isTrashStorePath(resolved)) throw opError("trash_path");
-    const target = path.resolve(resolved);
+    const target = realResolvedPath(resolved);
+    if (isTrashStorePath(target)) throw opError("trash_path");
+    if (isSecretTarget(target)) throw opError("protected_path");
     if (target === path.parse(target).root) throw opError("protected_path");
-    if (!allowProtected && isProtectedTarget(resolved)) throw opError("protected_path");
+    if (!allowProtected && isProtectedTarget(target)) throw opError("protected_path");
     return resolved;
 }
 

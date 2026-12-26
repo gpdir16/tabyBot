@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { registerProducedFile, publicAttachment } from "../web/files.js";
-import { resolveExistingAgentPath } from "../paths.js";
+import { isSecretVaultPath, resolveExistingAgentPath } from "../paths.js";
 import { sendFileDescription } from "../path-labels.js";
 
 export const sendFileToolDefinitions = [
@@ -26,6 +26,7 @@ export async function executeSendFileTool(_name, args, ctx = {}) {
     if (!raw) return { error: "path is required" };
     const filePath = resolveExistingAgentPath(raw, ctx.agentId);
     if (!filePath) return { error: "path is required" };
+    if (isSecretVaultPath(filePath)) return { error: "access to the secrets vault is blocked; use the secret tools instead" };
     if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
         return { error: `file not found: ${filePath}` };
     }

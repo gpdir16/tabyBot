@@ -226,8 +226,8 @@ test("resolveManagedInstallHome: 맞는 레이아웃이 없으면 null", () => {
 });
 
 test("반례: resolveManagedInstallHome는 구분자 없는 접두사만 보므로 codes-old도 관리 설치로 본다", () => {
-    assert.equal(resolveManagedInstallHome("/x/.tabybot/app/codes-old/index.js", ""), "/x/.tabybot");
-    assert.equal(resolveManagedInstallHome("/x/.tabybot/app/codesx", ""), "/x/.tabybot");
+    assert.equal(resolveManagedInstallHome("/x/.tabybot/app/codes-old/index.js", ""), null);
+    assert.equal(resolveManagedInstallHome("/x/.tabybot/app/codesx", ""), null);
 });
 
 test("resolveManagedInstallHome: 인자를 생략하면 process.argv[1]과 CODES_DIR을 쓴다", (t) => {

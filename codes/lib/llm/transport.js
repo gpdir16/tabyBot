@@ -19,7 +19,6 @@ const TRANSIENT_MARKERS = [
     "etimedout",
     "eai_again",
     "und_err_socket",
-    "terminated",
 ];
 
 function isTransientTransportError(err) {

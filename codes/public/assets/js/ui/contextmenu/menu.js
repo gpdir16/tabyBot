@@ -220,8 +220,6 @@
         if (!C.cur.sheet) C.cur.pane.querySelector(".ctx-item")?.focus({ preventScroll: true });
     }
 
-    T.haptic = haptic;
-
     C.LONG_PRESS_MS = LONG_PRESS_MS;
     C.PRESS_FEEDBACK_MS = PRESS_FEEDBACK_MS;
     C.LONG_PRESS_MOVE_PX = LONG_PRESS_MOVE_PX;

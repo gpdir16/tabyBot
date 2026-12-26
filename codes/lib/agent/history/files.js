@@ -9,6 +9,28 @@ const HISTORY_VERSION = 3;
 
 const MANIFEST_VERSION = 1;
 
+const manifestCache = new Map();
+
+function readManifestCached(mPath) {
+    let stat;
+    try {
+        stat = fs.statSync(mPath);
+    } catch {
+        manifestCache.delete(mPath);
+        return null;
+    }
+    const hit = manifestCache.get(mPath);
+    if (hit && hit.mtimeMs === stat.mtimeMs && hit.size === stat.size) return structuredClone(hit.value);
+    const value = readJsonFile(mPath, null);
+    if (value !== null) manifestCache.set(mPath, { mtimeMs: stat.mtimeMs, size: stat.size, value });
+    return structuredClone(value);
+}
+
+function writeManifestCached(mPath, manifest) {
+    manifestCache.delete(mPath);
+    writeJsonAtomic(mPath, manifest);
+}
+
 export function conversationDir(chatId) {
     const agent = getAgentByUuid(chatId);
     if (agent?.uuid) return path.join(SESSION_DIR, agent.uuid);
@@ -53,7 +75,7 @@ export function ensureManifest(chatId) {
     const root = conversationDir(chatId);
     const mPath = manifestPath(chatId);
     if (!root || !mPath) return null;
-    let manifest = readJsonFile(mPath, null);
+    let manifest = readManifestCached(mPath);
     if (manifest?.activeSessionId && Array.isArray(manifest.sessions) && manifest.sessions.length) {
         return manifest;
     }
@@ -85,20 +107,20 @@ export function ensureManifest(chatId) {
             },
         ],
     };
-    writeJsonAtomic(mPath, manifest);
+    writeManifestCached(mPath, manifest);
     return manifest;
 }
 
 export function loadManifest(chatId) {
     const mPath = manifestPath(chatId);
     if (!chatId || !mPath) return null;
-    return readJsonFile(mPath, null);
+    return readManifestCached(mPath);
 }
 
 export function saveManifest(chatId, manifest) {
     const mPath = manifestPath(chatId);
     if (!mPath) return;
-    writeJsonAtomic(mPath, manifest);
+    writeManifestCached(mPath, manifest);
 }
 
 export function readActiveSessionData(chatId) {
@@ -125,5 +147,6 @@ export function writeActiveSessionData(chatId, turns) {
             sessionId: manifest.activeSessionId,
             turns,
         }),
+        { pretty: false },
     );
 }

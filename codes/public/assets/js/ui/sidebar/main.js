@@ -13,6 +13,17 @@
         addBtn.addEventListener("pointerdown", (e) => {
             addTouch = e.pointerType === "touch";
         });
+        let renderQueued = false;
+        const scheduleRender = () => {
+            if (renderQueued) return;
+            renderQueued = true;
+            const run = () => {
+                renderQueued = false;
+                C.render();
+            };
+            if (window.requestAnimationFrame) requestAnimationFrame(run);
+            else setTimeout(run, 0);
+        };
         addBtn.addEventListener("click", () => {
             const items = T.chatInfo.newMenuItems();
             if (addTouch) T.ctxmenu.open({ source: addBtn, touch: true, items });
@@ -28,21 +39,21 @@
             C.render();
             C.hydratePreviews();
         });
-        state.on("status", C.render);
+        state.on("status", scheduleRender);
         let deltaTimer = null;
         state.on("delta", () => {
             if (deltaTimer) return;
             deltaTimer = setTimeout(() => {
                 deltaTimer = null;
-                C.render();
+                scheduleRender();
             }, 400);
         });
-        state.on("user_message", C.render);
-        state.on("pending", C.render);
-        state.on("turn_done", C.render);
-        state.on("settings", C.render);
+        state.on("user_message", scheduleRender);
+        state.on("pending", scheduleRender);
+        state.on("turn_done", scheduleRender);
+        state.on("settings", scheduleRender);
         state.on("conn", C.renderConn);
-        state.on("todos", C.render);
+        state.on("todos", scheduleRender);
         T.i18n.onChange(C.syncMobileNavigation);
 
         if (tabsEl && window.ResizeObserver) new ResizeObserver(() => C.placeTabIndicator(false)).observe(tabsEl);

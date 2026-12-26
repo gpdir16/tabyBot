@@ -73,19 +73,15 @@ class WsConn {
             off += 8;
         }
         if (len > MAX_MESSAGE_BYTES) return { tooBig: true };
+        if (!masked) return { invalid: true };
         const maskOff = off;
-        if (masked) off += 4;
+        off += 4;
         if (b.length < off + len) return null;
-        let payload = b.subarray(off, off + len);
-        if (masked) {
-            const key = b.subarray(maskOff, maskOff + 4);
-            const unmasked = Buffer.allocUnsafe(len);
-            for (let i = 0; i < len; i++) unmasked[i] = payload[i] ^ key[i & 3];
-            payload = unmasked;
-        } else {
-            payload = Buffer.from(payload);
-        }
-        return { fin, opcode, payload, end: off + len };
+        const payload = b.subarray(off, off + len);
+        const key = b.subarray(maskOff, maskOff + 4);
+        const unmasked = Buffer.allocUnsafe(len);
+        for (let i = 0; i < len; i++) unmasked[i] = payload[i] ^ key[i & 3];
+        return { fin, opcode, payload: unmasked, end: off + len };
     }
 
     #emitMessage(opcode, payload) {
@@ -98,12 +94,14 @@ class WsConn {
             return false;
         }
         if (opcode === 0x9) {
+            if (!fin || payload.length > 125) return this.#closeWith(1002);
             this.#sendFrame(0xa, payload);
             return true;
         }
-        if (opcode === 0xa) return true;
+        if (opcode === 0xa) return fin && payload.length <= 125 ? true : this.#closeWith(1002);
         if (opcode === 0x0 && !this.frags) return this.#closeWith(1002);
         if ((opcode === 0x1 || opcode === 0x2) && this.frags) return this.#closeWith(1002);
+        if (opcode !== 0x0 && opcode !== 0x1 && opcode !== 0x2) return this.#closeWith(1002);
 
         if (fin && opcode !== 0x0) {
             this.#emitMessage(opcode, payload);
@@ -135,6 +133,10 @@ class WsConn {
             if (!frame) return;
             if (frame.tooBig) {
                 this.close(1009);
+                return;
+            }
+            if (frame.invalid) {
+                this.close(1002);
                 return;
             }
             this.buf = this.buf.subarray(frame.end);
@@ -217,15 +219,27 @@ export function createWsServer({ auth = {} } = {}) {
 
     function handleUpgrade(req, socket, head) {
         const url = new URL(req.url || "/", "http://localhost");
-        const hit = routes.find((r) => url.pathname.startsWith(r.pathPrefix));
-        if (!hit || !authorized(url, req, auth)) {
-            socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
+        const key = req.headers["sec-websocket-key"];
+        const upgrade = String(req.headers.upgrade || "").toLowerCase();
+        const version = String(req.headers["sec-websocket-version"] || "");
+        const connection = String(req.headers.connection || "")
+            .toLowerCase()
+            .split(",")
+            .map((part) => part.trim());
+        const keyValid = typeof key === "string" && Buffer.from(key, "base64").length === 16;
+        if (req.method !== "GET" || upgrade !== "websocket" || !connection.includes("upgrade") || !keyValid) {
+            socket.write("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
             socket.destroy();
             return;
         }
-        const key = req.headers["sec-websocket-key"];
-        if (!key || (req.headers.upgrade || "").toLowerCase() !== "websocket") {
-            socket.write("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+        if (version !== "13") {
+            socket.write("HTTP/1.1 426 Upgrade Required\r\nSec-WebSocket-Version: 13\r\nConnection: close\r\n\r\n");
+            socket.destroy();
+            return;
+        }
+        const hit = routes.find((r) => url.pathname.startsWith(r.pathPrefix));
+        if (!hit || !authorized(url, req, auth)) {
+            socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
             socket.destroy();
             return;
         }

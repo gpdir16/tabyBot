@@ -47,6 +47,10 @@
                 if (ev?.type === "hello") continue;
                 handle(ev, true);
             }
+            if (r?.gap) {
+                handledSeqs.clear();
+                HANDLERS.hello();
+            }
         } catch (_) {
             if (!retried) setTimeout(() => void replayGap(since, true, recentMs), 2000);
         }
@@ -288,6 +292,10 @@
                 first = false;
                 const result = await api.eventsPoll(pollCursor, catchUp ? FRESH_LOAD_GAP_MS : 0);
                 for (const event of result?.events || []) handle(event, catchUp);
+                if (result?.gap) {
+                    handledSeqs.clear();
+                    HANDLERS.hello();
+                }
                 if (result && Number.isFinite(Number(result.cursor)) && Number(result.cursor) !== pollCursor) {
                     pollCursor = Number(result.cursor);
                 }

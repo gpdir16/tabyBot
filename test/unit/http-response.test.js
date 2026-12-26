@@ -81,10 +81,9 @@ test("COMPRESSIBLE: 텍스트, JSON, 자바스크립트, 매니페스트, SVG를
 });
 
 test("반례: COMPRESSIBLE은 끝이 고정되지 않은 접두사 정규식이라 엉뚱한 타입도 통과한다", () => {
-    // static.js는 이 정규식으로 Content-Encoding을 붙이므로, 뒤에 글자가 붙은 타입도 압축된다.
-    assert.equal(COMPRESSIBLE.test("application/jsonx"), true);
-    assert.equal(COMPRESSIBLE.test("application/javascript.map"), true);
-    assert.equal(COMPRESSIBLE.test("text/htmlx"), true);
+    assert.equal(COMPRESSIBLE.test("application/jsonx"), false);
+    assert.equal(COMPRESSIBLE.test("application/javascript.map"), false);
+    assert.equal(COMPRESSIBLE.test("text/htmlx"), false);
 });
 
 // ── pickEncoding ────────────────────────────────────────
@@ -109,7 +108,7 @@ test("pickEncoding: 인코딩을 골라낸다(br 우선, gzip 차선, 나머지�
         ["zstd", ""],
         ["", ""],
         ["gzip,", "gzip"],
-        ["*", ""],
+        ["*", "br"],
         ["identity;q=0.5, gzip", "gzip"],
     ];
     for (const [header, expected] of cases) {
@@ -123,9 +122,9 @@ test("pickEncoding: 단어 경계를 지켜 부분 문자열은 무시한다", (
         ["brotli", ""],
         ["notgzip", ""],
         ["brz", ""],
-        ["GZIP", ""],
-        ["BR", ""],
-        ["gzip;q=0.8, br;q=0.1", "br"],
+        ["GZIP", "gzip"],
+        ["BR", "br"],
+        ["gzip;q=0.8, br;q=0.1", "gzip"],
     ];
     for (const [header, expected] of cases) {
         assert.equal(pickEncoding(httpReq({ "accept-encoding": header })), expected, `accept-encoding=${header}`);
@@ -139,11 +138,10 @@ test("pickEncoding: 헤더 이름은 소문자여야 하고, 비문자열 값은
 });
 
 test("반례: pickEncoding은 q=0과 와일드카드를 무시하고 br을 최우선한다", () => {
-    // RFC 9110대로라면 q=0은 "받지 않음"이고 *는 아무 인코딩이나 가능하다는 뜻이지만 구현은 무시한다.
-    assert.equal(pickEncoding(httpReq({ "accept-encoding": "gzip;q=0" })), "gzip", "q=0인 gzip을 고른다");
-    assert.equal(pickEncoding(httpReq({ "accept-encoding": "br;q=0" })), "br", "q=0인 br을 고른다");
-    assert.equal(pickEncoding(httpReq({ "accept-encoding": "br;q=0.1, gzip;q=1.0" })), "br", "품질값과 무관하게 br");
-    assert.equal(pickEncoding(httpReq({ "accept-encoding": "*" })), "", "와일드카드는 인코딩 없음으로 떨어진다");
+    assert.equal(pickEncoding(httpReq({ "accept-encoding": "gzip;q=0" })), "");
+    assert.equal(pickEncoding(httpReq({ "accept-encoding": "br;q=0" })), "");
+    assert.equal(pickEncoding(httpReq({ "accept-encoding": "br;q=0.1, gzip;q=1.0" })), "gzip");
+    assert.equal(pickEncoding(httpReq({ "accept-encoding": "*" })), "br");
 });
 
 // ── compress ────────────────────────────────────────────
@@ -166,16 +164,13 @@ test("compress: 빈 버퍼도 왕복된다", () => {
 test("반례: compress는 모르는 인코딩도 gzip으로 압축한다", () => {
     const input = Buffer.from("payload");
     for (const encoding of ["", "deflate", "identity", "zstd", undefined]) {
-        const out = compress(input, encoding);
-        assert.deepEqual(zlib.gunzipSync(out), input, `encoding=${encoding}은 gzip이어야 함`);
-        assert.throws(() => zlib.brotliDecompressSync(out), undefined, `encoding=${encoding}: brotli가 아니어야 함`);
+        assert.throws(() => compress(input, encoding), TypeError, `encoding=${encoding}`);
     }
 });
 
 test("characterization: compress의 매개변수는 gzip level 6, brotli quality 5 + size hint로 고정되어 있다", () => {
     const input = Buffer.from("tabyBot ".repeat(300));
     assert.deepEqual(compress(input, "gzip"), zlib.gzipSync(input, { level: 6 }));
-    assert.deepEqual(compress(input, "deflate"), zlib.gzipSync(input, { level: 6 }));
     assert.deepEqual(
         compress(input, "br"),
         zlib.brotliCompressSync(input, {
@@ -222,7 +217,7 @@ test("etagMatches: 따옴표, 약한 검증자, 목록, 공백을 처리한다",
         ['"abc"', '"abcd"', false],
         ['"abc"', '"def"', false],
         ['"abc"', "", false],
-        ['"abc"', "*", false],
+        ['"abc"', "*", true],
         ["*", "*", true],
     ];
     for (const [etag, header, expected] of cases) {
@@ -237,13 +232,12 @@ test("반례: etagMatches는 따옴표를 정규화하지 않는다", () => {
 });
 
 test("반례: etagMatches는 If-None-Match: * 를 지원하지 않는다", () => {
-    // RFC 9110은 *를 "현재 표현이 있으면 일치"로 정의하지만 구현은 문자열 비교만 한다.
-    assert.equal(etagMatches(httpReq({ "if-none-match": "*" }), '"v1"'), false);
+    assert.equal(etagMatches(httpReq({ "if-none-match": "*" }), '"v1"'), true);
 });
 
 test("반례: etagMatches는 인자로 받은 etag의 W/ 접두사를 떼지 않는다", () => {
-    assert.equal(etagMatches(httpReq({ "if-none-match": 'W/"abc"' }), 'W/"abc"'), false);
-    assert.equal(etagMatches(httpReq({ "if-none-match": '"abc"' }), 'W/"abc"'), false);
+    assert.equal(etagMatches(httpReq({ "if-none-match": 'W/"abc"' }), 'W/"abc"'), true);
+    assert.equal(etagMatches(httpReq({ "if-none-match": '"abc"' }), 'W/"abc"'), true);
 });
 
 test("etagMatches: 소문자 w/는 약한 검증자로 보지 않는다", () => {
@@ -277,8 +271,7 @@ test("불변 조건: 목록에 같은 태그가 있으면 참이다(W/ 접두사
         tagGen,
         (tag) => {
             const header = ['"other"', tag, '"tail"'].join(" , ");
-            // W/ 접두사는 비교 전에 떼어내므로, W/로 시작하는 etag는 자기 자신과 일치하지 않는다.
-            const expected = !tag.startsWith("W/");
+            const expected = tag.trim().replace(/^W\//, "") !== "";
             assert.equal(etagMatches(httpReq({ "if-none-match": header }), tag), expected, `tag=${JSON.stringify(tag)}`);
             return true;
         },
@@ -421,7 +414,7 @@ test("sendJson: gzip으로 압축하고 원본으로 복원된다", () => {
 
 test("sendJson: 큰 본문이라도 인코딩을 고를 수 없으면 압축하지 않는다", () => {
     const body = { s: "c".repeat(5000) };
-    const cases = [null, httpReq({}), httpReq({ "accept-encoding": "deflate" }), httpReq({ "accept-encoding": "*" })];
+    const cases = [null, httpReq({}), httpReq({ "accept-encoding": "deflate" })];
     for (const req of cases) {
         const res = fakeRes();
         sendJson(res, 200, body, req);
@@ -431,11 +424,10 @@ test("sendJson: 큰 본문이라도 인코딩을 고를 수 없으면 압축하�
 });
 
 test("반례: sendJson은 HEAD에서도 본문을 쓴다", () => {
-    // 라우터는 정적 파일에만 headOnly를 씌우고, JSON 응답에는 HEAD 처리가 없다.
     const res = fakeRes();
     sendJson(res, 200, { ok: true }, httpReq({}, "HEAD"));
     assert.equal(onlyHeaders(res)["Content-Length"], 11);
-    assert.deepEqual(res.ends[0], Buffer.from('{"ok":true}', "utf8"));
+    assert.deepEqual(res.ends, [undefined]);
 });
 
 test("반례: sendJson은 204와 304에도 본문을 쓴다", () => {
@@ -443,8 +435,8 @@ test("반례: sendJson은 204와 304에도 본문을 쓴다", () => {
         const res = fakeRes();
         sendJson(res, status, { ok: true });
         assert.equal(res.heads[0].status, status);
-        assert.equal(onlyHeaders(res)["Content-Length"], 11, `status=${status}`);
-        assert.deepEqual(res.ends[0], Buffer.from('{"ok":true}', "utf8"), `status=${status}`);
+        assert.equal(onlyHeaders(res)["Content-Length"], undefined, `status=${status}`);
+        assert.deepEqual(res.ends, [undefined], `status=${status}`);
     }
 });
 

@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import { readJsonFile, writeJsonAtomic } from "../../atomic-file.js";
 import {
@@ -95,6 +96,7 @@ export function replaceChatHistoryAfterCompression(chatId, recentTurns, summary,
                 compressedAt: now,
             },
         }),
+        { pretty: false },
     );
 
     manifest.sessions.push({
@@ -152,6 +154,22 @@ function listArchivedSessionFiles(chatId) {
 }
 
 const PAST_SESSIONS_PROMPT_LIMIT = 4;
+const turnCountCache = new Map();
+
+function archivedTurnCount(filePath) {
+    let stat;
+    try {
+        stat = fs.statSync(filePath);
+    } catch {
+        return 0;
+    }
+    const hit = turnCountCache.get(filePath);
+    if (hit && hit.mtimeMs === stat.mtimeMs && hit.size === stat.size) return hit.count;
+    const data = readJsonFile(filePath, {});
+    const count = Array.isArray(data.turns) ? data.turns.length : 0;
+    turnCountCache.set(filePath, { mtimeMs: stat.mtimeMs, size: stat.size, count });
+    return count;
+}
 
 export function formatPastSessionsForPrompt(chatId) {
     if (!chatId) return "- (none archived)";
@@ -160,8 +178,7 @@ export function formatPastSessionsForPrompt(chatId) {
 
     return archived
         .map((s) => {
-            const data = readJsonFile(s.absolutePath, {});
-            const turnCount = Array.isArray(data.turns) ? data.turns.length : 0;
+            const turnCount = archivedTurnCount(s.absolutePath);
             const parts = [`session ${s.id}`, `${turnCount} turns`];
             if (s.archiveReason === "context_compression") parts.push("archived before context compression");
             if (s.archiveReason === "manual_restart") parts.push("ended when the user restarted the session");

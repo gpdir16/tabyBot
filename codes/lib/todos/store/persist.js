@@ -33,15 +33,26 @@ function defaultStore() {
 export let lastRecovery = null;
 
 let corruptBackupPath = null;
+let storeCache = null;
 
 export function readStore() {
-    if (!fs.existsSync(STORE_PATH)) return defaultStore();
+    let stat;
+    try {
+        stat = fs.statSync(STORE_PATH);
+    } catch {
+        storeCache = null;
+        return defaultStore();
+    }
+    const hit = storeCache;
+    if (hit && hit.filePath === STORE_PATH && hit.mtimeMs === stat.mtimeMs && hit.size === stat.size) return structuredClone(hit.value);
     try {
         const data = JSON.parse(fs.readFileSync(STORE_PATH, "utf8"));
-        return {
+        const value = {
             items: Array.isArray(data.items) ? data.items : [],
             suggestions: Array.isArray(data.suggestions) ? data.suggestions : [],
         };
+        storeCache = { filePath: STORE_PATH, mtimeMs: stat.mtimeMs, size: stat.size, value };
+        return structuredClone(value);
     } catch {
         try {
             if (!corruptBackupPath) {
@@ -57,6 +68,7 @@ export function readStore() {
 }
 
 export function writeStore(store) {
+    storeCache = null;
     writeJsonAtomic(STORE_PATH, store);
 }
 

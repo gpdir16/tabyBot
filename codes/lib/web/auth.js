@@ -21,6 +21,8 @@ const TWO_FA_FLOW_TTL_MS = 5 * 60 * 1000;
 const PENDING_TOTP_TTL_MS = 10 * 60 * 1000;
 const TWO_FA_MAX_ATTEMPTS = 5;
 const TWO_FA_MAX_FLOWS = 200;
+const TWO_FA_FAILURE_WINDOW_MS = 10 * 60 * 1000;
+const TWO_FA_MAX_FAILURES = 10;
 const PENDING_TOTP_MAX = 100;
 const USERNAME_MAX = 64;
 const PASSWORD_MIN = 4;
@@ -39,6 +41,7 @@ let store = null;
 const attempts = new Map();
 const pendingTotp = new Map();
 const twoFaFlows = new Map();
+const twoFaFailures = new Map();
 
 function load() {
     if (store) return store;
@@ -170,7 +173,13 @@ export function createSession() {
     const token = crypto.randomBytes(32).toString("base64url");
     load().sessions.push({ id: sessionId(token), createdAt: iso(now), expiresAt: iso(now + SESSION_TTL_MS) });
     const s = load().sessions;
-    if (s.length > MAX_SESSIONS) s.splice(0, s.length - MAX_SESSIONS);
+    while (s.length > MAX_SESSIONS) {
+        let oldest = 0;
+        for (let i = 1; i < s.length; i += 1) {
+            if ((Date.parse(s[i].expiresAt) || 0) < (Date.parse(s[oldest].expiresAt) || 0)) oldest = i;
+        }
+        s.splice(oldest, 1);
+    }
     persist();
     return { token, expiresAt: iso(now + SESSION_TTL_MS) };
 }
@@ -256,7 +265,8 @@ export async function login({ key = "", username, password } = {}) {
     try {
         const account = load().account;
         const uname = String(username ?? "").trim();
-        const ok = account && uname === account.username && verifyPassword(password, account.password);
+        const passwordOk = account ? verifyPassword(password, account.password) : false;
+        const ok = Boolean(account && uname === account.username && passwordOk);
         if (!ok) {
             a.fails.push(Date.now());
             await sleep(Math.min(a.fails.length * LOGIN_DELAY_STEP_MS, LOGIN_DELAY_MAX_MS));
@@ -333,18 +343,28 @@ export async function completeTwoFactor({ flow, code } = {}) {
         twoFaFlows.delete(f.id);
         return { error: "flow_expired" };
     }
-    f.attempts = (f.attempts || 0) + 1;
     const account = load().account;
     if (!account || account.username !== f.username || (account.totp?.enabledAt || null) !== f.totpAt) {
         twoFaFlows.delete(f.id);
         return { error: "flow_expired" };
     }
+    const failure = twoFaFailures.get(account.username);
+    if (failure && now - failure.first < TWO_FA_FAILURE_WINDOW_MS && failure.count >= TWO_FA_MAX_FAILURES) {
+        const retryAfter = Math.max(1, Math.ceil((failure.first + TWO_FA_FAILURE_WINDOW_MS - now) / 1000));
+        return { error: "too_many_attempts", retryAfter };
+    }
+    if (failure && now - failure.first >= TWO_FA_FAILURE_WINDOW_MS) twoFaFailures.delete(account.username);
+    f.attempts = (f.attempts || 0) + 1;
     const result = consumeTotp(account, code);
     if (!result.ok) {
+        const current = twoFaFailures.get(account.username);
+        if (current) current.count += 1;
+        else twoFaFailures.set(account.username, { first: now, count: 1 });
         await sleep(Math.min(f.attempts * 400, 2000));
         if (f.attempts >= TWO_FA_MAX_ATTEMPTS) twoFaFlows.delete(f.id);
         return { error: result.reused ? "code_reused" : "invalid_code" };
     }
+    twoFaFailures.delete(account.username);
     twoFaFlows.delete(f.id);
     return { account: accountInfo(), session: createSession() };
 }

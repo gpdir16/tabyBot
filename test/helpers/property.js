@@ -16,10 +16,6 @@ function pickIndex(rng, length) {
     return Math.floor(rng() * length);
 }
 
-export function constGen(value) {
-    return { gen: () => value, shrink: () => [] };
-}
-
 export function intGen(min, max) {
     return {
         gen: (rng) => min + pickIndex(rng, max - min + 1),
@@ -36,11 +32,6 @@ export function intGen(min, max) {
         },
     };
 }
-
-export const BOOLEAN_GEN = {
-    gen: (rng) => rng() < 0.5,
-    shrink: (value) => (value ? [] : []),
-};
 
 export function textGen({ maxLen = 40, alphabet = null } = {}) {
     const defaultAlphabet = ["a", "b", "Z", "0", " ", "\n", "\t", "가", "나", "漢", "😀", "⟨", "|", ">", "-", "/", "*", "@", ".", ","];
@@ -87,13 +78,6 @@ export function arrayGen(elemGen, { maxLen = 6 } = {}) {
             }
             return out;
         },
-    };
-}
-
-export function oneOfGen(...gens) {
-    return {
-        gen: (rng) => gens[pickIndex(rng, gens.length)].gen(rng),
-        shrink: (value) => gens.flatMap((g) => g.shrink(value)).slice(0, 12),
     };
 }
 

@@ -91,20 +91,6 @@
         });
     }
 
-    async function clearConv(convId) {
-        const db = await openDb();
-        if (!db) return;
-        const prefix = `${convId}${SEP}`;
-        return new Promise((resolve) => {
-            const tx = db.transaction(STORE, "readwrite");
-            const range = IDBKeyRange.bound(prefix, `${prefix}\uffff`);
-            tx.objectStore(STORE).delete(range);
-            tx.oncomplete = () => resolve(true);
-            tx.onerror = () => resolve(false);
-            tx.onabort = () => resolve(false);
-        });
-    }
-
     async function clearAll() {
         const db = await openDb();
         if (!db) return;
@@ -129,5 +115,5 @@
         });
     }
 
-    T.turnPages = { put, get, cleanup, clearConv, clearAll, count, key: pageKey };
+    T.turnPages = { put, get, cleanup, clearAll, count, key: pageKey };
 })(window.Taby);

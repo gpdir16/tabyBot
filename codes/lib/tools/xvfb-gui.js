@@ -75,6 +75,10 @@ export async function executeXvfbGuiTool(name, rawArgs) {
         return { ok: true, action: "close" };
     }
 
+    if (action === "launch" && agent.terminalEnabled === false) {
+        return { error: "terminal_disabled" };
+    }
+
     if (action === "launch") {
         let sess = display.loadSession();
         if (!sess) {

@@ -26,18 +26,23 @@ function registerConversationsRoutes(router) {
 
     router.add("GET", "/api/conversations/:id", (ctx) => {
         const id = ctx.params.id;
-        if (!conversationsStore.getConversationMeta(id)) resolveConversationMeta(id);
+        const meta = resolveConversationMeta(id);
+        if (!meta) return ctx.json404();
         if (ctx.query.full === "1") {
-            const detail = conversationsStore.getConversationDetail(id);
+            const detail = conversationsStore.getConversationDetail(id, meta);
             if (!detail) return ctx.json404();
             ctx.json200(detail);
             return;
         }
-        const detail = conversationsStore.getConversationWindow(id, {
-            limit: ctx.query.limit,
-            before: ctx.query.before,
-            around: ctx.query.around,
-        });
+        const detail = conversationsStore.getConversationWindow(
+            id,
+            {
+                limit: ctx.query.limit,
+                before: ctx.query.before,
+                around: ctx.query.around,
+            },
+            meta,
+        );
         if (!detail) return ctx.json404();
         const etag = `"${detail.etag}"`;
         delete detail.etag;
@@ -52,11 +57,16 @@ function registerConversationsRoutes(router) {
     });
 
     router.add("GET", "/api/conversations/:id/activity", (ctx) => {
-        if (!conversationsStore.getConversationMeta(ctx.params.id)) resolveConversationMeta(ctx.params.id);
-        const detail = conversationsStore.getActivityWindow(ctx.params.id, {
-            limit: ctx.query.limit,
-            before: ctx.query.before,
-        });
+        const meta = resolveConversationMeta(ctx.params.id);
+        if (!meta) return ctx.json404();
+        const detail = conversationsStore.getActivityWindow(
+            ctx.params.id,
+            {
+                limit: ctx.query.limit,
+                before: ctx.query.before,
+            },
+            meta,
+        );
         if (!detail) return ctx.json404();
         ctx.res.setHeader("Cache-Control", "no-store");
         ctx.json200(detail);

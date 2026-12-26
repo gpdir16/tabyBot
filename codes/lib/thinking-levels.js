@@ -27,13 +27,19 @@ export function thinkingLevelLabel(lang, level) {
 }
 
 export function normalizeThinkingLevel(value, providerIdOrMeta) {
-    let pid = "default";
-    if (typeof providerIdOrMeta === "string") {
-        pid = providerIdOrMeta;
-    } else if (providerIdOrMeta && typeof providerIdOrMeta === "object") {
-        pid = providerIdOrMeta.providerId || "default";
+    let meta;
+    if (providerIdOrMeta && typeof providerIdOrMeta === "object") {
+        const hasMeta = Array.isArray(providerIdOrMeta.levels) || providerIdOrMeta.defaultLevel !== undefined;
+        meta = hasMeta
+            ? {
+                  levels: Array.isArray(providerIdOrMeta.levels) ? providerIdOrMeta.levels.map((level) => String(level).toLowerCase()) : [],
+                  defaultLevel: String(providerIdOrMeta.defaultLevel || "medium").toLowerCase(),
+                  param: providerIdOrMeta.param || "reasoning_effort",
+              }
+            : getProviderThinkingMeta(providerIdOrMeta.providerId || "default");
+    } else {
+        meta = getProviderThinkingMeta(typeof providerIdOrMeta === "string" ? providerIdOrMeta : "default");
     }
-    const meta = getProviderThinkingMeta(pid);
     const v = String(value ?? "")
         .toLowerCase()
         .trim();

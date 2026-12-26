@@ -76,8 +76,42 @@ function loadMcpSdk() {
     return sdk;
 }
 
+const MCP_ENV_ALLOWLIST = new Set([
+    "PATH",
+    "HOME",
+    "USER",
+    "LOGNAME",
+    "SHELL",
+    "TMPDIR",
+    "TMP",
+    "TEMP",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "TERM",
+    "DISPLAY",
+    "WAYLAND_DISPLAY",
+    "XDG_CONFIG_HOME",
+    "XDG_CACHE_HOME",
+    "XDG_DATA_HOME",
+    "XDG_STATE_HOME",
+    "XDG_RUNTIME_DIR",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "NODE_EXTRA_CA_CERTS",
+    "SystemRoot",
+    "ComSpec",
+    "PATHEXT",
+    "APPDATA",
+    "LOCALAPPDATA",
+    "USERPROFILE",
+]);
+
 function resolvedServerEnv(server) {
-    const env = { ...process.env };
+    const env = {};
+    for (const [key, value] of Object.entries(process.env)) {
+        if (MCP_ENV_ALLOWLIST.has(key)) env[key] = value;
+    }
     for (const [key, value] of Object.entries(server.env || {})) env[key] = fillSecretPlaceholders(value);
     return env;
 }

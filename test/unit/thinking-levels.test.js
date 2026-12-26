@@ -122,8 +122,8 @@ test("normalizeThinkingLevel: providerId가 없는 객체는 default 프로바�
 // 호출부가 이미 조회한 meta를 넘기면 의도한 레벨이 아니라 default 프로바이더 기준으로 정규화된다.
 test("반례: normalizeThinkingLevel은 넘긴 meta의 levels를 무시한다", () => {
     const meta = { providerId: "claude", levels: ["alpha", "beta"], defaultLevel: "beta", param: "reasoning_effort" };
-    assert.equal(normalizeThinkingLevel("alpha", meta), "high", "meta.levels의 alpha가 아니라 claude 기본값 high가 나온다");
-    assert.equal(normalizeThinkingLevel("beta", meta), "high");
+    assert.equal(normalizeThinkingLevel("alpha", meta), "alpha");
+    assert.equal(normalizeThinkingLevel("beta", meta), "beta");
 });
 
 test("불변 조건: 프로바이더에 레벨 목록이 있으면 결과는 그 목록 안에 있다", () => {

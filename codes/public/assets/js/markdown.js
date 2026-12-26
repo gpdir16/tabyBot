@@ -13,6 +13,44 @@
             ),
         ALLOWED_ATTR: ["align", "checked", "class", "disabled", "href", "open", "start", "title", "type"],
     };
+    const CHAT_SANITIZE = {
+        RETURN_DOM_FRAGMENT: false,
+        ALLOW_DATA_ATTR: false,
+        ALLOW_ARIA_ATTR: false,
+        FORBID_ATTR: ["style", "id", "name", "form", "action", "method"],
+        ALLOWED_TAGS:
+            "a b blockquote br code del details div em h1 h2 h3 h4 h5 h6 hr i img input li ol p pre s span strong summary table tbody td th thead tr ul".split(
+                " ",
+            ),
+        ALLOWED_ATTR: ["align", "alt", "checked", "class", "disabled", "height", "href", "open", "src", "start", "title", "type", "width"],
+    };
+
+    let highlightLoading = null;
+
+    function loadHighlight() {
+        if (typeof hljs !== "undefined") return Promise.resolve(true);
+        if (!highlightLoading) {
+            highlightLoading = new Promise((resolve) => {
+                const script = document.createElement("script");
+                script.src = "/assets/vendor/highlight.min.js";
+                script.onload = () => resolve(typeof hljs !== "undefined");
+                script.onerror = () => resolve(false);
+                document.head.append(script);
+            });
+        }
+        return highlightLoading;
+    }
+
+    function sanitizeUrl(value, image) {
+        if (!value) return "";
+        try {
+            const url = new URL(String(value), document.baseURI);
+            if (image) return /^(?:https?:|data:image\/|blob:)/i.test(url.protocol) ? String(value) : "";
+            return /^(?:https?:|mailto:|tel:)/i.test(url.protocol) || url.origin === location.origin ? String(value) : "";
+        } catch {
+            return "";
+        }
+    }
 
     function init() {
         if (ready) return;
@@ -30,8 +68,25 @@
             });
             DOMPurify.addHook("afterSanitizeAttributes", (node) => {
                 if (node.tagName === "A") {
+                    const href = node.getAttribute("href");
+                    if (href !== null) {
+                        const safe = sanitizeUrl(href, false);
+                        if (safe) node.setAttribute("href", safe);
+                        else node.removeAttribute("href");
+                    }
                     node.setAttribute("target", "_blank");
                     node.setAttribute("rel", "noopener noreferrer");
+                } else if (node.tagName === "IMG") {
+                    const src = node.getAttribute("src");
+                    const safe = sanitizeUrl(src, true);
+                    if (safe) node.setAttribute("src", safe);
+                    else node.removeAttribute("src");
+                } else if (node.tagName === "INPUT") {
+                    if ((node.getAttribute("type") || "").toLowerCase() !== "checkbox") {
+                        node.remove();
+                        return;
+                    }
+                    node.setAttribute("disabled", "");
                 }
             });
         } catch (_) {
@@ -58,7 +113,7 @@
         let content = null;
         if (ready) {
             try {
-                content = DOMPurify.sanitize(marked.parse(fixCjkEmphasis(src)), o.document ? DOCUMENT_SANITIZE : undefined);
+                content = DOMPurify.sanitize(marked.parse(fixCjkEmphasis(src)), o.document ? DOCUMENT_SANITIZE : CHAT_SANITIZE);
             } catch {
                 content = null;
             }
@@ -116,6 +171,18 @@
                 } catch (_) {
                     /* 미지원 언어 무시 */
                 }
+            } else if (highlight) {
+                void loadHighlight().then((ok) => {
+                    if (!ok) return;
+                    container.querySelectorAll("pre > code").forEach((node) => {
+                        if (node.dataset.highlighted === "yes") return;
+                        try {
+                            hljs.highlightElement(node);
+                        } catch (_) {
+                            /* 미지원 언어 무시 */
+                        }
+                    });
+                });
             }
         });
     }

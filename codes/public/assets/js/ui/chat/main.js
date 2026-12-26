@@ -265,7 +265,15 @@
             C.renderConversation();
         });
         T.time.onChange(() => C.renderConversation());
-        window.addEventListener("resize", () => C.fitBubblesIn(thread));
+        let resizeQueued = false;
+        window.addEventListener("resize", () => {
+            if (resizeQueued) return;
+            resizeQueued = true;
+            requestAnimationFrame(() => {
+                resizeQueued = false;
+                C.fitBubblesIn(thread);
+            });
+        });
         new MutationObserver(() => {
             if (C.chatVisible()) syncRead();
         }).observe(document.body, { attributes: true, attributeFilter: ["class"] });

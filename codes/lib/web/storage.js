@@ -22,21 +22,28 @@ async function walkDir(dir, onFile) {
     } catch {
         return;
     }
-    for (const entry of entries) {
-        const full = path.join(dir, entry.name);
-        if (entry.isSymbolicLink()) continue;
-        if (entry.isDirectory()) {
-            await walkDir(full, onFile);
-            continue;
+    const nextDirs = [];
+    let cursor = 0;
+    const workers = new Array(Math.min(16, entries.length)).fill(0).map(async () => {
+        while (cursor < entries.length) {
+            const entry = entries[cursor++];
+            const full = path.join(dir, entry.name);
+            if (entry.isSymbolicLink()) continue;
+            if (entry.isDirectory()) {
+                nextDirs.push(full);
+                continue;
+            }
+            if (!entry.isFile()) continue;
+            try {
+                const st = await fs.stat(full);
+                onFile(full, st.size);
+            } catch {
+                // 읽는 사이 사라진 파일은 크기에서 뺀다
+            }
         }
-        if (!entry.isFile()) continue;
-        try {
-            const st = await fs.stat(full);
-            onFile(full, st.size);
-        } catch {
-            // 읽는 사이 사라진 파일은 크기에서 뺀다
-        }
-    }
+    });
+    await Promise.all(workers);
+    await Promise.all(nextDirs.map((sub) => walkDir(sub, onFile)));
 }
 
 async function measureUserDir() {

@@ -4,12 +4,10 @@ import { createStaticServer, headOnly } from "./http/static.js";
 
 function compilePattern(pattern) {
     const keys = [];
-    const source = pattern
-        .replace(/:[A-Za-z0-9_]+/g, (segment) => {
-            keys.push(segment.slice(1));
-            return "([^/]+)";
-        })
-        .replace(/\//g, "\\/");
+    const source = pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/:([A-Za-z0-9_]+)/g, (_, key) => {
+        keys.push(key);
+        return "([^/]+)";
+    });
     return { regex: new RegExp(`^${source}$`), keys };
 }
 
@@ -47,21 +45,40 @@ function sendHandlerError(req, res, url, err) {
         return;
     }
     const tooLarge = err?.code === "UPLOAD_TOO_LARGE" || /payload too large/i.test(err?.message || "");
-    sendJson(res, tooLarge ? 413 : 500, {
-        error: tooLarge ? "upload_too_large" : "internal_error",
-        detail: err?.message || String(err),
-    });
+    sendJson(res, tooLarge ? 413 : 500, { error: tooLarge ? "upload_too_large" : "internal_error" }, req);
+}
+
+export function setSecurityHeaders(res) {
+    if (typeof res?.setHeader !== "function") return;
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-Frame-Options", "DENY");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    res.setHeader(
+        "Content-Security-Policy",
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self'; connect-src 'self'; media-src 'self' blob:; frame-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self'; worker-src 'self' blob:; manifest-src 'self'",
+    );
 }
 
 export function createRouter({ publicDir, auth = {} }) {
     const routes = [];
+    const routesByMethod = new Map();
+    const staticRoutes = new Map();
     const authorized = createAuthGate(auth);
     const serveStatic = createStaticServer({ publicDir });
     const sse = createSse();
 
     function add(method, pattern, handler) {
         const { regex, keys } = compilePattern(pattern);
-        routes.push({ method, regex, keys, handler });
+        const route = { method, pattern, regex, keys, handler };
+        routes.push(route);
+        let list = routesByMethod.get(method);
+        if (!list) {
+            list = [];
+            routesByMethod.set(method, list);
+        }
+        list.push(route);
+        if (!pattern.includes(":")) staticRoutes.set(`${method} ${pattern}`, route);
     }
 
     function buildContext(req, res, url, params) {
@@ -84,6 +101,7 @@ export function createRouter({ publicDir, auth = {} }) {
     }
 
     async function handle(req, res) {
+        setSecurityHeaders(res);
         const url = new URL(req.url || "/", "http://localhost");
 
         const rawPath = (req.url || "/").split(/[?#]/)[0] || "/";
@@ -99,14 +117,15 @@ export function createRouter({ publicDir, auth = {} }) {
             return;
         }
 
-        for (const route of routes) {
-            if (route.method !== req.method) continue;
-            const match = url.pathname.match(route.regex);
+        const matched = staticRoutes.get(`${req.method} ${url.pathname}`);
+        const candidates = matched ? [matched] : routesByMethod.get(req.method) || [];
+        for (const route of candidates) {
+            const match = matched ? [url.pathname] : url.pathname.match(route.regex);
             if (!match) continue;
 
             const params = extractParams(route, match);
             if (!params) {
-                sendJson(res, 400, { error: "bad_path" });
+                sendJson(res, 400, { error: "bad_path" }, req);
                 return;
             }
 
@@ -123,7 +142,7 @@ export function createRouter({ publicDir, auth = {} }) {
             return;
         }
 
-        sendJson(res, 404, { error: "not_found" });
+        sendJson(res, 404, { error: "not_found" }, req);
     }
 
     function dropRevoked() {

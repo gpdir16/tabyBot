@@ -48,7 +48,6 @@ test("isRetryableError: 일시적 전송 오류 문구를 모두 인식한다", 
         "ETIMEDOUT",
         "EAI_AGAIN",
         "UND_ERR_SOCKET",
-        "terminated",
     ];
     for (const message of messages) {
         assert.equal(isRetryableError({ message }), true, `재시도해야 함: ${message}`);
@@ -119,8 +118,7 @@ test("isRetryableError: 재시도와 무관한 문구는 거부한다", () => {
 });
 
 test("반례: 'unterminated'에 'terminated'가 포함되어 결정적 오류도 재시도한다", () => {
-    // JSON 파싱 실패처럼 다시 시도해도 결과가 같은 오류인데 전송 오류로 오인한다.
-    assert.equal(isRetryableError({ message: "Unterminated string in JSON at position 3" }), true);
+    assert.equal(isRetryableError({ message: "Unterminated string in JSON at position 3" }), false);
 });
 
 test("불변 조건: 텍스트 기반 판정은 대소문자에 의존하지 않는다", () => {

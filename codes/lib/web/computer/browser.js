@@ -31,7 +31,7 @@ export async function openBrowser(url) {
     const env = camofoxEnv({ ...process.env, DISPLAY: `:${sess.display}`, HOME: USER_DIR });
     const user = camofoxUser();
     const target = normalizeUrl(url);
-    if (target && /^-/.test(target)) return { error: "bad_url" };
+    if (target && (!/^https?:\/\//i.test(target) || /^-/.test(target))) return { error: "bad_url" };
     touchBrowserActivity();
     ensureProfilePrefs(user);
     if (!(await ensureCamofoxServer(sess.display))) return { error: "browser_open_failed" };

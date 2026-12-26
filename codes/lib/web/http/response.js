@@ -1,13 +1,33 @@
 import zlib from "node:zlib";
 
-export const COMPRESSIBLE = /^(text\/|application\/(json|javascript|manifest\+json)|image\/svg\+xml)/;
+export const COMPRESSIBLE =
+    /^(?:text\/(?:html|plain|css|javascript|markdown|csv|xml|event-stream)|application\/(?:json|javascript|manifest\+json|problem\+json)|image\/svg\+xml)(?:;|$)/;
 export const MIN_COMPRESS_BYTES = 1024;
 
 export function pickEncoding(req) {
     const accept = String(req?.headers?.["accept-encoding"] || "");
-    if (/\bbr\b/.test(accept)) return "br";
-    if (/\bgzip\b/.test(accept)) return "gzip";
-    return "";
+    if (!accept) return "";
+    const quality = new Map();
+    for (const part of accept.split(",")) {
+        const [rawName, ...params] = part.split(";");
+        const name = rawName.trim().toLowerCase();
+        if (!name) continue;
+        let q = 1;
+        for (const param of params) {
+            const [rawKey, rawValue] = param.split("=");
+            if (rawKey?.trim().toLowerCase() !== "q") continue;
+            const parsed = Number(rawValue?.trim());
+            q = Number.isFinite(parsed) ? parsed : 0;
+            break;
+        }
+        if (q <= 0) continue;
+        quality.set(name, Math.max(quality.get(name) ?? 0, q));
+    }
+    const wildcard = quality.get("*") ?? 0;
+    const br = quality.get("br") ?? wildcard;
+    const gzip = quality.get("gzip") ?? wildcard;
+    if (br <= 0 && gzip <= 0) return "";
+    return br >= gzip ? "br" : "gzip";
 }
 
 export function compress(buffer, encoding) {
@@ -16,30 +36,45 @@ export function compress(buffer, encoding) {
             params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: buffer.length },
         });
     }
-    return zlib.gzipSync(buffer, { level: 6 });
+    if (encoding === "gzip") return zlib.gzipSync(buffer, { level: 6 });
+    throw new TypeError(`unsupported encoding: ${encoding}`);
+}
+
+function normalizeTag(tag) {
+    return String(tag || "")
+        .trim()
+        .replace(/^W\//, "");
 }
 
 export function etagMatches(req, etag) {
     const header = String(req?.headers?.["if-none-match"] || "");
     if (!header) return false;
-    return header.split(",").some((tag) => tag.trim().replace(/^W\//, "") === etag);
+    const current = normalizeTag(etag);
+    if (!current) return false;
+    return header.split(",").some((raw) => {
+        const candidate = raw.trim();
+        if (candidate === "*") return true;
+        return normalizeTag(candidate) === current;
+    });
 }
 
 export function sendJson(res, status, body, req = null) {
     let payload = Buffer.from(JSON.stringify(body), "utf8");
-    const headers = {
-        "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": "no-store",
-    };
-    const encoding = payload.length >= MIN_COMPRESS_BYTES ? pickEncoding(req) : "";
-    if (encoding) {
-        payload = compress(payload, encoding);
-        headers["Content-Encoding"] = encoding;
-        headers.Vary = "Accept-Encoding";
+    const noBody = (status >= 100 && status < 200) || status === 204 || status === 304;
+    const headers = { "Cache-Control": "no-store" };
+    if (!noBody) {
+        headers["Content-Type"] = "application/json; charset=utf-8";
+        const encoding = payload.length >= MIN_COMPRESS_BYTES ? pickEncoding(req) : "";
+        if (encoding) {
+            payload = compress(payload, encoding);
+            headers["Content-Encoding"] = encoding;
+            headers.Vary = "Accept-Encoding";
+        }
+        headers["Content-Length"] = payload.length;
     }
-    headers["Content-Length"] = payload.length;
     res.writeHead(status, headers);
-    res.end(payload);
+    if (noBody || req?.method === "HEAD") res.end();
+    else res.end(payload);
 }
 
 export async function readRawBody(req, limitBytes) {

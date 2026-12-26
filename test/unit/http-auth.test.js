@@ -46,7 +46,15 @@ test("characterization: Authorization: Bearer 토큰을 가장 먼저 쓴다", (
     }
 });
 
-test("presentedToken: Bearer가 우선이고 x-tabybot-token이 그다음, 쿼리가 마지막이다", () => {
+test("http-auth: 쿼리 토큰은 GET 요청에만 쓴다", () => {
+    const url = urlOf("/api/state?token=query");
+    assert.equal(presentedToken(url, reqOf("GET", {})), "query");
+    assert.equal(presentedToken(url, reqOf("HEAD", {})), "query");
+    assert.equal(presentedToken(url, reqOf("POST", {})), "");
+    assert.equal(presentedToken(url, reqOf("DELETE", {})), "");
+});
+
+test("http-auth: Bearer가 우선이고 x-tabybot-token이 그다음, 쿼리가 마지막이다", () => {
     const url = urlOf("/?token=query");
     assert.equal(presentedToken(url, reqOf("GET", { authorization: "Bearer header", "x-tabybot-token": "alt" })), "header");
     assert.equal(presentedToken(url, reqOf("GET", { "x-tabybot-token": "alt" })), "alt");
@@ -93,9 +101,7 @@ test("presentedToken: 쿼리 token 파라미터를 해석한다", () => {
 });
 
 test("반례: req.headers가 없으면 TypeError를 던진다", () => {
-    // 라우터는 항상 실제 IncomingMessage를 넘기므로 문제가 되지 않지만, 계약을 고정해 둔다.
-    assert.throws(() => presentedToken(urlOf("/"), {}), TypeError);
-    // 반면 headers는 있는데 authorization 값만 null이면 빈 문자열로 본다.
+    assert.equal(presentedToken(urlOf("/"), {}), "");
     assert.equal(presentedToken(urlOf("/?token=q"), { headers: { authorization: null } }), "q");
     assert.equal(presentedToken(urlOf("/"), { headers: { authorization: undefined } }), "");
 });
@@ -112,12 +118,13 @@ test("createAuthGate: 인자가 없거나 enabled가 거짓이면 전부 통과�
 
 test("반례: enabled가 불리언이면 함수가 아니므로 인증이 꺼진 것으로 본다", () => {
     const authorized = createAuthGate({ enabled: true, verify: () => false });
-    assert.equal(authorized(urlOf("/api/state"), reqOf("POST", {})), true);
+    assert.equal(authorized(urlOf("/api/state"), reqOf("POST", {})), false);
+    assert.equal(createAuthGate({ enabled: true, verify: () => true })(urlOf("/api/state"), reqOf("POST", { authorization: "Bearer t" })), true);
 });
 
 test("반례: createAuthGate(null)은 설정을 읽다가 TypeError를 던진다", () => {
-    // 기본값은 undefined에만 적용되고 null은 그대로 남는다.
-    assert.throws(() => createAuthGate(null), TypeError);
+    const authorized = createAuthGate(null);
+    assert.equal(authorized(urlOf("/api/state"), reqOf("POST", {})), true);
 });
 
 test("createAuthGate: enabled는 생성 시점에 캡처되어 이후 교체는 무시된다", () => {
@@ -181,8 +188,7 @@ test("createAuthGate: GET과 HEAD는 /api/ 밖에서 공개된다", () => {
 });
 
 test("반례: GET /api 는 '/api/' 접두사가 아니라서 공개된다", () => {
-    // API 경로 보호는 startsWith("/api/")로만 판단한다.
-    assert.equal(gateOf().authorized(urlOf("/api"), reqOf("GET", {})), true);
+    assert.equal(gateOf().authorized(urlOf("/api"), reqOf("GET", {})), false);
     assert.equal(gateOf().authorized(urlOf("/api/"), reqOf("GET", {})), false);
     assert.equal(gateOf().authorized(urlOf("/apix"), reqOf("GET", {})), true);
 });
@@ -215,13 +221,13 @@ test("createAuthGate: 생성 뒤에 publicPaths 배열을 바꿔도 반영되지
 
 test("createAuthGate: 세 가지 토큰 출처를 그대로 verify에 전달한다", () => {
     const cases = [
-        [{ authorization: "Bearer  spaced  " }, "spaced"],
-        [{ "x-tabybot-token": "alt" }, "alt"],
-        [{}, "query"],
+        ["POST", { authorization: "Bearer  spaced  " }, "spaced"],
+        ["POST", { "x-tabybot-token": "alt" }, "alt"],
+        ["GET", {}, "query"],
     ];
-    for (const [headers, expected] of cases) {
+    for (const [method, headers, expected] of cases) {
         const { authorized, calls } = gateOf();
-        assert.equal(authorized(urlOf("/api/state?token=query"), reqOf("POST", headers)), false, `headers=${JSON.stringify(headers)}`);
+        assert.equal(authorized(urlOf("/api/state?token=query"), reqOf(method, headers)), false, `headers=${JSON.stringify(headers)}`);
         assert.deepEqual(calls, [expected], `headers=${JSON.stringify(headers)}`);
     }
 });

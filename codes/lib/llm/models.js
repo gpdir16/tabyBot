@@ -85,6 +85,13 @@ function errorMessageOf(res, payload) {
 }
 
 async function requestModels(baseURL, provider) {
+    let parsed;
+    try {
+        parsed = new URL(baseURL);
+    } catch {
+        throw new Error("baseURL must be an http or https URL");
+    }
+    if (!/^https?:$/.test(parsed.protocol)) throw new Error("baseURL must use http or https");
     let res;
     try {
         res = await fetch(`${baseURL}/models`, { headers: buildHeaders(provider), signal: AbortSignal.timeout(15_000) });

@@ -176,8 +176,8 @@ export function registerComputerFileWriteRoutes(router) {
         } catch {
             originalName = String(ctx.req.headers["x-file-name"] || "");
         }
-        const name = uniqueName(dir, sanitizeUploadName(originalName));
-        const target = path.join(dir, name);
+        const safeName = sanitizeUploadName(originalName);
+        let target = path.join(dir, uniqueName(dir, safeName));
         const tmp = path.join(dir, `.upload-${process.pid}-${Date.now().toString(36)}-${Math.random().toString(16).slice(2)}`);
         let size = 0;
         const limiter = new Transform({
@@ -195,7 +195,20 @@ export function registerComputerFileWriteRoutes(router) {
                 fs.unlinkSync(tmp);
                 return ctx.json400("empty_upload");
             }
-            fs.renameSync(tmp, target);
+            let linked = false;
+            for (let attempt = 0; attempt < 100; attempt += 1) {
+                if (attempt > 0) target = path.join(dir, uniqueName(dir, safeName));
+                try {
+                    fs.linkSync(tmp, target);
+                    linked = true;
+                    break;
+                } catch (err) {
+                    if (err?.code !== "EEXIST") throw err;
+                }
+            }
+            if (!linked) throw opError("name_conflict");
+            fs.unlinkSync(tmp);
+            const name = path.basename(target);
             ctx.json200({
                 name,
                 path: target,

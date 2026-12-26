@@ -469,10 +469,12 @@
     }
 
     setInterval(() => {
+        const c = state.currentConv();
+        const asks = c?.live?.asks;
+        if (!asks?.some((a) => !a.resolved && a.answer == null)) return;
         thread.querySelectorAll(".ask-card:not(.done)").forEach((card) => {
             const id = card.dataset.askId;
-            const c = state.currentConv();
-            const ask = c?.live?.asks.find((a) => a.askId === id) || card._ask;
+            const ask = asks.find((a) => a.askId === id) || card._ask;
             if (ask) tickAsk(card, ask, card._status, card.querySelector(".ask-time"));
         });
     }, 1000);

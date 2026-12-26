@@ -51,6 +51,7 @@ export function createStaticServer({ publicDir }) {
     let indexCache = null;
     const bundleFiles = new Map();
     const bundleCache = new Map();
+    let bundleMapVersion = null;
 
     function loadStatic(filePath, stat) {
         const hit = staticCache.get(filePath);
@@ -129,10 +130,20 @@ export function createStaticServer({ publicDir }) {
         return entry;
     }
 
+    function ensureBundleFiles() {
+        const indexPath = path.join(publicDir, "index.html");
+        const source = loadStatic(indexPath, fs.statSync(indexPath));
+        if (bundleMapVersion === source.version) return;
+        bundleFiles.clear();
+        extractBundles(source.body.toString("utf8"));
+        bundleMapVersion = source.version;
+    }
+
     function buildIndex() {
         const indexPath = path.join(publicDir, "index.html");
         const stat = fs.statSync(indexPath);
         const source = loadStatic(indexPath, stat);
+        ensureBundleFiles();
         const sourceHtml = extractBundles(source.body.toString("utf8"));
         const versions = new Map();
         for (const bundlePath of bundleFiles.keys()) versions.set(bundlePath, bundleVersion(bundlePath));
@@ -169,7 +180,7 @@ export function createStaticServer({ publicDir }) {
     }
 
     function serveBundle(req, res, url, bundlePath) {
-        buildIndex();
+        ensureBundleFiles();
         if (!bundleFiles.has(bundlePath)) {
             sendJson(res, 404, { error: "not_found" });
             return;

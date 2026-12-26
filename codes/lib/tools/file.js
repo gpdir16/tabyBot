@@ -3,7 +3,7 @@ import path from "node:path";
 import { writeFileAtomic } from "../atomic-file.js";
 import { countRequestTokens, countTokens, getContextWindow } from "../agent/context.js";
 import { tokenScale } from "../llm/token-estimate.js";
-import { resolveExistingAgentPath } from "../paths.js";
+import { isSecretVaultPath, resolveExistingAgentPath } from "../paths.js";
 import { filePathParamDescription, filePatchDescription, fileReadDescription } from "../path-labels.js";
 
 function getMaxFileReadTokens(ctx) {
@@ -137,6 +137,7 @@ export const fileToolDefinitions = [
 export function executeFileRead(args, ctx = {}) {
     const resolved = resolveExistingAgentPath(args?.path, ctx.agentId);
     if (!resolved) return { error: "path is required" };
+    if (isSecretVaultPath(resolved)) return { error: "access to the secrets vault is blocked; use the secret tools instead" };
     if (!fs.existsSync(resolved)) return { error: "file not found", path: resolved };
     const stat = fs.statSync(resolved);
     if (!stat.isFile()) return { error: "not a file", path: resolved };
@@ -317,6 +318,7 @@ function applyHunk(fileLines, hunk, index, offset) {
 export function executeFilePatch(args, ctx = {}) {
     const resolved = resolveExistingAgentPath(args?.path, ctx.agentId);
     if (!resolved) return { error: "path is required" };
+    if (isSecretVaultPath(resolved)) return { error: "access to the secrets vault is blocked; use the secret tools instead" };
     if (!fs.existsSync(resolved)) return { error: "file not found", path: resolved };
 
     const stat = fs.statSync(resolved);

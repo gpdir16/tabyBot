@@ -9,7 +9,7 @@ import { recoverInterruptedTurns } from "./turns.js";
 import { memberSessionsForRecovery } from "./group-turns.js";
 import { subscribe, currentSeq } from "./bus.js";
 import * as accountAuth from "./auth.js";
-import { createRouter } from "./http.js";
+import { createRouter, setSecurityHeaders } from "./http.js";
 import { registerComputerRoutes, initComputerWs, handleComputerUpgrade, dropRevokedComputerConns } from "./computer.js";
 import { registerAccountRoutes } from "./routes/account.js";
 import { ensureNewUserLayout } from "../bootstrap.js";
@@ -76,10 +76,11 @@ export function startWebServer({ onMigrationComplete } = {}) {
     registerComputerRoutes(router);
 
     const server = http.createServer((req, res) => {
+        setSecurityHeaders(res);
         const url = new URL(req.url || "/", "http://localhost");
         const pending = isMigrationPending();
         if (pending && url.pathname.startsWith("/api/") && !isMigrationEndpoint(url.pathname)) {
-            res.writeHead(503, { "Content-Type": "application/json; charset=utf-8" });
+            res.writeHead(503, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
             res.end(JSON.stringify({ error: "migration_required" }));
             return;
         }

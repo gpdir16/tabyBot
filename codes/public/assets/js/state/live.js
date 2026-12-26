@@ -1009,7 +1009,6 @@
     C.loadAroundTurns = loadAroundTurns;
     C.loadLatestWindow = loadLatestWindowTurns;
     C.startOlderPrefetch = startOlderPrefetch;
-    C.prefetchStats = () => ({ id: prefetchId, pages: prefetchPages.size, cursor: prefetchCursor, token: prefetchToken });
     C.touchTurns = touchTurns;
     C.freshLive = freshLive;
     C.applyUserMessage = applyUserMessage;

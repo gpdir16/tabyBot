@@ -143,17 +143,16 @@ test("공개 시크릿 목록과 프롬프트에는 내부 시크릿이 들어�
     assert.equal(vault.formatSecretsForPrompt().includes(internalId), false);
 });
 
-test("파일 도구와 파일 관리자는 금고 경로를 차단하지 않는다", async () => {
+test("파일 도구와 파일 관리자는 금고 경로를 차단한다", async () => {
     const missing = path.join(SYSTEM_SECRETS_DIR, `missing-${crypto.randomUUID()}`);
 
     const read = executeFileRead({ path: missing });
-    assert.equal(read.error, "file not found");
-    assert.equal(read.path, missing);
+    assert.match(read.error, /secrets vault is blocked/);
 
     const sent = await executeSendFileTool("send_file", { path: missing });
-    assert.equal(sent.error, `file not found: ${missing}`);
+    assert.match(sent.error, /secrets vault is blocked/);
 
-    assert.equal(assertWritable(missing), missing);
+    assert.throws(() => assertWritable(missing), { code: "OP_PROTECTED_PATH" });
 });
 
 test("viz_create는 템플릿 설정을 치환한 HTML을 쓴다", (t) => {

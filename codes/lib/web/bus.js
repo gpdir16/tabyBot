@@ -17,15 +17,19 @@ export function eventsSince(since = 0, recentMs = 0) {
     const cursor = Number.isFinite(Number(since)) ? Number(since) : 0;
     const latest = nextEventSeq - 1;
     const cutoff = Number.isFinite(Number(recentMs)) && Number(recentMs) > 0 ? Date.now() - Number(recentMs) : 0;
+    const oldest = eventLog.length ? eventLog[0].seq : latest + 1;
+    const gap = !cutoff && cursor > 0 && cursor < oldest - 1;
     if (cursor > latest) {
         return {
             events: [{ type: "hello", at: new Date().toISOString(), seq: 0 }, ...eventLog],
             cursor: latest,
+            gap: false,
         };
     }
     return {
         events: eventLog.filter((event) => event.seq > cursor && (!cutoff || (event.loggedAt || 0) >= cutoff)),
         cursor: latest,
+        gap,
     };
 }
 

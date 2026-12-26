@@ -1,10 +1,26 @@
+import fs from "node:fs";
 import path from "node:path";
 import { CONFIG_DIR, MCP_CONFIG_PATH, SETTINGS_PATH } from "./paths.js";
 import { readJsonFile, writeJsonAtomic } from "./atomic-file.js";
 import { findPreset, retryCountOf } from "./model-presets.js";
 import { getInternalSecretValue } from "./secrets/store.js";
 
-const readJson = (filePath, fallback = null) => readJsonFile(filePath, fallback, { label: `JSON in ${filePath}` });
+const jsonCache = new Map();
+
+function readJson(filePath, fallback = null) {
+    let stat;
+    try {
+        stat = fs.statSync(filePath);
+    } catch {
+        jsonCache.delete(filePath);
+        return structuredClone(fallback);
+    }
+    const hit = jsonCache.get(filePath);
+    if (hit && hit.mtimeMs === stat.mtimeMs && hit.size === stat.size) return structuredClone(hit.value);
+    const value = readJsonFile(filePath, fallback, { label: `JSON in ${filePath}` });
+    jsonCache.set(filePath, { mtimeMs: stat.mtimeMs, size: stat.size, value });
+    return structuredClone(value);
+}
 
 function substituteEnv(value) {
     if (typeof value !== "string") return value;
@@ -40,7 +56,8 @@ export function loadMcpConfig() {
 }
 
 export function saveMcpConfig(config) {
-    writeJsonAtomic(MCP_CONFIG_PATH, config);
+    jsonCache.delete(MCP_CONFIG_PATH);
+    writeJsonAtomic(MCP_CONFIG_PATH, config, { mode: 0o600 });
 }
 
 export function loadUserConfig() {
@@ -65,7 +82,8 @@ export function loadUserConfig() {
 }
 
 export function saveUserConfig(config) {
-    writeJsonAtomic(SETTINGS_PATH, config);
+    jsonCache.delete(SETTINGS_PATH);
+    writeJsonAtomic(SETTINGS_PATH, config, { mode: 0o600 });
 }
 
 export function loadProviderConfig(providerId) {
