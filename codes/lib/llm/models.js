@@ -22,8 +22,14 @@ function shouldSkipModel(id) {
     return /embed|moderat|whisper|dall-e|dalle|tts|sora|transcrib|rerank|guard/i.test(id);
 }
 
+function isNonTextType(raw) {
+    const type = String(raw?.type || "").toLowerCase();
+    return Boolean(type) && !["language", "chat", "llm", "text"].includes(type);
+}
+
 function normalizeEntry(entry) {
     const raw = typeof entry === "string" ? { id: entry } : entry;
+    if (isNonTextType(raw)) return null;
     const id = raw?.id || raw?.name || raw?.model;
     if (!id || shouldSkipModel(id)) return null;
 
@@ -41,7 +47,7 @@ function normalizeEntry(entry) {
     return { id, label, contextWindow, supportsVision };
 }
 
-function normalizeModelsList(payload) {
+export function normalizeModelsList(payload) {
     const list = Array.isArray(payload?.data)
         ? payload.data
         : Array.isArray(payload)

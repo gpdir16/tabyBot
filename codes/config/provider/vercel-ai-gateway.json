@@ -1,0 +1,9 @@
+{
+    "id": "vercel-ai-gateway",
+    "type": "openai-compatible",
+    "baseURL": "https://ai-gateway.vercel.sh/v1",
+    "keysUrl": "https://vercel.com/dashboard/ai-gateway/api-keys",
+    "thinkingLevels": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+    "defaultThinkingLevel": "high",
+    "thinkingParam": "reasoning_effort"
+}

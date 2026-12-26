@@ -85,6 +85,7 @@ export function publicAgent(a) {
 const PROVIDER_LABELS = {
     default: "OpenAI",
     openrouter: "OpenRouter",
+    "vercel-ai-gateway": "Vercel AI Gateway",
     grok: "Grok OAuth",
     codex: "Codex OAuth (ChatGPT Plus/Pro)",
     "github-copilot": "GitHub Copilot OAuth",
@@ -132,6 +133,7 @@ function providerPresets() {
     const presets = [
         "default",
         "openrouter",
+        "vercel-ai-gateway",
         "orcarouter",
         "synthetic",
         "ollama",
