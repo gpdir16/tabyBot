@@ -5,6 +5,7 @@ import { readJsonFile, writeJsonAtomic } from "../atomic-file.js";
 import { getMergedProvider, loadUserConfig } from "../config-loader.js";
 import { cachedCacheReadRatio } from "./models.js";
 import { recordUsage } from "./usage-log.js";
+import { nextScheduledRunAt } from "../scheduling/upcoming.js";
 
 const STATS_FILE = CACHE_KEEPALIVE_PATH;
 const PATTERN_FILE = path.join(CONFIG_DIR, "cache-keepalive-pattern.json");
@@ -324,6 +325,19 @@ function worthKeeping({ curve, idle, ttl, read, miss }) {
 
 const missCost = (profile, ttl) => (ttl < HOUR && profile.missShort ? profile.missShort : profile.miss);
 
+const pingGap = (ttl) => Math.max(1000, ttl - Math.max(20_000, ttl * 0.1));
+
+function maxPings(read, miss) {
+    if (!(read > 0) || !(miss > read)) return 0;
+    return Math.max(1, Math.floor((miss - read) / read));
+}
+
+export function worthScheduledKeepAlive({ nextAt, now, ttl, read, miss }) {
+    if (!Number.isFinite(nextAt)) return false;
+    const pings = Math.max(1, Math.ceil(Math.max(0, nextAt - now) / pingGap(ttl)));
+    return pings * read < miss - read;
+}
+
 const RETURN_BUCKETS_MINUTES = [5, 30, 60, 6 * 60, 12 * 60, 24 * 60, Number.POSITIVE_INFINITY];
 
 function returnBuckets(weight) {
@@ -409,7 +423,7 @@ function schedule(entry) {
             : 0;
     const probe = probeFrom ? Math.min(MAX_PROBE_MS, Math.round(probeFrom * PROBE_GROWTH)) : 0;
     entry.probeFrom = probeFrom;
-    const at = entry.touchedAt + (probe || ttl - Math.max(20_000, ttl * 0.1));
+    const at = entry.touchedAt + (probe || pingGap(ttl));
     entry.timer = setTimeout(() => void fire(entry), Math.max(1000, at - now));
     entry.timer.unref?.();
 }
@@ -429,10 +443,15 @@ function worthPinging(entry) {
     const idle = now - entry.endedAt;
     if (settings.mode === "custom") return idle < Math.max(settings.keepHours * HOUR, entry.waiting === "tools" ? MAX_TOOL_WAIT_MS : 0);
     if (!modelStat(entry.provider, entry.profile).cached) return false;
-    if (entry.waiting === "tools") return idle < MAX_TOOL_WAIT_MS;
     const ttl = ttlFor(entry, settings);
+    const read = entry.profile.read;
+    const miss = missCost(entry.profile, ttl);
+    const cap = maxPings(read, miss);
+    if (entry.waiting === "tools") return idle < MAX_TOOL_WAIT_MS && entry.pings < cap;
+    const nextAt = nextScheduledRunAt(entry.key, now);
+    if (nextAt != null && entry.pings < cap && worthScheduledKeepAlive({ nextAt, now, ttl, read, miss })) return true;
     const curve = usageCurve(entry.key, now);
-    return worthKeeping({ curve, idle, ttl, read: entry.profile.read, miss: missCost(entry.profile, ttl) });
+    return worthKeeping({ curve, idle, ttl, read, miss });
 }
 
 function pingMessages(entry) {
