@@ -83,6 +83,11 @@ test("stripMarkdownForPreview: 공백을 하나로 접고 앞뒤를 자른다", 
     assert.equal(stripMarkdownForPreview("\n\n# 제목\n\n본문\n"), "제목 본문");
 });
 
+test("stripMarkdownForPreview: 버블 구분자는 미리보기에 남기지 않는다", () => {
+    assert.equal(stripMarkdownForPreview("앞<message_break/>뒤"), "앞 뒤");
+    assert.equal(stripMarkdownForPreview("앞 <message_break /> 뒤"), "앞 뒤");
+});
+
 test("stripMarkdownForPreview: 문자열이 아닌 입력은 문자열로 바꾼다", () => {
     assert.equal(stripMarkdownForPreview(42), "42");
     assert.equal(stripMarkdownForPreview(["a"]), "a");

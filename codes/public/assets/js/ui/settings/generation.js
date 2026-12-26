@@ -40,7 +40,7 @@
         );
     }
 
-    function buildGeneration(body) {
+    function buildGeneration(body, win) {
         const settings = state.state.settings;
         if (!settings) {
             body.append(T.h("div", { class: "empty-note", text: t("offlineNote") }));
@@ -94,12 +94,29 @@
         );
 
         group(sec, "groupSecurity");
+        const toggleInjectionDefense = async (enabled) => {
+            if (!enabled) {
+                const ok = await T.confirm({
+                    title: t("promptInjectionDefenseOffTitle"),
+                    text: t("promptInjectionDefenseOffText"),
+                    confirmLabel: t("promptInjectionDefenseOffConfirm"),
+                    danger: true,
+                });
+                if (!ok) {
+                    win?.rebuild();
+                    return;
+                }
+            }
+            await C.put({ promptInjectionDefense: enabled });
+            win?.rebuild();
+        };
         row(
             sec,
             "promptInjectionDefense",
-            C.switchEl(settings.promptInjectionDefense, (v) => C.put({ promptInjectionDefense: v }), t("promptInjectionDefense")),
+            C.switchEl(settings.promptInjectionDefense, toggleInjectionDefense, t("promptInjectionDefense")),
             "promptInjectionDefenseDesc",
         );
+        if (!settings.promptInjectionDefense) sec.append(T.h("div", { class: "set-warn", text: t("promptInjectionDefenseOffWarn") }));
         row(
             sec,
             "highSecurityMode",

@@ -10,7 +10,14 @@ import {
     sessionPayload,
     writeActiveSessionData,
 } from "./files.js";
-import { PENDING_USER_PREFIX, isInternalStoredMessage, isScheduledTurnText, isSilentMarkedText, stripAttachedFiles } from "./messages.js";
+import {
+    PENDING_USER_PREFIX,
+    isInternalStoredMessage,
+    isScheduledTurnText,
+    isSilentMarkedText,
+    stripAttachedFiles,
+    stripMessageBreaks,
+} from "./messages.js";
 
 export function loadChatHistory(chatId) {
     return readActiveSessionData(chatId).turns;
@@ -117,6 +124,7 @@ export function extractSessionTextLines(turns) {
             let text = m.content;
             if (m.role === "assistant") {
                 if (isSilentMarkedText(text)) continue;
+                text = stripMessageBreaks(text);
             } else {
                 if (isScheduledTurnText(text)) continue;
                 if (text.startsWith(PENDING_USER_PREFIX)) text = text.slice(PENDING_USER_PREFIX.length).trim();

@@ -186,6 +186,7 @@
                     isParts,
                     imageUrl: m.imageUrl || null,
                     attachments: m.attachments || null,
+                    hideTime: m.hideTime === true,
                 };
                 if (m.role === "ask") {
                     out.askId = typeof m.askId === "string" ? m.askId : null;

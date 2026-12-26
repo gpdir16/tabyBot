@@ -23,6 +23,7 @@
     function applyWidth(w) {
         currentWidth = w;
         sidebarEl.style.setProperty("--sb-w", `${w}px`);
+        document.documentElement.style.setProperty("--sidebar-w", `${w}px`);
     }
 
     function applyCollapsed(collapsed) {

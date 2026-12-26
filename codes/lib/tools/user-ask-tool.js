@@ -2,10 +2,11 @@ import { askUser, attachAskToToolCall, cancelPendingAsk } from "../agent/user-as
 
 const USER_ASK_DESCRIPTION = [
     "Ask the user a question and wait for their answer (inline buttons + free text).",
-    "Use when you need a decision or input only the user can give: which option to pick, a preference, missing materials, or anything ambiguous that blocks progress.",
+    "Use when you need a decision or input only the user can give: which option to pick, a preference, missing materials, a required approval, or anything ambiguous that blocks progress.",
+    "For an approval, name the exact action and scope and wait until the user clearly agrees or allows it (for example '동의' or '허용'). Do not use this to ask 'shall I continue?' when the user's request already covers the next safe step and no approval gate applies.",
     "Also works during scheduled todo runs. While you wait, the todo shows a 'needs answer' badge so the user can see you are blocked.",
     "Keep `question` to the question itself. Do not put explanations, findings, status updates, or conversation history in it; send those first with `user_say`, then ask a short, self-contained question. Markdown is supported in the question, but keep it focused.",
-    "Pass short options (e.g. ['승인', '취소']). The user can also type a custom answer. The wait stays open until the user answers or sends a new message, so ask only what blocks you. For passwords, tokens, or codes, use secret_request instead.",
+    "Pass short options (e.g. ['동의', '취소']). The user can also type a custom answer. The wait stays open until the user answers or sends a new message, so ask only what blocks you. For passwords, tokens, or codes, use secret_request instead.",
 ].join(" ");
 
 function splitAskQuestion(raw) {

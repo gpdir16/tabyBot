@@ -265,22 +265,35 @@
         return details;
     }
 
+    const MESSAGE_BREAK_RE = /<message_break\s*\/>/gi;
+
+    function splitBubbles(text) {
+        return String(text || "")
+            .split(MESSAGE_BREAK_RE)
+            .map((part) => part.trim())
+            .filter(Boolean);
+    }
+
     function buildAssistant(text, opt) {
         const o = opt || {};
-        const bubble = T.h("div", { class: "bubble" });
-        if (text) bubble.append(T.md.render(text));
-        enhanceFileLinks(bubble);
-        bubble.querySelectorAll("img").forEach((img) => {
-            img.addEventListener("load", () => fitBubbleRadius(bubble));
+        const parts = splitBubbles(text);
+        const bubbles = (parts.length ? parts : [""]).map((part, i, list) => {
+            const bubble = T.h("div", { class: "bubble" }, part ? [T.md.render(part)] : []);
+            if (i === list.length - 1) bubble.classList.add("bubble-end");
+            enhanceFileLinks(bubble);
+            bubble.querySelectorAll("img").forEach((img) => {
+                img.addEventListener("load", () => fitBubbleRadius(bubble));
+            });
+            return bubble;
         });
 
-        const stack = T.h("div", { class: "msg-stack" }, [bubble]);
+        const stack = T.h("div", { class: "msg-stack" }, bubbles);
         if (o.speaker) stack.prepend(buildSpeakerLabel(o.speaker, o.speakerName));
         const atts = buildMessageAttachments(o.attachments);
         if (atts) stack.append(atts);
         const verify = buildVerificationBadge(o.verification);
         if (verify) stack.append(verify);
-        C.placeTime(C.msgTimeEl(o.at), stack, bubble);
+        C.placeTime(C.msgTimeEl(o.at), stack, bubbles[bubbles.length - 1]);
         return T.h("div", { class: "msg-row assistant" }, [stack]);
     }
 
@@ -479,6 +492,7 @@
     C.watchBubble = watchBubble;
     C.buildUserMessage = buildUserMessage;
     C.buildAssistant = buildAssistant;
+    C.splitBubbles = splitBubbles;
     C.buildSpeakerLabel = buildSpeakerLabel;
     C.buildAskCard = buildAskCard;
     C.buildEmptyState = buildEmptyState;

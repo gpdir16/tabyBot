@@ -1,5 +1,12 @@
 import { loadManifest, saveManifest } from "./files.js";
-import { isInternalStoredMessage, isScheduledTurnText, isSilentMarkedText, sayTextsFromMessage, stripAttachedFiles } from "./messages.js";
+import {
+    isInternalStoredMessage,
+    isScheduledTurnText,
+    isSilentMarkedText,
+    sayTextsFromMessage,
+    stripAttachedFiles,
+    stripMessageBreaks,
+} from "./messages.js";
 
 const PREVIEW_TABLE = "\uE000";
 
@@ -14,7 +21,7 @@ const TABLE_DELIM = `(?:\\|${TABLE_CELL}(?:\\|${TABLE_CELL})*\\|?|${TABLE_CELL}(
 const PREVIEW_TABLE_RE = new RegExp(`(^|\\n)[ \\t]*[^\\n]*\\|[^\\n]*\\n[ \\t]*${TABLE_DELIM}[ \\t]*(?=\\n|$)(?:\\n[ \\t]*[^\\n]*\\|[^\\n]*)*`, "g");
 
 export function stripMarkdownForPreview(text) {
-    let s = String(text || "");
+    let s = stripMessageBreaks(text);
     if (!s) return "";
     s = s.replace(/(^|\n)[ \t]*```[\s\S]*?(\n[ \t]*```|$)/g, `$1 ${PREVIEW_CODE} `);
     s = s.replace(PREVIEW_TABLE_RE, `$1 ${PREVIEW_TABLE} `);

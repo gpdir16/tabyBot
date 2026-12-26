@@ -19,6 +19,7 @@ import {
     PENDING_USER_PREFIX,
     isScheduledTurnText,
     isStandalonePendingTurn,
+    splitMessageBubbles,
     stripAttachedFiles,
     userMessageIdsOf,
 } from "../agent/history/messages.js";
@@ -107,7 +108,7 @@ function readMeta(id) {
         updatedAt: toIso(updatedAt),
         running: isAgentSessionRunning(id),
         runningAutomated: isAgentSessionAutomated(id) || undefined,
-        unread: Number(manifest.unread) > 0 ? Number(manifest.unread) : 0,
+        unread: Math.max(0, Number(manifest.unread) || 0),
     };
 }
 
@@ -640,7 +641,10 @@ export function toDisplayTurns(rawTurns) {
         if (isDuplicateOfQueued(turn, absorbedIds, legacyQueuedSeen)) continue;
         const toolResults = toolResultsOf(turn?.messages);
         const saySeen = new Set();
-        const messages = (turn?.messages || []).flatMap((m) => displayMessage(m, legacyQueuedSeen, toolResults, saySeen));
+        const messages = sortDisplayMessages(
+            (turn?.messages || []).flatMap((m) => displayMessage(m, legacyQueuedSeen, toolResults, saySeen)),
+            turn?.at,
+        );
         if (messages.some((m) => m.role === "user" || m.role === "assistant" || m.role === "ask" || m.role === "notice")) {
             const attachments = turn.attachments?.length ? turn.attachments : deliveredAttachmentsFromMessages(turn?.messages);
             turns.push({ ...turn, messages, ...(attachments.length ? { attachments } : {}) });
@@ -678,6 +682,16 @@ function collapseDuplicateUserMessages(turns) {
     }
 }
 
+function assistantBubbleParts(m, text) {
+    const parts = splitMessageBubbles(text);
+    return parts.map((part, i) => ({
+        role: "assistant",
+        content: part,
+        ...withTime(m),
+        ...(i < parts.length - 1 ? { hideTime: true } : {}),
+    }));
+}
+
 function displayAssistant(m, toolResults, saySeen = new Set()) {
     if (Array.isArray(m.tool_calls) && m.tool_calls.length) {
         const out = [];
@@ -689,14 +703,14 @@ function displayAssistant(m, toolResults, saySeen = new Set()) {
             if (tc?.function?.name === "user_say") {
                 const saidText = said(tc);
                 if (saidText && !isSilentMarkedText(saidText) && !saySeen.has(saidText)) {
-                    out.push({ role: "assistant", content: saidText, ...withTime(m) });
+                    out.push(...assistantBubbleParts(m, saidText));
                     saySeen.add(saidText);
                 }
                 continue;
             }
             const ask = askMessageFromToolCall(tc, toolResults?.get(tc.id), m.at);
             if (ask) {
-                if (ask.preamble) out.push({ role: "assistant", content: ask.preamble, ...withTime(m) });
+                if (ask.preamble) out.push(...assistantBubbleParts(m, ask.preamble));
                 out.push(ask);
             }
         }
@@ -705,7 +719,32 @@ function displayAssistant(m, toolResults, saySeen = new Set()) {
     const text = String(m.content || "").trim();
     if (!text && !m.attachments?.length) return [];
     if (isSilentMarkedText(text)) return [];
-    return [m.attachments ? publicMessage(m) : m];
+    const parts = splitMessageBubbles(text);
+    if (!parts.length) return m.attachments?.length ? [publicMessage(m)] : [];
+    if (parts.length === 1) return [m.attachments ? publicMessage({ ...m, content: parts[0] }) : { ...m, content: parts[0] }];
+    return parts.map((part, i) => {
+        const copy = { ...m, content: part };
+        if (i < parts.length - 1) {
+            delete copy.attachments;
+            copy.hideTime = true;
+        }
+        return copy.attachments ? publicMessage(copy) : copy;
+    });
+}
+
+function sortDisplayMessages(messages, fallbackAt) {
+    const timeOf = (m) => {
+        const raw = m?.at ?? fallbackAt;
+        const n = typeof raw === "number" ? raw : Date.parse(String(raw || ""));
+        return Number.isFinite(n) ? n : NaN;
+    };
+    return messages
+        .map((m, i) => ({ m, i, at: timeOf(m) }))
+        .sort((a, b) => {
+            if (Number.isFinite(a.at) && Number.isFinite(b.at) && a.at !== b.at) return a.at - b.at;
+            return a.i - b.i;
+        })
+        .map((entry) => entry.m);
 }
 
 function displayQueuedMessages(m) {

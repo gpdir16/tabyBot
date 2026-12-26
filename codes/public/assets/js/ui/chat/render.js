@@ -122,11 +122,12 @@
         for (let i = from; i < to; i++) {
             const f = visible[i];
             let el;
-            const msgAt = f.m.at || f.turn.at;
-            const dayKey = C.dayKeyOf(msgAt);
+            const rawAt = f.m.at || f.turn.at;
+            const msgAt = f.m.hideTime ? null : rawAt;
+            const dayKey = C.dayKeyOf(rawAt);
             if (dayKey && dayKey !== lastDayKey) {
                 lastDayKey = dayKey;
-                frag.append(T.h("div", { class: "date-sep", role: "separator" }, [T.h("span", { text: C.fmtMsgDate(msgAt) })]));
+                frag.append(T.h("div", { class: "date-sep", role: "separator" }, [T.h("span", { text: C.fmtMsgDate(rawAt) })]));
             }
             const label = speakerLabelAt(visible, i);
             if (f.m.role === "notice") {
@@ -256,9 +257,10 @@
         const toolsEl = T.h("div", { class: "tool-stack hidden" });
         const asksEl = T.h("div", { class: "asks hidden" });
         const textEl = T.h("div", { class: "live-text" });
-        const bubble = T.h("div", { class: "bubble" }, [statusEl, textEl]);
+        const partsEl = T.h("div", { class: "live-parts" });
+        const bubble = T.h("div", { class: "bubble bubble-end" }, [statusEl, textEl]);
         const speakerEl = T.h("div", { class: "live-speaker" });
-        root.append(T.h("div", { class: "msg-stack" }, [speakerEl, interEl, toolsEl, asksEl, bubble]));
+        root.append(T.h("div", { class: "msg-stack" }, [speakerEl, interEl, toolsEl, asksEl, partsEl, bubble]));
         thread.append(root);
         const stream = T.mdStream.create(textEl, {
             shown: live.streamShown || 0,
@@ -278,6 +280,8 @@
             conv: state.currentConv(),
             root,
             bubble,
+            partsEl,
+            partsSig: "",
             speakerEl,
             speaker: null,
             statusEl,
@@ -312,6 +316,20 @@
         return new Set();
     }
 
+    function renderLiveParts(parts) {
+        const sig = JSON.stringify(parts);
+        if (sig === C.liveEls.partsSig) return;
+        C.liveEls.partsSig = sig;
+        C.liveEls.partsEl.replaceChildren(
+            ...parts.map((part) => {
+                const bubble = T.h("div", { class: "bubble" }, [T.md.render(part)]);
+                C.enhanceFileLinks(bubble);
+                C.watchBubble(bubble);
+                return bubble;
+            }),
+        );
+    }
+
     function syncLive(live) {
         if (!C.liveEls) return;
         const storedTexts = activeStoredAssistantTexts(C.liveEls.conv || state.currentConv());
@@ -331,7 +349,9 @@
 
         const rawText = live.automated ? "" : live.text;
         const text = rawText && storedTexts.has(rawText.trim()) ? "" : rawText;
-        C.liveEls.stream.update(text);
+        const parts = C.splitBubbles(text);
+        renderLiveParts(parts.slice(0, -1));
+        C.liveEls.stream.update(parts.at(-1) || "");
         if (!text) C.liveEls.statusEl.classList.remove("hidden");
 
         const intermediate = live.intermediate.filter((item) => !storedTexts.has(String(item || "").trim()));

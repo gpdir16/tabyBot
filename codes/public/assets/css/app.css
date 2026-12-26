@@ -35,6 +35,7 @@
     --hdr-h: 52px;
     --composer-h: 64px;
     --spaces-h: 0px;
+    --sidebar-w: 300px;
 
     --radius-s: 8px;
     --radius-m: 12px;
@@ -51,9 +52,9 @@
     --focus-ring: 0 0 0 3px rgba(10, 132, 255, 0.35);
 
     --fs-xs: 11px;
-    --fs-s: 12.5px;
+    --fs-s: 12px;
     --fs-m: 13.5px;
-    --fs-t: 15px;
+    --fs-t: 14.5px;
     --fs-l: 17px;
     --fs-xl: 22px;
 
@@ -751,7 +752,7 @@ kbd {
     max-width: 100%;
     background: var(--surface-2);
     border-radius: 18px;
-    padding: 7px var(--sp-3);
+    padding: 8px 12px;
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
     overflow: visible;
     font-size: 16px;
@@ -786,6 +787,16 @@ kbd {
     flex-direction: column;
     align-items: flex-start;
     gap: 3px;
+}
+.live-parts {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+    max-width: 100%;
+}
+.live-parts:empty {
+    display: none;
 }
 .live-speaker:empty,
 .live-inter:empty,
@@ -952,11 +963,11 @@ kbd {
     margin-top: 0;
 }
 .msg-row.user:not(:has(+ .msg-row.user)) .bubble,
-.msg-row.assistant:not(:has(+ .msg-row.assistant)) .msg-stack > .bubble:not(.inter) {
+.msg-row.assistant:not(:has(+ .msg-row.assistant)) .msg-stack > .bubble:not(.inter).bubble-end {
     isolation: isolate;
 }
 .msg-row.user:not(:has(+ .msg-row.user)) .bubble::after,
-.msg-row.assistant:not(:has(+ .msg-row.assistant)) .msg-stack > .bubble:not(.inter)::after {
+.msg-row.assistant:not(:has(+ .msg-row.assistant)) .msg-stack > .bubble:not(.inter).bubble-end::after {
     content: "";
     position: absolute;
     bottom: 0;
@@ -973,7 +984,7 @@ kbd {
         url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M0 0H16V8C16 15 18.5 19.5 22 22C17.5 22 13.5 20.8 10.5 18.6C8 20.8 4.8 22 0 22Z'/%3E%3C/svg%3E")
         no-repeat center / 100% 100%;
 }
-.msg-row.assistant:not(:has(+ .msg-row.assistant)) .msg-stack > .bubble:not(.inter)::after {
+.msg-row.assistant:not(:has(+ .msg-row.assistant)) .msg-stack > .bubble:not(.inter).bubble-end::after {
     right: auto;
     left: -4px;
     transform: scaleX(-1);
@@ -1398,14 +1409,14 @@ kbd {
 }
 .msg-row.assistant .bubble .md {
     overflow-x: auto;
-    font-size: 16px;
-    line-height: 1.45;
+    font-size: 15px;
+    line-height: 1.4;
 }
 /* 내가 보낸 글도 받은 글과 같은 마크다운으로 그린다. 강조색 바탕 위라 링크, 코드, 표, 인용은 흰색 계열로 맞춘다. */
 .msg-row.user .bubble .md {
     overflow-x: auto;
-    font-size: 16px;
-    line-height: 1.45;
+    font-size: 15px;
+    line-height: 1.4;
 }
 .msg-row.user .bubble .codeblock,
 .msg-row.user .bubble .md img,
@@ -1622,18 +1633,18 @@ kbd {
     gap: var(--sp-3);
     background: var(--surface-2);
     width: 100%;
-    padding: 14px;
+    padding: 8px 12px;
     border-radius: 18px;
 }
 .ask-q {
-    font-size: 14px;
-    font-weight: 600;
-    line-height: 1.45;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
 }
 .ask-q .md {
-    font-size: 14px;
-    font-weight: 600;
-    line-height: 1.5;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
 }
 .ask-q .md pre,
 .ask-q .md code {
@@ -1749,7 +1760,7 @@ kbd {
     word-break: break-word;
 }
 .ask-card.done:has(.ask-answer) {
-    gap: var(--sp-1);
+    gap: 2px;
 }
 .ask-card.expired {
     opacity: 0.78;
@@ -6097,7 +6108,7 @@ body.resizing {
     }
     #spaces {
         padding: var(--sp-3);
-        padding-bottom: var(--sp-4);
+        padding-bottom: 14px;
     }
 
     .space-bar {
@@ -7948,7 +7959,11 @@ body.viewer-open {
     }
     /* 넓은 창에서 대화가 양 끝으로 벌어지지 않게 가운데 단에 모은다 */
     .thread {
-        max-width: 1000px;
+        max-width: 760px;
+    }
+    body:not(.sb-collapsed) #thread,
+    body:not(.sb-collapsed) #composer {
+        transform: translateX(calc(-1 * min(64px, max(0px, (100cqw - 760px) / 2 - 12px))));
     }
 
     /* 3) 크기를 조금씩 줄인다(모양은 그대로) */
@@ -8007,10 +8022,15 @@ body.viewer-open {
         line-height: 20px;
     }
     .bubble {
-        font-size: var(--fs-t);
+        font-size: 15px;
     }
     .msg-row.assistant .bubble .md {
-        font-size: var(--fs-t);
+        font-size: 15px;
+        line-height: 1.45;
+    }
+    .msg-row.user .bubble .md {
+        font-size: 16px;
+        line-height: 1.45;
     }
     #composerInput {
         font-size: 15.5px;
@@ -8127,6 +8147,7 @@ body.viewer-open {
         min-width: 360px;
         z-index: 2;
         background: var(--bg);
+        container-type: inline-size;
     }
     .win-host {
         position: relative;

@@ -51,6 +51,7 @@ const store = new Map();
 
 globalThis.document = {
     body,
+    documentElement: makeElement(),
     getElementById: (id) => ids[id] || null,
 };
 globalThis.localStorage = {
@@ -76,6 +77,7 @@ test("불변 조건: 사이드바 폭 계산은 왼쪽 스페이스 레일 폭�
     ids.sbResize.listeners.get("pointerdown")[0]({ pointerId: 1 });
     ids.sbResize.listeners.get("pointermove")[0]({ clientX: 300 });
     assert.equal(ids.sidebar.style.props["--sb-w"], "244px");
+    assert.equal(document.documentElement.style.props["--sidebar-w"], "244px");
 });
 
 test("불변 조건: 사이드바 폭은 최소 240 최대 460으로 제한된다", () => {

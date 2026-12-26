@@ -515,7 +515,13 @@
         groupSecurity: "Security",
         promptInjectionDefense: "Prompt injection defense",
         promptInjectionDefenseDesc:
-            "Stops hidden instructions in external content such as web pages, documents, emails, and tool output. It also blocks sending secrets or user data out. The agent's own skills and memory are still followed.",
+            "Blocks hidden instructions in external content and stops phishing, malicious files, and leaks of secrets or user data. Your own skills and memory are still followed.",
+        promptInjectionDefenseOffTitle: "Turn off prompt injection defense?",
+        promptInjectionDefenseOffText:
+            "Protection against hidden instructions, phishing, malicious downloads, and data leaks will be off. Only turn it off when you accept the risk.",
+        promptInjectionDefenseOffConfirm: "Turn off",
+        promptInjectionDefenseOffWarn:
+            "Prompt injection defense is off. A page, file, or tool with hidden instructions may be able to direct the agent or send data out.",
         highSecurityMode: "High security mode",
         highSecurityModeDesc:
             "Checks actions suggested by external content against your request and starts with read-only checks. Slower and uses more tokens, but blocks more attempts to manipulate the agent through external content. It cannot block every attack.",

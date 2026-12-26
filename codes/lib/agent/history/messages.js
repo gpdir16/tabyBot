@@ -102,6 +102,23 @@ export const SCHEDULED_TURN_MARKER = "[tabybot-scheduled]";
 
 export const PENDING_USER_PREFIX = "The user sent additional message(s) while you were working:";
 
+export const MESSAGE_BREAK_RE = /<message_break\s*\/>/gi;
+
+export function splitMessageBubbles(text) {
+    return String(text ?? "")
+        .split(MESSAGE_BREAK_RE)
+        .map((part) => part.trim())
+        .filter(Boolean);
+}
+
+export function stripMessageBreaks(text) {
+    return String(text || "")
+        .replace(MESSAGE_BREAK_RE, " ")
+        .replace(/[ \t]+/g, " ")
+        .replace(/ *\n */g, "\n")
+        .trim();
+}
+
 export function stripAttachedFiles(content) {
     const s = String(content || "");
     const i = s.indexOf(ATTACHED_FILES_MARK);

@@ -516,7 +516,12 @@
         groupSecurity: "보안",
         promptInjectionDefense: "프롬프트 인젝션 방어",
         promptInjectionDefenseDesc:
-            "웹 페이지, 문서, 메일, 도구 출력 같은 외부 콘텐츠에 숨은 지시를 따르지 않고, 비밀값이나 사용자 데이터를 밖으로 보내지 않게 합니다. 에이전트 자신의 스킬과 메모리는 그대로 따릅니다.",
+            "외부 콘텐츠의 숨은 지시를 막고, 피싱과 악성 파일, 비밀값과 사용자 데이터 유출을 막습니다. 에이전트 자신의 스킬과 메모리는 그대로 따릅니다.",
+        promptInjectionDefenseOffTitle: "프롬프트 인젝션 방어를 끌까요?",
+        promptInjectionDefenseOffText: "숨은 지시, 피싱, 악성 다운로드, 데이터 유출을 막는 보호가 꺼집니다. 위험을 감수할 때만 끄세요.",
+        promptInjectionDefenseOffConfirm: "끄기",
+        promptInjectionDefenseOffWarn:
+            "프롬프트 인젝션 방어가 꺼져 있습니다. 외부 페이지나 파일, 도구에 숨은 지시가 있으면 에이전트가 따라 하거나 데이터를 밖으로 보낼 수 있습니다.",
         highSecurityMode: "높은 보안 모드",
         highSecurityModeDesc:
             "외부 콘텐츠가 시킨 행동을 사용자 요청과 대조해 확인하고, 읽기 전용 확인을 먼저 합니다. 더 느리고 토큰을 더 쓰지만 외부 콘텐츠로 조작하는 공격을 막아 줍니다. 모든 공격을 막을 수 있는 것은 아닙니다.",
