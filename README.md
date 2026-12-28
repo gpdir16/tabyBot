@@ -30,8 +30,7 @@ tabyBot is an AI agent that runs on your computer. It answers questions, manages
 ### Requirements
 
 - macOS, Linux, or Windows 10/11
-- Docker (required on Windows, optional on macOS and Linux)
-- Node.js 26 or later (local installs)
+- Docker
 - A keyboard and a mouse
 
 ### Install (Linux / macOS)
@@ -64,27 +63,6 @@ docker compose up -d
 
 </details>
 
-<details>
-<summary>[Click to expand] Should I choose Docker or local?</summary>
-
-> Choose Docker. If you are installing on the computer you use every day, choose Docker. If you are installing on a dedicated agent machine (home server), choose Docker. Actually, choose Docker in every case.
-
-<details>
-<summary>[Click to expand] Why? I like local.</summary>
-
-> Computer view, the browser, and other main features work properly only in the Docker install.
-
-<details>
-<summary>[Click to expand] Why did you design it that way?</summary>
-
-> In Docker, supporting those things is a matter of listing what to install and calling it done. Supporting them locally means handling every OS and every environment. I do not want to do that. Just use Docker.
-
-</details>
-
-</details>
-
-</details>
-
 ### Set up in the web UI
 
 1. Open `http://localhost:8999`. On the first screen, set a username and password.
@@ -102,7 +80,7 @@ docker compose up -d
 
 To update, run the install script again. It replaces the code (the app) and leaves the data alone.
 
-To back up a Docker install, copy the `tabybot-user` volume. To back up a local install, copy `~/.tabybot/user`. Config, sessions, memory, skills, todos, and the encrypted secret store all live there. Keep the copy safe and do not leak it.
+To back up a Docker install, copy the `tabybot-user` volume. Config, sessions, memory, skills, todos, and the encrypted secret store all live there. Keep the copy safe and do not leak it.
 
 The install script saves settings to `~/.tabybot/.env`. On Windows the settings file is `%USERPROFILE%\.tabybot\.env`. To change the port or bind address, edit `TABYBOT_PORT` or `TABYBOT_BIND` in that file and run the install script again to apply the change.
 

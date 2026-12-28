@@ -15,14 +15,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 
 async function secretModules(t) {
     const root = makeTempDir(t, "taby-vault-");
-    for (const rel of [
-        "lib/load-install-env.js",
-        "lib/install-paths.js",
-        "lib/paths.js",
-        "lib/atomic-file.js",
-        "lib/secrets/store.js",
-        "lib/secrets/vault.js",
-    ]) {
+    for (const rel of ["lib/install-paths.js", "lib/paths.js", "lib/atomic-file.js", "lib/secrets/store.js", "lib/secrets/vault.js"]) {
         const dest = path.join(root, "codes", rel);
         fs.mkdirSync(path.dirname(dest), { recursive: true });
         fs.copyFileSync(path.join(ROOT, "codes", rel), dest);

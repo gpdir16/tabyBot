@@ -30,8 +30,7 @@ tabyBot은 내 컴퓨터에서 직접 돌리는 AI 에이전트입니다. 질문
 ### 요구사항
 
 - macOS, Linux, Windows 10/11
-- Docker (Windows에서는 필수, macOS와 Linux에서는 선택)
-- Node.js 26 이상 (로컬 설치에 필요)
+- Docker
 - 키보드, 마우스
 
 ### 설치 (Linux / macOS)
@@ -64,27 +63,6 @@ docker compose up -d
 
 </details>
 
-<details>
-<summary>[클릭해서 펼치기] Docker와 로컬 설치중 무엇을 선택해야하나요?</summary>
-
-> Docker를 선택하세요. 실사용중인 컴퓨터에 설치하는 경우 Docker를 선택하세요. 에이전트 전용 컴퓨터(홈서버)에 설치하는 경우 Docker를 선택하세요. 아니 그냥 무슨 경우든 Docker를 선택하세요.
-
-<details>
-<summary>[클릭해서 펼치기] 왜죠? 전 로컬이 좋은데요</summary>
-
-> 컴퓨터 뷰, 브라우저 등 주요 기능이 Docker 설치에서만 제대로 동작합니다.
-
-<details>
-<summary>[클릭해서 펼치기] 대체 왜 그렇게 설계한거죠?</summary>
-
-> Docker에서는 그냥 어떤걸 설치시킬지 적어두면 끝이지만, 로컬에서 그것들을 지원하려면 모든 운영체제, 모든 환경을 고려해야합니다. 전 그러기 싫어요. 그냥 도커쓰세요.
-
-</details>
-
-</details>
-
-</details>
-
 ### 웹 UI에서 설정
 
 1. `http://localhost:8999`를 엽니다. 첫 화면에서 사용자 이름과 비밀번호를 설정할수 있습니다.
@@ -102,7 +80,7 @@ docker compose up -d
 
 업데이트하려면 설치 스크립트를 다시 실행하세요. 코드(앱)만 교체하고 데이터는 그대로 둡니다.
 
-Docker에서 실행되는 tabyBot을 백업하려면 `tabybot-user` 볼륨을, 로컬에서 실행되는 tabyBot을 백업하려면 `~/.tabybot/user`를 복사해 안전한곳에 저장하세요. 설정과 세션, 메모리, 스킬, 할 일, 암호화된 시크릿 저장소 등 모든것이 여기에 있습니다. 유출되지 않도록 각별히 조심히 관리하세요.
+Docker에서 실행되는 tabyBot을 백업하려면 `tabybot-user` 볼륨을 복사해 안전한곳에 저장하세요. 설정과 세션, 메모리, 스킬, 할 일, 암호화된 시크릿 저장소 등 모든것이 여기에 있습니다. 유출되지 않도록 각별히 조심히 관리하세요.
 
 설치 스크립트는 설정을 `~/.tabybot/.env`에 저장합니다. 윈도우에서는 설정 파일이 `%USERPROFILE%\.tabybot\.env`입니다. 포트나 접속 주소를 바꾸려면 이 파일에서 `TABYBOT_PORT`나 `TABYBOT_BIND`를 고친 뒤 설치 스크립트를 다시 실행해 적용합니다.
 

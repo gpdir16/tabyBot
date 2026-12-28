@@ -13,7 +13,7 @@ import { startUpdateScheduler } from "./lib/update/scheduler.js";
 import { startDreamingScheduler } from "./lib/dreaming/scheduler.js";
 import { startProactiveScheduler } from "./lib/proactive.js";
 import { startIdleCompaction } from "./lib/agent/idle-compaction.js";
-import { isDockerRuntime } from "./lib/runtime.js";
+import { assertSupportedRuntime, isDockerRuntime } from "./lib/runtime.js";
 import { ensureSession, DISPLAY } from "./lib/computer/display.js";
 import { prepareAllProfiles, shutdownComputer } from "./lib/web/computer.js";
 import { deleteOnceSecrets } from "./lib/secrets/store.js";
@@ -71,6 +71,7 @@ async function onMigrationApplied() {
 }
 
 export async function main() {
+    assertSupportedRuntime();
     process.on("SIGINT", shutdown);
     process.on("SIGTERM", shutdown);
     const boot = ensureUserDir();

@@ -1,26 +1,13 @@
-import "./load-install-env.js";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { isManagedInstallEntry } from "./install-paths.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DERIVED_CODES_DIR = path.resolve(__dirname, "..");
-const DERIVED_APP_ROOT = path.resolve(DERIVED_CODES_DIR, "..");
 
-const MANAGED_INSTALL = isManagedInstallEntry();
-function resolvePathEnv(envKey, derived) {
-    const raw = process.env[envKey]?.trim();
-    if (!raw) return derived;
-    const resolved = path.resolve(raw);
-    if (MANAGED_INSTALL) return resolved;
-    return resolved === derived ? resolved : derived;
-}
-
-export const CODES_DIR = resolvePathEnv("CODES_DIR", DERIVED_CODES_DIR);
-export const APP_ROOT = resolvePathEnv("APP_ROOT", DERIVED_APP_ROOT);
-export const USER_DIR = resolvePathEnv("USER_DIR", path.join(DERIVED_APP_ROOT, "user"));
-export const CONFIG_DIR = resolvePathEnv("CONFIG_DIR", path.join(DERIVED_CODES_DIR, "config"));
+export const CODES_DIR = path.resolve(__dirname, "..");
+export const APP_ROOT = path.resolve(CODES_DIR, "..");
+export const USER_DIR = path.join(APP_ROOT, "user");
+export const CONFIG_DIR = path.join(CODES_DIR, "config");
 export const SKILLS_SYSTEM_DIR = path.join(CODES_DIR, "skills");
 export const TEMPLATES_USER_DIR = path.join(CODES_DIR, "templates", "user");
 

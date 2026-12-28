@@ -30,19 +30,14 @@ bootstrap_tty_installer "$@"
 
 REPO_OWNER="gpdir16"
 IMAGE_DEFAULT="ghcr.io/${REPO_OWNER}/tabybot:latest"
-REPO_URL="https://github.com/${REPO_OWNER}/tabyBot.git"
-REPO_BRANCH="${TABYBOT_REPO_BRANCH:-}"
 INSTALL_DIR="${TABYBOT_HOME:-${HOME}/.tabybot}"
-APP_DIR="${INSTALL_DIR}/app"
-USER_DATA_DIR="${INSTALL_DIR}/user"
+LEGACY_APP_DIR="${INSTALL_DIR}/app"
 COMPOSE_FILE="${INSTALL_DIR}/docker-compose.yml"
 ENV_FILE="${INSTALL_DIR}/.env"
 LAUNCHD_LABEL="io.tabybot"
-CAMOFOX_VERSION="${CAMOFOX_VERSION:-2.4.7}"
 
 DOCKER_SHELL="docker"
 TABYBOT_LANG_RESOLVED=""
-# sudo/cron 등 USER가 비어 있는 환경에서도 set -u로 죽지 않게 한다.
 INSTALL_USER="${USER:-$(id -un 2>/dev/null || true)}"
 
 resolve_lang() {
@@ -69,16 +64,14 @@ is_ko() {
 
 usage() {
     cat <<EOF
-Install or update tabyBot.
+Install or update tabyBot in Docker.
 
   curl -fsSL ${INSTALLER_URL_DEFAULT} | bash
 
 Optional:
-  TABYBOT_MODE=docker|local  (default: docker, or prompt on first install; set explicitly to switch on update)
   TABYBOT_PORT=8999          (host port; container always listens on 8999)
   TABYBOT_BIND=0.0.0.0       (host interface; default listens on all interfaces.
                               Use 127.0.0.1 for this machine only)
-  TABYBOT_REPO_BRANCH=main   (local-mode source branch; persisted for updates)
 Language: TABYBOT_LANG=ko|en  (default: en, or ko if LANG is Korean)
 EOF
 }
@@ -288,89 +281,13 @@ is_installed() {
     return 1
 }
 
-read_install_mode() {
-    if [ -f "${ENV_FILE}" ]; then
-        local mode
-        mode="$(env_file_value TABYBOT_MODE)"
-        mode="$(strip_env_scalar "${mode}" | tr '[:upper:]' '[:lower:]')"
-        case "${mode}" in
-            docker|local) printf '%s' "${mode}"; return 0 ;;
-        esac
-    fi
-    if [ -f "${COMPOSE_FILE}" ]; then
-        printf 'docker'
-        return 0
-    fi
-    if [ -d "${APP_DIR}/codes" ]; then
-        printf 'local'
-        return 0
-    fi
-    return 1
-}
-
-prompt_install_mode() {
-    local reply
-
-    if ! can_prompt_user; then
-        printf 'docker'
-        return 0
-    fi
-
-    say_user ""
-    if is_ko; then
-        say_user "실행 방식 선택"
-        say_user "  1) Docker (권장): 컨테이너에서 격리 실행"
-        say_user "  2) 로컬: Node.js로 PC에서 직접 실행 (Docker 불필요)"
-        read_user_line reply "선택 [1/2] (기본 1): " || { printf 'docker'; return 0; }
-    else
-        say_user ""
-        say_user "Choose runtime"
-        say_user "  1) Docker (recommended): isolated container"
-        say_user "  2) Local: run Node.js directly on your machine (no Docker)"
-        read_user_line reply "Choice [1/2] (default 1): " || { printf 'docker'; return 0; }
-    fi
-
-    reply="$(printf '%s' "${reply}" | tr '[:upper:]' '[:lower:]')"
-    case "${reply}" in
-        2|local|l) printf 'local' ;;
-        *) printf 'docker' ;;
-    esac
-}
-
-resolve_install_mode() {
-    local updating="$1" mode="${TABYBOT_MODE:-}"
-
-    mode="$(printf '%s' "${mode}" | tr '[:upper:]' '[:lower:]')"
-    case "${mode}" in
-        docker|local) printf '%s' "${mode}"; return 0 ;;
-    esac
-
-    if [ "${updating}" = true ]; then
-        if ! mode="$(read_install_mode)"; then
-            mode="$(prompt_install_mode)"
-        fi
-        printf '%s' "${mode}"
-        return 0
-    fi
-
-    prompt_install_mode
-}
-
-stop_docker_runtime() {
-    local compose
-    [ -f "${COMPOSE_FILE}" ] || return 0
-    docker_daemon_ok || return 0
-    compose="$(compose_cmd)"
-    (cd "${INSTALL_DIR}" && ${compose} -f "${COMPOSE_FILE}" down 2>/dev/null) || true
-}
-
 regex_escape() {
     printf '%s' "$1" | sed 's/[][\\.*^$()+?{|}]/\\&/g'
 }
 
 stop_local_runtime() {
     local index_pattern
-    index_pattern="$(regex_escape "${APP_DIR}/codes/index.js")"
+    index_pattern="$(regex_escape "${LEGACY_APP_DIR}/codes/index.js")"
     case "$(uname -s)" in
         Darwin)
             launchctl bootout "gui/$(id -u)/${LAUNCHD_LABEL}" 2>/dev/null || true
@@ -398,65 +315,32 @@ uninstall_local_service() {
     esac
 }
 
-prepare_mode_switch() {
-    local from="$1" to="$2"
-    [ "${from}" = "${to}" ] && return 0
-    if is_ko; then echo "==> 실행 방식을 ${from}에서 ${to}(으)로 바꿉니다"; else echo "==> Switching runtime from ${from} to ${to}"; fi
-    if is_ko; then
-        echo "  참고: Docker와 로컬은 사용자 데이터 위치가 다릅니다 (Docker volume vs ${USER_DATA_DIR})."
-    else
-        echo "  Note: Docker and local use different data locations (Docker volume vs ${USER_DATA_DIR})."
-    fi
-    stop_docker_runtime
-    if [ "${from}" = "local" ] && [ "${to}" = "docker" ]; then
-        uninstall_local_service
-    else
-        stop_local_runtime
-        rm -f "${COMPOSE_FILE}"
-    fi
+legacy_local_install() {
+    [ -f "${ENV_FILE}" ] || return 1
+    local mode
+    mode="$(env_file_value TABYBOT_MODE)"
+    mode="$(strip_env_scalar "${mode}" | tr '[:upper:]' '[:lower:]')"
+    [ "${mode}" = "local" ]
 }
 
-ensure_systemd_linger() {
-    [ "$(uname -s)" = Linux ] || return 0
-    [ -n "${INSTALL_USER}" ] || return 0
-    command -v loginctl >/dev/null 2>&1 || return 0
-    if loginctl show-user "${INSTALL_USER}" -p Linger 2>/dev/null | grep -q 'Linger=yes'; then
-        return 0
+migrate_legacy_local_install() {
+    legacy_local_install || return 0
+    if is_ko; then
+        echo "==> 기존 로컬 설치를 중지하고 Docker 설치로 전환합니다"
+        echo "  로컬 데이터는 ${INSTALL_DIR}/user에 그대로 남아 있습니다."
+    else
+        echo "==> Stopping the local install and switching to Docker"
+        echo "  Local data stays in ${INSTALL_DIR}/user."
     fi
-    if is_ko; then echo "==> 재부팅·로그아웃 후에도 실행되도록 linger 설정 중..."; else echo "==> Enabling systemd linger for reboot/logout survival..."; fi
-    loginctl enable-linger "${INSTALL_USER}" 2>/dev/null || {
-        if is_ko; then
-            echo "경고: linger 설정에 실패했습니다. 로그아웃 후 서비스가 중지될 수 있습니다: sudo loginctl enable-linger ${INSTALL_USER}"
-        else
-            echo "Warning: could not enable linger. The service may stop after logout: sudo loginctl enable-linger ${INSTALL_USER}"
-        fi
-    }
+    uninstall_local_service
 }
 
 verify_install() {
-    local mode="$1" waited=0 max=20 running=false
-    local index_pattern
-    index_pattern="$(regex_escape "${APP_DIR}/codes/index.js")"
+    local waited=0 max=20 running=false
     if is_ko; then printf '==> 실행 상태 확인 중'; else printf '==> Confirming startup'; fi
     while [ "${waited}" -lt "${max}" ]; do
         running=false
-        if [ "${mode}" = local ]; then
-            case "$(uname -s)" in
-                Darwin)
-                    if launchctl print "gui/$(id -u)/${LAUNCHD_LABEL}" >/dev/null 2>&1; then
-                        running=true
-                    fi
-                    ;;
-                Linux)
-                    if systemctl --user is-active --quiet tabybot.service 2>/dev/null; then
-                        running=true
-                    fi
-                    ;;
-            esac
-            if [ "${running}" = false ] && pgrep -f "${index_pattern}" >/dev/null 2>&1; then
-                running=true
-            fi
-        elif docker_daemon_ok && ${DOCKER_SHELL} ps --filter name=tabybot --format '{{.Names}}' 2>/dev/null | grep -qx tabybot; then
+        if docker_daemon_ok && ${DOCKER_SHELL} ps --filter name=tabybot --format '{{.Names}}' 2>/dev/null | grep -qx tabybot; then
             running=true
         fi
         if [ "${running}" = true ]; then
@@ -506,17 +390,6 @@ env_file_value() {
     grep "^${key}=" "${ENV_FILE}" 2>/dev/null | tail -1 | cut -d= -f2- || true
 }
 
-expand_user_path() {
-    local p
-    p="$(trim_path "$1")"
-    case "${p}" in
-        "~") printf '%s' "${HOME}" ;;
-        "~/"*) printf '%s' "${HOME}/${p#~/}" ;;
-        *) printf '%s' "${p}" ;;
-    esac
-}
-
-
 write_compose() {
     local image="$1"
     local install_dir_escaped
@@ -552,7 +425,6 @@ EOF
 }
 
 write_env_quoted() {
-    # .env는 launchd에서 `set -a; . file`로 source되므로 ", $, ` 전부 이스케이프한다.
     local key="$1" value="$2"
     value="${value//\\/\\\\}"
     value="${value//\"/\\\"}"
@@ -568,26 +440,18 @@ yaml_escape_double() {
     printf '%s' "${value}"
 }
 
-write_local_version() {
-    [ -d "${APP_DIR}/.git" ] || return 0
-    local version
-    version="$(git -C "${APP_DIR}" describe --tags --always --dirty 2>/dev/null || true)"
-    [ -n "${version}" ] || return 0
-    printf '%s\n' "${version}" >"${APP_DIR}/VERSION"
-}
-
 write_env() {
-    local mode="${1:-docker}"
-    local version=""
-    local existing_port="" existing_bind="" existing_host=""
+    local existing_port="" existing_bind=""
     umask 077
     if [ -f "${ENV_FILE}" ]; then
         existing_port="$(env_file_value TABYBOT_PORT)"
         existing_port="$(strip_env_scalar "${existing_port}")"
         existing_bind="$(env_file_value TABYBOT_BIND)"
         existing_bind="$(strip_env_scalar "${existing_bind}")"
-        existing_host="$(env_file_value TABYBOT_HOST)"
-        existing_host="$(strip_env_scalar "${existing_host}")"
+        if [ -z "${existing_bind}" ]; then
+            existing_bind="$(env_file_value TABYBOT_HOST)"
+            existing_bind="$(strip_env_scalar "${existing_bind}")"
+        fi
     fi
     if [ -n "${TABYBOT_PORT:-}" ]; then
         existing_port="${TABYBOT_PORT}"
@@ -601,60 +465,14 @@ write_env() {
     case "${existing_bind}" in
         ''|*[!0-9A-Za-z.:-]*) existing_bind="" ;;
     esac
-    if [ -n "${TABYBOT_HOST:-}" ]; then
-        existing_host="${TABYBOT_HOST}"
-    elif [ -n "${TABYBOT_BIND:-}" ]; then
-        existing_host="${TABYBOT_BIND}"
-    elif [ -z "${existing_host}" ]; then
-        existing_host="${existing_bind}"
-    fi
-    case "${existing_host}" in
-        ''|*[!0-9A-Za-z.:-]*) existing_host="0.0.0.0" ;;
-    esac
-    if [ "${mode}" = local ] && [ -f "${APP_DIR}/VERSION" ]; then
-        version="$(tr -d '\n' <"${APP_DIR}/VERSION")"
-    elif [ "${mode}" = local ] && [ -f "${ENV_FILE}" ]; then
-        version="$(env_file_value TABYBOT_VERSION)"
-        version="$(strip_env_scalar "${version}")"
-    fi
     {
-        printf 'TABYBOT_MODE=%s\n' "${mode}"
-        if [ "${mode}" = docker ]; then
-            write_env_quoted TABYBOT_DOCKER_SHELL "${DOCKER_SHELL}"
-            write_env_quoted TABYBOT_HOME "${INSTALL_DIR}"
-        fi
-        if [ "${mode}" = local ]; then
-            write_env_quoted TABYBOT_HOME "${INSTALL_DIR}"
-            write_env_quoted APP_ROOT "${APP_DIR}"
-            write_env_quoted USER_DIR "${USER_DATA_DIR}"
-            write_env_quoted CODES_DIR "${APP_DIR}/codes"
-            write_env_quoted CONFIG_DIR "${APP_DIR}/codes/config"
-            write_env_quoted TABYBOT_NODE "$(resolve_node_bin)"
-            write_env_quoted CAMOFOX_HOST "127.0.0.1"
-            write_env_quoted CAMOFOX_PORT "9377"
-            write_env_quoted CAMOFOX_AUTH_MODE "disabled"
-            write_env_quoted CAMOFOX_HEADLESS "true"
-            write_env_quoted CAMOFOX_HUMANIZE "true"
-            write_env_quoted CAMOFOX_PROFILES_DIR "${USER_DATA_DIR}/camofox/profiles"
-            write_env_quoted CAMOFOX_COOKIES_DIR "${USER_DATA_DIR}/camofox/cookies"
-            write_env_quoted CAMOFOX_DOWNLOADS_DIR "${USER_DATA_DIR}/camofox/downloads"
-            write_env_quoted CAMOFOX_TRACES_DIR "${USER_DATA_DIR}/camofox/traces"
-            write_env_quoted PATH "$(npm prefix -g)/bin:${PATH}"
-            if [ -n "${version}" ]; then
-                printf 'TABYBOT_VERSION=%s\n' "${version}"
-            fi
-        fi
+        printf 'TABYBOT_MODE=docker\n'
+        write_env_quoted TABYBOT_DOCKER_SHELL "${DOCKER_SHELL}"
+        write_env_quoted TABYBOT_HOME "${INSTALL_DIR}"
         if [ -n "${existing_port}" ]; then
             printf 'TABYBOT_PORT=%s\n' "${existing_port}"
         fi
-        if [ "${mode}" = docker ]; then
-            printf 'TABYBOT_BIND=%s\n' "${existing_bind:-0.0.0.0}"
-        else
-            write_env_quoted TABYBOT_HOST "${existing_host}"
-        fi
-        if [ -n "${REPO_BRANCH}" ] && [ "${REPO_BRANCH}" != "main" ]; then
-            printf 'TABYBOT_REPO_BRANCH=%s\n' "${REPO_BRANCH}"
-        fi
+        printf 'TABYBOT_BIND=%s\n' "${existing_bind:-0.0.0.0}"
     } >"${ENV_FILE}"
     chmod 600 "${ENV_FILE}"
 }
@@ -683,234 +501,31 @@ pull_image() {
 
     if is_ko; then
         die "설치 파일을 받지 못했습니다.
-· Wi‑Fi/인터넷 연결을 확인하세요.
-· Docker Desktop이 켜져 있는지 확인하세요.
-· 1~2분 뒤 같은 설치 명령을 다시 실행해 보세요.
-· 계속 안 되면: https://github.com/gpdir16/tabyBot/issues"
+- Wi-Fi나 인터넷 연결을 확인하세요.
+- Docker Desktop이 켜져 있는지 확인하세요.
+- 1~2분 뒤 같은 설치 명령을 다시 실행해 보세요.
+- 계속 안 되면: https://github.com/gpdir16/tabyBot/issues"
     else
         die "Could not download tabyBot.
-· Check your internet connection.
-· Make sure Docker Desktop is running.
-· Run the same install command again in a minute or two.
-· Still stuck? https://github.com/gpdir16/tabyBot/issues"
+- Check your internet connection.
+- Make sure Docker Desktop is running.
+- Run the same install command again in a minute or two.
+- Still stuck? https://github.com/gpdir16/tabyBot/issues"
     fi
-}
-
-ensure_node() {
-    local node_ver major
-
-    if ! command -v node >/dev/null 2>&1; then
-        if is_ko; then
-            die "Node.js 26 이상이 필요합니다. https://nodejs.org 에서 설치하거나 TABYBOT_MODE=docker 로 Docker 설치를 선택하세요."
-        else
-            die "Node.js 26+ is required. Install from https://nodejs.org or choose Docker with TABYBOT_MODE=docker."
-        fi
-    fi
-
-    node_ver="$(node -p 'process.versions.node' 2>/dev/null || true)"
-    major="${node_ver%%.*}"
-    if [ -z "${major}" ] || [ "${major}" -lt 26 ] 2>/dev/null; then
-        if is_ko; then die "Node.js 26 이상이 필요합니다. 현재: ${node_ver:-unknown}"
-        else die "Node.js 26+ required. Found: ${node_ver:-unknown}"; fi
-    fi
-
-    command -v npm >/dev/null 2>&1 || die "$(if is_ko; then echo "npm이 필요합니다."; else echo "npm is required."; fi)"
-}
-
-resolve_node_bin() {
-    local node_bin
-    node_bin="$(command -v node)"
-    [ -n "${node_bin}" ] || die "$(if is_ko; then echo "node 실행 파일을 찾을 수 없습니다."; else echo "node executable not found."; fi)"
-    printf '%s' "${node_bin}"
-}
-
-download_source_tarball() {
-    local url tmp extracted
-    url="https://github.com/${REPO_OWNER}/tabyBot/archive/refs/heads/${REPO_BRANCH}.tar.gz"
-    tmp="$(mktemp -t tabybot-src.XXXXXX.tar.gz)"
-    if is_ko; then echo "==> 소스 코드 받는 중..."; else echo "==> Downloading source..."; fi
-    if [ -t 2 ]; then
-        curl -fL --progress-bar "${url}" -o "${tmp}"
-    else
-        curl -fsSL "${url}" -o "${tmp}"
-    fi
-    # 압축 해제가 성공한 뒤에만 기존 app을 지운다. 실패로 설치본을 통째로 날리지 않게.
-    mkdir -p "${INSTALL_DIR}"
-    if ! tar -xzf "${tmp}" -C "${INSTALL_DIR}" 2>/dev/null; then
-        rm -f "${tmp}"
-        die "$(if is_ko; then echo "소스 압축 해제에 실패했습니다."; else echo "Failed to extract source archive."; fi)"
-    fi
-    rm -f "${tmp}"
-    rm -rf "${APP_DIR}"
-    extracted="$(find "${INSTALL_DIR}" -maxdepth 1 -mindepth 1 -type d -name 'tabyBot-*' | head -1)"
-    [ -n "${extracted}" ] || die "$(if is_ko; then echo "소스 압축 해제에 실패했습니다."; else echo "Failed to extract source archive."; fi)"
-    mv "${extracted}" "${APP_DIR}"
-}
-
-update_local_source() {
-    if [ -d "${APP_DIR}/.git" ] && command -v git >/dev/null 2>&1; then
-        if is_ko; then echo "==> 소스 코드 업데이트 중..."; else echo "==> Updating source..."; fi
-        git -C "${APP_DIR}" fetch origin "${REPO_BRANCH}" || git -C "${APP_DIR}" fetch origin || true
-        git -C "${APP_DIR}" reset --hard "origin/${REPO_BRANCH}" 2>/dev/null \
-            || git -C "${APP_DIR}" reset --hard "origin/main" 2>/dev/null \
-            || git -C "${APP_DIR}" pull --ff-only 2>/dev/null \
-            || download_source_tarball
-        return 0
-    fi
-
-    if [ -d "${APP_DIR}/codes" ]; then
-        download_source_tarball
-        return 0
-    fi
-
-    if command -v git >/dev/null 2>&1; then
-        if is_ko; then echo "==> 저장소 클론 중..."; else echo "==> Cloning repository..."; fi
-        rm -rf "${APP_DIR}"
-        git clone --depth 1 --branch "${REPO_BRANCH}" "${REPO_URL}" "${APP_DIR}" \
-            || git clone --depth 1 "${REPO_URL}" "${APP_DIR}"
-        return 0
-    fi
-
-    download_source_tarball
-}
-
-install_local_deps() {
-    if is_ko; then echo "==> Node.js 패키지 설치 중..."; else echo "==> Installing Node.js packages..."; fi
-    (cd "${APP_DIR}" && npm install --omit=dev)
-
-    if is_ko; then echo "==> CamoFox 스텔스 브라우저 설치 중..."; else echo "==> Installing CamoFox stealth browser..."; fi
-    npm install --global "camofox-browser@${CAMOFOX_VERSION}"
-}
-
-install_launchd_service() {
-    local plist="${HOME}/Library/LaunchAgents/${LAUNCHD_LABEL}.plist"
-    local node_bin
-    node_bin="$(resolve_node_bin)"
-    mkdir -p "${INSTALL_DIR}/logs" "${HOME}/Library/LaunchAgents"
-    cat >"${plist}" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>Label</key>
-    <string>${LAUNCHD_LABEL}</string>
-    <key>ProgramArguments</key>
-    <array>
-        <string>/bin/sh</string>
-        <string>-c</string>
-        <string>set -a; . "$1"; exec "$2" "$3"</string>
-        <string>tabybot</string>
-        <string>${ENV_FILE}</string>
-        <string>${node_bin}</string>
-        <string>${APP_DIR}/codes/index.js</string>
-    </array>
-    <key>EnvironmentVariables</key>
-    <dict>
-        <key>PATH</key>
-        <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:${HOME}/.local/bin</string>
-        <key>TABYBOT_NODE</key>
-        <string>${node_bin}</string>
-    </dict>
-    <key>WorkingDirectory</key>
-    <string>${APP_DIR}</string>
-    <key>RunAtLoad</key>
-    <true/>
-    <key>KeepAlive</key>
-    <true/>
-    <key>StandardOutPath</key>
-    <string>${INSTALL_DIR}/logs/stdout.log</string>
-    <key>StandardErrorPath</key>
-    <string>${INSTALL_DIR}/logs/stderr.log</string>
-</dict>
-</plist>
-EOF
-    launchctl bootout "gui/$(id -u)/${LAUNCHD_LABEL}" 2>/dev/null || true
-    if ! launchctl bootstrap "gui/$(id -u)" "${plist}" 2>/dev/null; then
-        launchctl load "${plist}" 2>/dev/null || die "$(if is_ko; then echo "백그라운드 서비스 등록 실패. 로그: ${INSTALL_DIR}/logs/"; else echo "Failed to register background service. Logs: ${INSTALL_DIR}/logs/"; fi)"
-    fi
-    launchctl enable "gui/$(id -u)/${LAUNCHD_LABEL}" 2>/dev/null || true
-    launchctl kickstart -k "gui/$(id -u)/${LAUNCHD_LABEL}" 2>/dev/null || true
-}
-
-install_systemd_user_service() {
-    local unit_dir="${HOME}/.config/systemd/user"
-    local unit_file="${unit_dir}/tabybot.service"
-    local env_file_line="EnvironmentFile=${ENV_FILE}"
-    local node_bin="$(resolve_node_bin)"
-    local exec_start_line="ExecStart=${node_bin} ${APP_DIR}/codes/index.js"
-    local workdir_line="WorkingDirectory=${APP_DIR}"
-    if [[ "${ENV_FILE}" == *" "* ]]; then
-        env_file_line="EnvironmentFile=\"${ENV_FILE}\""
-    fi
-    if [[ "${APP_DIR}" == *" "* ]]; then
-        exec_start_line="ExecStart=${node_bin} \"${APP_DIR}/codes/index.js\""
-        workdir_line="WorkingDirectory=\"${APP_DIR}\""
-    fi
-    mkdir -p "${unit_dir}" "${INSTALL_DIR}/logs"
-    cat >"${unit_file}" <<EOF
-[Unit]
-Description=tabyBot agent
-After=network-online.target
-
-[Service]
-Type=simple
-${env_file_line}
-${exec_start_line}
-${workdir_line}
-Restart=always
-RestartSec=10
-
-[Install]
-WantedBy=default.target
-EOF
-    systemctl --user daemon-reload
-    systemctl --user enable --now tabybot.service
-}
-
-install_local_service() {
-    case "$(uname -s)" in
-        Darwin) install_launchd_service ;;
-        Linux)
-            if command -v systemctl >/dev/null 2>&1; then
-                install_systemd_user_service
-            else
-                die "$(if is_ko; then echo "systemd가 필요합니다. Linux에서는 systemd 사용자 서비스를 지원합니다."; else echo "systemd is required for local install on Linux."; fi)"
-            fi
-            ;;
-        *) die "$(if is_ko; then echo "Linux/macOS만 지원합니다."; else echo "Linux and macOS only."; fi)" ;;
-    esac
-}
-
-install_local() {
-    local updating="$1"
-
-    ensure_node
-    mkdir -p "${INSTALL_DIR}" "${USER_DATA_DIR}"
-    stop_local_runtime
-    stop_docker_runtime
-    update_local_source
-    write_local_version
-    install_local_deps
-    write_env local
-    if is_ko; then echo "==> 실행 중..."; else echo "==> Starting..."; fi
-    install_local_service
-    ensure_systemd_linger
-    verify_install local || true
 }
 
 deploy_tabybot_docker() {
-    local image="$1" updating="$2" compose
+    local image="$1" compose
 
-    stop_local_runtime
     ensure_docker
     compose="$(compose_cmd)"
     write_compose "${image}"
-    write_env docker
+    write_env
     cd "${INSTALL_DIR}"
     pull_image "${compose}" "${image}"
     if is_ko; then echo "==> 실행 중..."; else echo "==> Starting..."; fi
     ${compose} -f "${COMPOSE_FILE}" up -d
-    verify_install docker || true
+    verify_install || true
 }
 
 lan_ip() {
@@ -926,7 +541,7 @@ lan_ip() {
 }
 
 print_access_info() {
-    local mode="$1" port bind default_bind ip primary secondary
+    local port bind ip
     port="$(env_file_value TABYBOT_PORT)"
     port="$(strip_env_scalar "${port}")"
     port="${port:-8999}"
@@ -935,22 +550,9 @@ print_access_info() {
     else
         echo "  Open http://localhost:${port} in your browser."
     fi
-    if [ "${mode}" = local ]; then
-        default_bind="0.0.0.0"
-        primary="TABYBOT_HOST"
-        secondary="TABYBOT_BIND"
-    else
-        default_bind="0.0.0.0"
-        primary="TABYBOT_BIND"
-        secondary="TABYBOT_HOST"
-    fi
-    bind="$(env_file_value "${primary}")"
+    bind="$(env_file_value TABYBOT_BIND)"
     bind="$(strip_env_scalar "${bind}")"
-    if [ -z "${bind}" ]; then
-        bind="$(env_file_value "${secondary}")"
-        bind="$(strip_env_scalar "${bind}")"
-    fi
-    bind="${bind:-${default_bind}}"
+    bind="${bind:-0.0.0.0}"
     case "${bind}" in
         127.*|localhost|::1) return 0 ;;
         0.0.0.0|::|"")
@@ -977,11 +579,14 @@ main() {
         exit 0
     fi
 
-    if [ -z "${REPO_BRANCH}" ] && [ -f "${ENV_FILE}" ]; then
-        REPO_BRANCH="$(env_file_value TABYBOT_REPO_BRANCH)"
-        REPO_BRANCH="$(strip_env_scalar "${REPO_BRANCH}")"
+    local requested_mode="${TABYBOT_MODE:-}"
+    requested_mode="$(printf '%s' "${requested_mode}" | tr '[:upper:]' '[:lower:]')"
+    if [ -n "${requested_mode}" ] && [ "${requested_mode}" != "docker" ]; then
+        if [ "${requested_mode}" = "local" ]; then
+            die "$(if is_ko; then echo "로컬 설치 방식은 제거되었습니다. Docker로 설치하거나 개발용으로 저장소에서 직접 실행하세요."; else echo "Local install was removed. Install with Docker, or run from source in development mode."; fi)"
+        fi
+        die "$(if is_ko; then echo "지원하지 않는 TABYBOT_MODE=${requested_mode}입니다. Docker 설치만 지원합니다."; else echo "Unsupported TABYBOT_MODE=${requested_mode}. Only Docker install is supported."; fi)"
     fi
-    REPO_BRANCH="${REPO_BRANCH:-main}"
 
     local updating=false
     if is_installed; then
@@ -991,29 +596,16 @@ main() {
         if is_ko; then echo "==> tabyBot 설치 중..."; else echo "==> Installing tabyBot..."; fi
     fi
 
-    local mode old_mode=""
-    mode="$(resolve_install_mode "${updating}")"
-
-    if [ "${updating}" = true ]; then
-        old_mode="$(read_install_mode 2>/dev/null)" || old_mode=""
-        if [ -n "${old_mode}" ] && [ "${old_mode}" != "${mode}" ]; then
-            prepare_mode_switch "${old_mode}" "${mode}"
-        fi
-    fi
-
-    if [ "${mode}" = local ]; then
-        install_local "${updating}"
-    else
-        deploy_tabybot_docker "${image}" "${updating}"
-    fi
+    migrate_legacy_local_install
+    deploy_tabybot_docker "${image}"
 
     echo ""
     if [ "${updating}" = true ]; then
-        if is_ko; then echo "완료. tabyBot 실행 중 (${mode})."; else echo "Done. tabyBot is running (${mode})."; fi
+        if is_ko; then echo "완료. tabyBot 실행 중입니다."; else echo "Done. tabyBot is running."; fi
     else
-        if is_ko; then echo "설치 완료 (${mode})."; else echo "Install complete (${mode})."; fi
+        if is_ko; then echo "설치 완료."; else echo "Install complete."; fi
     fi
-    print_access_info "${mode}"
+    print_access_info
 }
 
 main "$@"

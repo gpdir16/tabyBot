@@ -32,11 +32,11 @@ export function buildEnvironmentPromptVars() {
 export function buildFilesystemPromptBlock() {
     const docker = isDockerRuntime();
     const lines = [
-        docker ? "### Filesystem map (container, read before file/shell work)" : "### Filesystem map (local install, read before file/shell work)",
+        docker ? "### Filesystem map (container, read before file/shell work)" : "### Filesystem map (development, read before file/shell work)",
         "",
         docker
             ? "You run **inside a Docker container**. Container paths are separate from the user's host machine."
-            : "You run **directly on the user's machine** (not in Docker). Paths below are real host paths.",
+            : "You run **directly on the user's machine** in development mode, not in Docker. Paths below are real host paths.",
         "",
         `| Path | Role |`,
         `|------|------|`,
