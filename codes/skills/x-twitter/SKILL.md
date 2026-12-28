@@ -43,9 +43,9 @@ Capture group 1 is the `tweet_id`. The handle is not needed for lookups.
 | Profile                             | `GET /2/profile/{handle}`, `handle` or `id:<numeric>`     |
 | User timeline                       | `GET /2/profile/{handle}/statuses?count=&cursor=`         |
 | User media only                     | `GET /2/profile/{handle}/media`                           |
-| Quotes / reposting users            | `GET /2/status/{id}/quotes` · `/2/status/{id}/reposts`    |
+| Quotes / reposting users            | `GET /2/status/{id}/quotes`, `/2/status/{id}/reposts`     |
 
-Common query params: `lang` (translation target, e.g. `ko`), `cursor` (from prior `cursor.bottom`), `count` (1–100), `about_account=1`.
+Common query params: `lang` (translation target, e.g. `ko`), `cursor` (from prior `cursor.bottom`), `count` (1 to 100), `about_account=1`.
 
 ```bash
 curl -sS -A "tabyBot/1.0" "https://api.fxtwitter.com/2/status/1548602399862013953?lang=ko"

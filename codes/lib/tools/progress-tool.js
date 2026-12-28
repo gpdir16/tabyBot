@@ -3,7 +3,7 @@ import { emit } from "../web/bus.js";
 const PROGRESS_DESCRIPTION = [
     "REQUIRED on user-requested work that needs multiple distinct steps (roughly 3+ tool calls): creating/deleting many items, setup, migration, multi-part builds, batch processing.",
     "Report the step checklist of the task. The user sees it as a live progress checklist with a progress bar.",
-    "Send the FULL list of steps with their current done state every time — each call replaces the previous list.",
+    "Send the FULL list of steps with their current done state every time. Each call replaces the previous list.",
     "Call it once when you start the task (all steps not done yet), and again each time a step completes (or when the plan changes).",
     "Keep titles short and outcome-shaped ('Back up the database'). Skip it for quick one-step answers.",
 ].join(" ");

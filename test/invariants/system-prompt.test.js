@@ -62,8 +62,10 @@ test("불변 조건: 긴 리포트는 채팅에 요약하고 전체 .md 파일�
     const replyFormat = template.split("## Language & format\n")[1]?.split("\n## ")[0] ?? "";
     assert.match(
         replyFormat,
-        /^- For a long report or other long-form deliverable, .*complete document to a `\.md` file and attach it with `send_file`.*In chat, give only a short summary/m,
+        /^- Do not answer a long report, detailed analysis, or other long content directly in a message\. .*complete document to a `\.md` file and attach it with `send_file`.*In chat, give only a short summary.*Long messages pressure the user and are not helpful at all/m,
     );
+    assert.match(template, /긴 메시지는 사용자를 압박하고 전혀 이롭지 않습니다/);
+    assert.match(template, /Long messages pressure the user and are not helpful at all/);
 });
 
 test("불변 조건: 채팅 답변은 요청 없는 목록을 쓰지 않고 링크는 마크다운으로 쓴다", () => {
@@ -154,6 +156,16 @@ test("불변 조건: 예약 작업은 도구 확인과 실행 검증을 거친�
     assert.match(template, /Scheduled work is real only when the tool confirms it/);
     assert.match(template, /If the tool rejects it, say it was not set and never imply it exists/);
     assert.match(template, /Verify scheduled runs and delivery/);
+});
+
+test("불변 조건: 문서 파일명은 버전으로 구분하고 완료 표현을 금지하며 사용자 선호를 우선한다", () => {
+    const template = fs.readFileSync(TEMPLATE_PATH, "utf8");
+    assert.match(template, /<topic>-<kind>\[-vN\]\[-YYYY-MM-DD\]\.md/);
+    assert.match(template, /increment `-v1`, `-v2`, `-v3`/);
+    assert.match(template, /never put completion words such as final, completed, real final, or last/);
+    assert.match(template, /If the user asks for a specific name or has a saved preference for file names or titles, follow that first/);
+    assert.match(template, /완성본, 최종, 찐완성본, 진짜 최종, final, last 같은 완료 표현은/);
+    assert.match(template, /사용자가 파일명이나 제목을 직접 정했거나 기억에 다른 선호가 있으면 그 이름과 선호를 먼저 따릅니다/);
 });
 
 test("불변 조건: 다른 에이전트는 서브에이전트가 아니라 동료로 협업한다", () => {
