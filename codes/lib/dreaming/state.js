@@ -15,7 +15,6 @@ function defaultState() {
         ingested: {},
         reviews: {},
         routineWatch: {},
-        skillCursor: "",
     };
 }
 
@@ -29,7 +28,6 @@ export function loadDreamingState() {
             ingested: raw?.ingested || {},
             reviews: raw?.reviews || {},
             routineWatch: raw?.routineWatch || {},
-            skillCursor: typeof raw?.skillCursor === "string" ? raw.skillCursor : "",
         };
     } catch (err) {
         console.error("tabyBot: invalid dreaming state.json:", err?.message || err);

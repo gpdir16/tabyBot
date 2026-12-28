@@ -129,6 +129,14 @@ test("불변 조건: 설명 수준은 사용자 지식에 맞추고 깔보지 �
     assert.match(template, /Update memory when you learn a stable expertise level, field, or learning goal/);
 });
 
+test("불변 조건: 메모리에는 외부 검색으로 쉽게 찾을 수 있는 공개 정보를 저장하거나 남기지 않는다", () => {
+    const template = fs.readFileSync(TEMPLATE_PATH, "utf8");
+    assert.match(template, /Never store searchable public information/);
+    assert.match(template, /external search can easily recover/);
+    assert.match(template, /Do not record such a lookup even when the user asked about it and you answered/);
+    assert.match(template, /delete the whole entry even when it mentions that the user asked or what you replied/);
+});
+
 test("불변 조건: 사용자 개인정보 보호와 승인 범위가 프롬프트에 있다", () => {
     const template = fs.readFileSync(TEMPLATE_PATH, "utf8");
     assert.match(template, /## Privacy and consent/);

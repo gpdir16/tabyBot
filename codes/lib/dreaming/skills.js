@@ -5,7 +5,6 @@ import { writeFileAtomic } from "../atomic-file.js";
 import { readSkillSummary } from "../skills-catalog.js";
 import { quarantineOne } from "../web/computer/trash.js";
 
-export const SKILL_BODY_CAP = 12000;
 export const SKILL_OP_TEXT_MAX = 20000;
 
 function safeName(name) {
@@ -76,47 +75,6 @@ export async function removeOrphanSkillDirs({ skillsDir = SKILLS_DIR, trashDir =
     return removed;
 }
 
-export function buildSkillPrompt({ skillsDir = SKILLS_DIR, cursor = "", cap = SKILL_BODY_CAP } = {}) {
-    const skills = listUserSkills({ skillsDir }).filter((s) => s.hasSkill);
-    if (!skills.length) return { text: "## SKILLS\n\n(none)", cursor: "", included: [], total: 0 };
-
-    const lines = ["## SKILLS", "", "User skills (editable):"];
-    for (const s of skills) {
-        const updated = s.updatedAt ? s.updatedAt.toISOString().slice(0, 10) : "";
-        lines.push(`- ${s.slug} | updated ${updated} | ${s.summary}`);
-    }
-
-    const startIdx = Math.max(
-        0,
-        skills.findIndex((s) => s.slug === cursor),
-    );
-    let remaining = Math.max(0, cap);
-    const included = [];
-    const bodies = [];
-    let covered = 0;
-    while (covered < skills.length && remaining > 0) {
-        const skill = skills[(startIdx + covered) % skills.length];
-        covered += 1;
-        let text = "";
-        try {
-            text = fs.readFileSync(skill.file, "utf8");
-        } catch {
-            continue;
-        }
-        const budget = remaining;
-        const clipped = text.length > budget;
-        const body = clipped ? `${text.slice(0, budget)}\n...[truncated]...` : text;
-        bodies.push(`### skill "${skill.slug}"\n\n${body}`);
-        included.push(skill.slug);
-        remaining -= Math.min(text.length, budget);
-        if (clipped) break;
-    }
-
-    const nextCursor = covered >= skills.length ? "" : skills[(startIdx + covered) % skills.length].slug;
-    const text = [...lines, "", `Full text included this run: ${included.join(", ") || "(none)"}`, "", ...bodies].join("\n");
-    return { text, cursor: nextCursor, included, total: skills.length };
-}
-
 function safeSkillDir(skillsDir, slug) {
     const name = safeName(slug);
     if (!name) return null;
@@ -129,14 +87,9 @@ function safeSkillDir(skillsDir, slug) {
     return dir;
 }
 
-export async function applySkillOps(ops, { skillsDir = SKILLS_DIR, trashDir = TRASH_DIR, maxOps = 10 } = {}) {
+export async function applySkillOps(ops, { skillsDir = SKILLS_DIR, trashDir = TRASH_DIR } = {}) {
     const results = [];
-    let applied = 0;
     for (const op of Array.isArray(ops) ? ops : []) {
-        if (applied >= maxOps) {
-            results.push({ op, ok: false, detail: "over per-run cap" });
-            continue;
-        }
         const kind = String(op?.op || "");
         if (!["remove", "replace", "append"].includes(kind)) {
             results.push({ op, ok: false, detail: `unknown op: ${kind}` });
@@ -150,7 +103,6 @@ export async function applySkillOps(ops, { skillsDir = SKILLS_DIR, trashDir = TR
         }
         if (kind === "remove") {
             await quarantineOne(dir, fs.lstatSync(dir), { trashDir });
-            applied += 1;
             results.push({ op, ok: true, detail: slug });
             continue;
         }
@@ -190,7 +142,6 @@ export async function applySkillOps(ops, { skillsDir = SKILLS_DIR, trashDir = TR
             const sep = content.endsWith("\n") ? "\n" : "\n\n";
             writeFileAtomic(file, `${content}${sep}${text.trim()}\n`);
         }
-        applied += 1;
         results.push({ op, ok: true, detail: slug });
     }
     return results;

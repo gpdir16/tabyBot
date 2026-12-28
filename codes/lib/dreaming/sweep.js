@@ -8,30 +8,21 @@ import { readJsonFile, writeFileAtomic } from "../atomic-file.js";
 import { getDreamingConfig } from "../self-improvement.js";
 import { defaultTimeZone, isValidTimeZone } from "../scheduling/time.js";
 import { localDateKey, takeDailySnapshot } from "./backup.js";
-import { applySkillOps, buildSkillPrompt, describeSkillOp, removeOrphanSkillDirs } from "./skills.js";
+import { assistantMessageToPlain } from "../llm/messages.js";
+import { applySkillOps, describeSkillOp, listUserSkills, removeOrphanSkillDirs } from "./skills.js";
 import { appendDreamDiary, loadDreamingState, saveDreamingState } from "./state.js";
+import { executeSweepTool, formatMemoryIndex, formatSkillIndex, sweepToolDefinitions } from "./sweep-tools.js";
 
 const PER_FILE_CHAR_CAP = 6000;
 const TOTAL_CHAR_CAP = 24000;
-const MEMORY_INPUT_CAP = 40000;
-const AGENT_MEMORY_INPUT_CAP = 20000;
 const MAX_SESSION_FILES = 200;
-const MAX_CLEANUP_DEFAULT = 10;
+const MAX_SWEEP_ROUNDS = 8;
+const MAX_SWEEP_TOOL_CALLS = 40;
 const ROUTINE_WATCH_STALE_MS = 14 * 24 * 3600 * 1000;
 const ROUTINE_PROMOTE_DAYS = 3;
-const ROUTINE_PROMOTE_CAP = 2;
 
 function sweptAgents() {
     return listAgents().filter(agentBackgroundEnabled);
-}
-
-function readText(filePath, cap) {
-    try {
-        const text = fs.readFileSync(filePath, "utf8");
-        return text.length > cap ? `${text.slice(0, cap)}\n\n...[truncated]...` : text;
-    } catch {
-        return "";
-    }
 }
 
 function readFull(filePath) {
@@ -40,10 +31,6 @@ function readFull(filePath) {
     } catch {
         return "";
     }
-}
-
-function truncate(text, cap) {
-    return text.length > cap ? `${text.slice(0, cap)}\n\n...[truncated]...` : text;
 }
 
 function collectCandidates(state) {
@@ -107,29 +94,15 @@ function collectCandidates(state) {
 }
 
 function memoryTargets() {
-    const targets = [{ target: "shared", label: "memory.md", filePath: SHARED_MEMORY_PATH, cap: MEMORY_INPUT_CAP }];
+    const targets = [{ target: "shared", label: "memory.md", filePath: SHARED_MEMORY_PATH }];
     for (const agent of sweptAgents()) {
         targets.push({
             target: agent.id,
             label: `${agent.id}/memory.md`,
             filePath: agentMemoryPath(agent.id),
-            cap: AGENT_MEMORY_INPUT_CAP,
         });
     }
     return targets;
-}
-
-function formatMemorySections(targets) {
-    const parts = [];
-    for (const t of targets) {
-        const body = truncate(readFull(t.filePath), t.cap) || "(empty)";
-        const heading =
-            t.target === "shared"
-                ? `### target "shared" (file "memory.md", basic user facts shared by every agent only)`
-                : `### target "${t.target}" (private memory, file "memory.md", only this agent's context)`;
-        parts.push(`${heading}\n\n${body}`);
-    }
-    return parts.join("\n\n");
 }
 
 function formatCandidates(candidates) {
@@ -139,10 +112,17 @@ function formatCandidates(candidates) {
 
 const DEEP_SYSTEM = `You are the memory and skill maintenance pass of a personal AI assistant. This is a "dream" sweep that runs on a schedule, outside any live conversation.
 
-You receive:
-1. CURRENT MEMORY: the durable memory files injected into future sessions: one shared file for basic user facts and one private memory.md per agent.
-2. SKILLS: the user's skills. Each entry has the slug, last update date, and description. The full text of some skills is included this run, rotating across runs.
-3. CANDIDATES: conversation lines produced since the last sweep (user and assistant messages only). This can be empty.
+You work in a read-only investigation loop:
+1. You receive an index of CURRENT MEMORY files (target, size, section headings), an index of SKILLS (slug, last update date, size, description), and CANDIDATES: conversation lines produced since the last sweep (user and assistant messages only). Candidates can be empty.
+2. Use the read-only tools to inspect memory files, user skills, archived sessions (session_search, session_read), and agent workspace documents. Read a memory file before copying a find substring from it; read a skill before proposing replace or append for it. You may take several rounds of tool calls.
+3. When investigation is done, stop calling tools and return one JSON object. The tools cannot modify anything; every change must be in the JSON. The JSON is validated and applied after you reply.
+
+Searchable public information (strict, overrides keeping and merging):
+- Never add or keep facts that an external search can easily recover: news articles and market moves, prices and exchange rates, subscription prices and refund policies, product specs, release notes, public schedules, school or government notices, policies, documentation, and general knowledge.
+- If a candidate is a public lookup or news item, ignore it even if the user asked about it and the assistant answered. Do not record that exchange.
+- If an existing memory entry is mostly a public fact or news summary, remove the whole entry. Delete it even when it mentions that the user asked or what the assistant replied. Do not replace it with a shorter public summary.
+- Keep only standalone durable user-specific decisions, preferences, holdings, or commitments that still make sense without the public detail. If nothing remains after removing the public detail, remove the entry.
+- Skills hold reusable procedures and user-specific choices. Delete public prices, limits, refund policies, changelogs, specs, and documentation from skills, and never add them.
 
 Maintain memory and skills: keep what matters, move misplaced entries to the right scope, remove expired or unneeded entries, and merge duplicates. Return a JSON object:
 {"ops":[{"op":"add"|"replace"|"remove"|"move","target":"shared"|"<agentId>","to":"<destination target for move>","section":"<heading without ##>","find":"<exact existing substring>","text":"declarative fact","reason":"why"}],"skillOps":[{"op":"remove"|"replace"|"append","skill":"<slug>","find":"<exact existing substring for replace>","text":"...","reason":"why"}],"routines":[{"target":"<agentId>","key":"<slug>","text":"<activity>, usually around <HH:MM> local","day":"<YYYY-MM-DD of that candidate>"}],"summary":"<one line>"}
@@ -151,40 +131,37 @@ Memory scopes (enforce every run):
 - target "shared" holds ONLY basic user facts every agent needs: name/identity, age range, region, school or occupation, reply language and tone, stable communication and collaboration preferences, and long-term interests or fields the user is learning. Never put one agent's work there.
 - target "<agentId>" holds only that agent's private context: projects, tasks, schedules, holdings, watchlists, devices, workspaces, tools, decisions, and references.
 - "## Routines" belongs in the observing agent's private memory, never in "shared".
-- Scope audit (do this even when CANDIDATES is empty): scan every file. When an entry is in the wrong scope, emit one move op: {"op":"move","target":"<wrong>","to":"<correct>","section":"<heading>","find":"<exact existing substring>","text":"<full fact text>","reason":"wrong scope"}. Do not leave a copy behind or duplicate the fact.
+- Scope audit (do this even when CANDIDATES is empty): read every memory file in the index at least once, then scan it. When an entry is in the wrong scope, emit one move op: {"op":"move","target":"<wrong>","to":"<correct>","section":"<heading>","find":"<exact existing substring>","text":"<full fact text>","reason":"wrong scope"}. Do not leave a copy behind or duplicate the fact.
 
 Adding:
 - Promote only what still matters in a week: stable user facts, preferences, corrections, decisions, durable project context. Skip small talk, one-off task details, anything secret-shaped.
+- Never add information that an external search can easily recover: public news details, prices and exchange rates, product specs, release notes, public schedules, policies, documentation, or general knowledge. If a public event matters, keep only the durable user-specific decision, preference, or consequence that cannot be found by searching.
 - Write declarative facts ("User prefers concise replies"), never self-instructions ("Always reply concisely").
 - Routines are recurring time-anchored user patterns ("studies Japanese around 21:00"). If the user explicitly stated it as a routine, "add" it under "## Routines" of the observing agent's memory (never "shared", or every agent would nudge it). Format: "- <activity>, usually around <HH:MM> local". If you only OBSERVED it in candidates, do NOT write memory; emit it in "routines" instead. Sightings accumulate across sweeps and auto-promote after 3 separate days. Remove "## Routines" entries the user clearly dropped.
 
+Writing style:
+- Write new or replaced memory and skill text without em dashes (U+2014) or middle dots (U+00B7). Use a period or a comma instead of an em dash, and a comma or a conjunction instead of a middle dot. Do not rewrite code blocks, commands, URLs, or file paths for style.
+
 Expired and unnecessary cleanup (do this even when CANDIDATES is empty):
 - Today's date and timezone are in the user message. Judge dates against them. Remove or replace entries that expired or stopped being needed: past exams, appointments, bookings, trips, deadlines, reminders, and temporary plans; finished one-off tasks and their paths or links; resolved incidents; abandoned projects; outdated snapshots; links, offers, and promotions that ended.
+- Delete entries that only restate easily searchable public information, including news details, prices, specs, policies, public schedules, and documentation. If an entry mixes public detail with a durable user-specific consequence, replace it with only that short consequence when it still matters; otherwise remove it.
 - Merge duplicates and near-duplicates into one entry. Replace contradictions with the newest fact. Delete entries the user corrected or dropped.
 - Keep stable user facts, preferences, ongoing commitments, future deadlines, and decisions whose reason would be costly to rediscover. Prefer the existing wording when it is still accurate.
 - Never keep secrets, passwords, tokens, or one-time codes in memory. Delete them without copying them anywhere.
 - Use replace, remove, or move instead of adding a second copy.
 
 Skills:
+- Review the SKILLS index first. Use sweep_read_skill to inspect a skill before editing, removing, or comparing it with another skill.
+- Skills hold reusable procedures, not public reference dumps. Delete public facts that can be looked up again (prices, limits, changelogs, policies, specs) and keep the procedure plus user-specific preferences and decisions.
 - Keep user skills that hold a reusable procedure. Remove unused, obsolete, or duplicate/overlapping skills; merge the useful part into one skill before removing the other. Update stale instructions or descriptions with replace or append instead of keeping two copies.
-- A skill's "replace" needs "find" occurring exactly once in its SKILL.md; "append" adds text at the end; "remove" deletes the skill folder. Edit only user skills shown in SKILLS; never edit built-in or shared skills.
+- A skill's "replace" needs "find" occurring exactly once in its SKILL.md (copy it from sweep_read_skill output); "append" adds text at the end; "remove" deletes the skill folder. Edit only user skills shown in the SKILLS index; never edit built-in or shared skills.
 
 Scope and safety:
-- "add" appends "- <text>" under the "## <section>" heading (created if missing). "replace" and "remove" require "find": a substring that occurs EXACTLY ONCE in the target file. Copy it verbatim from CURRENT MEMORY.
+- "add" appends "- <text>" under the "## <section>" heading (created if missing). "replace" and "remove" require "find": a substring that occurs EXACTLY ONCE in the target file. Copy it verbatim from the content returned by sweep_read_memory.
 - "move" removes "find" from "target" and appends "- <text>" under "## <section>" (or "## General") in "to". "target" and "to" must differ; "find" must occur exactly once.
 - Never touch the "## Setup" section.
 
-Limits:
-- At most {{MAX_ADDS}} add ops. At most {{MAX_CLEANUPS}} cleanup ops in total (memory replace/remove/move plus all skillOps). Ops beyond a limit are rejected.
-- Zero ops is a valid, common result. Do not invent memories to justify the run.
-- Respond with JSON only. No prose, no code fences.`;
-
-const CLEANUP_SYSTEM = `You are cleaning the part of a memory file that was cut off by the normal prompt window. Return a JSON object:
-{"ops":[{"op":"replace"|"remove","target":"<target>","find":"<exact substring occurring once below>","text":"replacement text for replace","reason":"why"}]}
-
-Remove or replace entries that expired or are no longer needed: past exams, appointments, bookings, trips, deadlines, reminders, and temporary plans; finished one-off tasks and their paths or links; resolved incidents; items superseded or contradicted by a newer entry; duplicates; details of past events that no longer affect future conversation. Never keep secrets, passwords, tokens, or one-time codes.
-Keep stable user facts, preferences, ongoing commitments, future deadlines, and decisions whose reason would be costly to rediscover.
-Never touch the "## Setup" section. Do not add facts. Zero ops is a valid result. Respond with JSON only.`;
+Zero ops is a valid, common result. Do not invent memories to justify the run. When done, stop calling tools and respond with the JSON object only. No prose, no code fences.`;
 
 export function parseDecision(text) {
     const trimmed = String(text || "").trim();
@@ -198,6 +175,76 @@ export function parseDecision(text) {
         routines: Array.isArray(parsed?.routines) ? parsed.routines : [],
         summary: typeof parsed?.summary === "string" ? parsed.summary : "",
     };
+}
+
+function parseToolArgs(tc) {
+    try {
+        const parsed = JSON.parse(tc.function?.arguments || "{}");
+        return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+    } catch {
+        return null;
+    }
+}
+
+async function runToolCall(tc, executeTool, state, maxToolCalls) {
+    if (state.calls >= maxToolCalls) return { error: "tool call limit reached" };
+    const args = parseToolArgs(tc);
+    if (!args) return { error: "arguments must be a JSON object" };
+    state.calls += 1;
+    try {
+        return await executeTool(tc.function?.name || "", args);
+    } catch (err) {
+        return { error: err?.message || String(err) };
+    }
+}
+
+export async function runSweepAgent({
+    llm,
+    messages,
+    toolDefinitions = sweepToolDefinitions,
+    executeTool,
+    maxRounds = MAX_SWEEP_ROUNDS,
+    maxToolCalls = MAX_SWEEP_TOOL_CALLS,
+}) {
+    const history = [...messages];
+    const state = { calls: 0 };
+    let forceFinal = false;
+    let lastError = null;
+
+    for (let round = 1; round <= maxRounds; round++) {
+        const allowTools = !forceFinal && round < maxRounds && state.calls < maxToolCalls;
+        const response = await llm.complete({
+            messages: history,
+            ...(allowTools ? { tools: toolDefinitions, tool_choice: "auto" } : {}),
+        });
+        const raw = response?.choices?.[0]?.message;
+        if (!raw) throw new Error("empty maintenance reply");
+        const calls = Array.isArray(raw.tool_calls) ? raw.tool_calls : [];
+
+        if (allowTools && calls.length) {
+            history.push(assistantMessageToPlain(raw));
+            for (const tc of calls) {
+                const result = await runToolCall(tc, executeTool, state, maxToolCalls);
+                history.push({ role: "tool", tool_call_id: tc.id, content: JSON.stringify(result ?? {}) });
+            }
+            continue;
+        }
+
+        const content = typeof raw.content === "string" ? raw.content : "";
+        try {
+            return { decision: parseDecision(content), rounds: round, toolCalls: state.calls };
+        } catch (err) {
+            lastError = err;
+            if (forceFinal || round >= maxRounds) break;
+            history.push({ role: "assistant", content });
+            history.push({
+                role: "user",
+                content: "Your previous reply was not a valid JSON object. Return the final JSON object only, with no prose or code fences.",
+            });
+            forceFinal = true;
+        }
+    }
+    throw lastError || new Error("maintenance agent did not return JSON");
 }
 
 function countOccurrences(haystack, needle) {
@@ -306,10 +353,9 @@ export function validateOp(op, targets) {
     return null;
 }
 
-export function applyOps(ops, { maxOps, targets }) {
+export function applyOps(ops, { targets }) {
     const results = [];
     const contents = new Map();
-    let applied = 0;
 
     const loadContent = (filePath) => {
         if (!contents.has(filePath)) contents.set(filePath, fs.existsSync(filePath) ? fs.readFileSync(filePath, "utf8") : "");
@@ -317,10 +363,6 @@ export function applyOps(ops, { maxOps, targets }) {
     };
 
     for (const op of Array.isArray(ops) ? ops : []) {
-        if (applied >= maxOps) {
-            results.push({ op, ok: false, detail: `over per-run cap (${maxOps})` });
-            continue;
-        }
         const invalid = validateOp(op, targets);
         if (invalid) {
             results.push({ op, ok: false, detail: invalid });
@@ -347,7 +389,6 @@ export function applyOps(ops, { maxOps, targets }) {
             contents.set(dest.filePath, nextDest);
             writeFileAtomic(dest.filePath, nextDest);
             writeFileAtomic(target.filePath, nextSource);
-            applied += 1;
             results.push({ op, ok: true, detail: `${target.label} -> ${dest.label}` });
             continue;
         }
@@ -363,72 +404,90 @@ export function applyOps(ops, { maxOps, targets }) {
         }
         contents.set(target.filePath, next);
         writeFileAtomic(target.filePath, next);
-        applied += 1;
         results.push({ op, ok: true, detail: target.label });
     }
 
     return results;
 }
 
-function splitSections(text) {
-    const starts = [...text.matchAll(/^##\s/gm)].map((match) => match.index);
-    if (!starts.length) return [{ start: 0, end: text.length }];
-    const out = [];
-    if (starts[0] > 0) out.push({ start: 0, end: starts[0] });
-    for (let i = 0; i < starts.length; i++) {
-        out.push({ start: starts[i], end: i + 1 < starts.length ? starts[i + 1] : text.length });
+function protectedInlineRanges(line) {
+    const ranges = [];
+    for (const re of [/`+[^`\n]*?`+/g, /https?:\/\/[^\s<>`)\]]+/g]) {
+        for (const match of line.matchAll(re)) {
+            ranges.push([match.index, match.index + match[0].length]);
+        }
+    }
+    return ranges;
+}
+
+function isQuotedLiteral(line, index) {
+    const quote = line[index - 1];
+    if (!quote || quote !== line[index + 1]) return false;
+    if (!"'\"‘’“”".includes(quote)) return false;
+    const before = line[index - 2];
+    return !before || /[\s([]/.test(before);
+}
+
+function normalizeStyleLine(line) {
+    const ranges = protectedInlineRanges(line);
+    const isProtected = (index) => ranges.some(([start, end]) => index >= start && index < end);
+    let out = line;
+    for (let i = out.length - 1; i >= 0; i--) {
+        const char = out[i];
+        if (char !== "\u00b7" && char !== "\u2014") continue;
+        if (isProtected(i) || isQuotedLiteral(out, i)) continue;
+        let start = i;
+        let end = i + 1;
+        while (start > 0 && (out[start - 1] === " " || out[start - 1] === "\t")) start -= 1;
+        while (end < out.length && (out[end] === " " || out[end] === "\t")) end += 1;
+        if (start === 0) continue;
+        if (end === out.length) {
+            if (char === "\u00b7") out = out.slice(0, start);
+            continue;
+        }
+        if (/\s/.test(out[start - 1]) || /\s/.test(out[end])) continue;
+        out = `${out.slice(0, start)}${char === "\u00b7" ? ", " : ". "}${out.slice(end)}`;
     }
     return out;
 }
 
-function splitByLines(text, cap) {
+export function normalizeStyleText(text, { skipSetup = false } = {}) {
+    const lines = String(text ?? "").split("\n");
+    let inFence = false;
+    let inSetup = false;
     const out = [];
-    let current = "";
-    for (const line of text.split("\n")) {
-        const next = current ? `${current}\n${line}` : line;
-        if (next.length > cap && current) {
-            out.push(current);
-            current = line;
-        } else {
-            current = next;
+    for (const line of lines) {
+        if (/^\s*```/.test(line)) {
+            inFence = !inFence;
+            out.push(line);
+            continue;
         }
-        while (current.length > cap) {
-            out.push(current.slice(0, cap));
-            current = current.slice(cap);
+        if (inFence) {
+            out.push(line);
+            continue;
         }
+        const heading = /^##\s+(.+?)\s*$/.exec(line);
+        if (heading) inSetup = heading[1].toLowerCase() === "setup";
+        out.push(skipSetup && inSetup ? line : normalizeStyleLine(line));
     }
-    if (current) out.push(current);
-    return out;
+    return out.join("\n");
 }
 
-export function tailChunks(content, cap) {
-    const text = String(content || "");
-    if (!text || !(cap > 0) || text.length <= cap) return [];
-    const parts = [];
-    for (const bounds of splitSections(text)) {
-        if (bounds.end <= cap) continue;
-        const start = Math.max(bounds.start, cap);
-        parts.push(text.slice(start, bounds.end));
+export function normalizeStoredStyle(targets, { skillsDir = USER_SKILLS_DIR } = {}) {
+    let changed = 0;
+    const normalizeFile = (filePath, skipSetup) => {
+        const before = readFull(filePath);
+        if (!before) return;
+        const after = normalizeStyleText(before, { skipSetup });
+        if (after === before) return;
+        writeFileAtomic(filePath, after);
+        changed += 1;
+    };
+    for (const target of targets) normalizeFile(target.filePath, true);
+    for (const skill of listUserSkills({ skillsDir })) {
+        if (skill.hasSkill) normalizeFile(skill.file, false);
     }
-    const chunks = [];
-    let current = "";
-    for (const part of parts) {
-        const pieces = part.length > cap ? splitByLines(part, cap) : [part];
-        for (const piece of pieces) {
-            if (!current) {
-                current = piece;
-                continue;
-            }
-            if (current.length + 1 + piece.length <= cap) {
-                current = `${current}\n${piece}`;
-                continue;
-            }
-            chunks.push(current);
-            current = piece;
-        }
-    }
-    if (current) chunks.push(current);
-    return chunks;
+    return changed;
 }
 
 export function describeOp(op) {
@@ -468,7 +527,7 @@ function accumulateRoutines(routines, state, { diary = [], targets }) {
         if (!entry.days.includes(day)) entry.days.push(day);
         if (entry.days.length < ROUTINE_PROMOTE_DAYS) continue;
 
-        const memText = readText(agentMemoryPath(target), AGENT_MEMORY_INPUT_CAP).toLowerCase();
+        const memText = readFull(agentMemoryPath(target)).toLowerCase();
         const activity = entry.text
             .split(/\s+—\s+|,\s+usually around\b/)[0]
             .replace(/^[-*]\s+/, "")
@@ -500,8 +559,8 @@ function accumulateRoutines(routines, state, { diary = [], targets }) {
         }
     }
 
-    for (const op of promotions.slice(0, ROUTINE_PROMOTE_CAP)) {
-        const results = applyOps([op], { maxOps: 1, targets });
+    for (const op of promotions) {
+        const results = applyOps([op], { targets });
         const r = results[0];
         diary.push(
             `- ${r?.ok ? "promoted routine" : "routine rejected"} ${describeOp(r?.op || op)}${r?.ok ? "" : `: ${r?.detail || "apply failed"}`}`,
@@ -510,56 +569,11 @@ function accumulateRoutines(routines, state, { diary = [], targets }) {
     return promotions.length;
 }
 
-async function cleanupTails({ llm, targets, today, budget, diary }) {
-    let applied = 0;
-    for (const target of targets) {
-        if (applied >= budget) break;
-        const full = readFull(target.filePath);
-        if (full.length <= target.cap) continue;
-        const chunks = tailChunks(full, target.cap);
-        for (const chunk of chunks) {
-            if (applied >= budget) break;
-            let response;
-            try {
-                response = await llm.complete({
-                    messages: [
-                        { role: "system", content: CLEANUP_SYSTEM },
-                        {
-                            role: "user",
-                            content: `Today: ${today}\nTarget "${target.target}"\n\n${chunk}\n\nReturn JSON only.`,
-                        },
-                    ],
-                    tool_choice: "none",
-                });
-            } catch (err) {
-                diary.push(`- tail cleanup call failed for ${target.label}: ${err?.message || err}`);
-                continue;
-            }
-            let decision;
-            try {
-                decision = parseDecision(response.choices?.[0]?.message?.content);
-            } catch (err) {
-                diary.push(`- tail cleanup parse failed for ${target.label}: ${err?.message || err}`);
-                continue;
-            }
-            const ops = decision.ops.filter((op) => op?.op === "replace" || op?.op === "remove").map((op) => ({ ...op, target: target.target }));
-            const results = applyOps(ops, { maxOps: budget - applied, targets });
-            for (const r of results) {
-                diary.push(`- tail ${r.ok ? "applied" : "rejected"} ${describeOp(r.op)}: ${r.ok ? r.detail : `rejected: ${r.detail}`}`);
-                if (r.ok) applied += 1;
-            }
-        }
-    }
-    return applied;
-}
-
 export async function runDreamSweep({ trigger = "cron" } = {}) {
     const cfg = getDreamingConfig();
     const timeZone = isValidTimeZone(cfg.timezone) ? cfg.timezone : defaultTimeZone();
     const now = new Date();
     const today = localDateKey(now, timeZone);
-    const maxAdds = Number.isFinite(cfg.maxOpsPerRun) ? cfg.maxOpsPerRun : 5;
-    const maxCleanups = Number.isFinite(cfg.maxCleanupPerRun) ? cfg.maxCleanupPerRun : MAX_CLEANUP_DEFAULT;
     const state = loadDreamingState();
     const diary = [`## ${now.toISOString()} sweep (${trigger})`];
 
@@ -582,16 +596,17 @@ export async function runDreamSweep({ trigger = "cron" } = {}) {
     diary.push(`- Scanned ${scannedFiles} session file(s) and found ${candidates.length} candidate line(s)`);
 
     const targets = memoryTargets();
-    const skills = buildSkillPrompt({ skillsDir: USER_SKILLS_DIR, cursor: String(state.skillCursor || "") });
-    const systemPrompt = DEEP_SYSTEM.replace("{{MAX_ADDS}}", String(maxAdds)).replace("{{MAX_CLEANUPS}}", String(maxCleanups));
+    const skills = listUserSkills({ skillsDir: USER_SKILLS_DIR });
+    const agents = listAgents();
 
     let llm;
     let decision;
     try {
         llm = await createLlmClient();
-        const response = await llm.complete({
+        const result = await runSweepAgent({
+            llm,
             messages: [
-                { role: "system", content: systemPrompt },
+                { role: "system", content: DEEP_SYSTEM },
                 {
                     role: "user",
                     content: [
@@ -599,36 +614,39 @@ export async function runDreamSweep({ trigger = "cron" } = {}) {
                         "",
                         "## CURRENT MEMORY",
                         "",
-                        formatMemorySections(targets),
+                        formatMemoryIndex(targets),
                         "",
-                        skills.text,
+                        "## SKILLS",
+                        "",
+                        "User skills (editable):",
+                        formatSkillIndex(skills),
                         "",
                         "## CANDIDATES",
                         "",
                         formatCandidates(candidates),
                         "",
-                        "Return JSON only.",
+                        "Use the read-only tools to inspect memory, user skills, archived sessions, and workspace documents before deciding. When done, return JSON only.",
                     ].join("\n"),
                 },
             ],
-            tool_choice: "none",
+            executeTool: (name, args) => executeSweepTool(name, args, { targets, skillsDir: USER_SKILLS_DIR, agents }),
         });
-        decision = parseDecision(response.choices?.[0]?.message?.content);
+        decision = result.decision;
+        diary.push(`- Maintenance agent: ${result.rounds} round(s), ${result.toolCalls} tool call(s)`);
     } catch (err) {
         diary.push(`- Maintenance call failed: ${err?.message || err}. Will retry next sweep.`);
+        const styleFiles = normalizeStoredStyle(targets);
+        if (styleFiles) diary.push(`- punctuation cleanup: ${styleFiles} file(s)`);
         appendDreamDiary(diary.join("\n"));
         console.error("tabyBot: dream sweep maintenance failed:", err?.message || err);
-        return { ok: false, error: err?.message || String(err) };
+        return { ok: false, error: err?.message || String(err), styleFiles };
     }
 
     const addOps = decision.ops.filter((op) => op?.op === "add");
     const cleanupOps = decision.ops.filter((op) => op?.op !== "add");
-    const addResults = applyOps(addOps, { maxOps: maxAdds, targets });
-    let cleanupLeft = maxCleanups;
-    const cleanupResults = applyOps(cleanupOps, { maxOps: cleanupLeft, targets });
-    cleanupLeft -= cleanupResults.filter((r) => r.ok).length;
-    const skillResults = await applySkillOps(decision.skillOps, { skillsDir: USER_SKILLS_DIR, maxOps: cleanupLeft });
-    cleanupLeft -= skillResults.filter((r) => r.ok).length;
+    const addResults = applyOps(addOps, { targets });
+    const cleanupResults = applyOps(cleanupOps, { targets });
+    const skillResults = await applySkillOps(decision.skillOps, { skillsDir: USER_SKILLS_DIR });
 
     for (const r of [...addResults, ...cleanupResults]) {
         diary.push(`- ${r.ok ? "applied" : "rejected"} ${describeOp(r.op)}: ${r.ok ? r.detail : `rejected: ${r.detail}`}`);
@@ -637,24 +655,20 @@ export async function runDreamSweep({ trigger = "cron" } = {}) {
         diary.push(`- ${r.ok ? "applied" : "rejected"} ${describeSkillOp(r.op)}: ${r.ok ? r.detail : `rejected: ${r.detail}`}`);
     }
 
-    let tailApplied = 0;
-    if (cleanupLeft > 0) {
-        tailApplied = await cleanupTails({ llm, targets, today, budget: cleanupLeft, diary });
-    }
-
     accumulateRoutines(decision.routines, state, { diary, targets });
+    const styleFiles = normalizeStoredStyle(targets);
+    if (styleFiles) diary.push(`- punctuation cleanup: ${styleFiles} file(s)`);
     if (!decision.ops.length && !decision.skillOps.length) diary.push("- Model returned no ops.");
     if (decision.summary) diary.push(`- summary: ${decision.summary}`);
 
     state.lastSweepAt = now.toISOString();
-    state.skillCursor = skills.cursor;
     saveDreamingState(state);
     appendDreamDiary(diary.join("\n"));
 
     const applied = addResults.filter((r) => r.ok).length + cleanupResults.filter((r) => r.ok).length;
     const skillApplied = skillResults.filter((r) => r.ok).length;
     console.log(
-        `tabyBot: dream sweep done. ${candidates.length} candidates, ${applied} memory op(s), ${skillApplied} skill op(s), ${tailApplied} tail op(s)`,
+        `tabyBot: dream sweep done. ${candidates.length} candidates, ${applied} memory op(s), ${skillApplied} skill op(s), ${styleFiles} style file(s)`,
     );
-    return { ok: true, candidates: candidates.length, applied, skillApplied, tailApplied };
+    return { ok: true, candidates: candidates.length, applied, skillApplied, styleFiles };
 }

@@ -2,14 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import {
-    SKILL_OP_TEXT_MAX,
-    applySkillOps,
-    buildSkillPrompt,
-    describeSkillOp,
-    listUserSkills,
-    removeOrphanSkillDirs,
-} from "../../codes/lib/dreaming/skills.js";
+import { SKILL_OP_TEXT_MAX, applySkillOps, describeSkillOp, listUserSkills, removeOrphanSkillDirs } from "../../codes/lib/dreaming/skills.js";
 import { makeTempDir, writeFile } from "../helpers/fs-fixture.js";
 
 function makeSkill(root, slug, body = "skill body\n") {
@@ -120,7 +113,7 @@ test("applySkillOps: 잘못된 이름과 경로 이탈, 누락 파일, 긴 텍�
             { op: "bogus", skill: "alpha" },
             { op: "append", skill: "alpha", text: "ok" },
         ],
-        { skillsDir: root, trashDir, maxOps: 1 },
+        { skillsDir: root, trashDir },
     );
 
     assert.deepEqual(
@@ -136,7 +129,7 @@ test("applySkillOps: 잘못된 이름과 경로 이탈, 누락 파일, 긴 텍�
     assert.equal(results[6].detail, "unknown op: bogus");
 });
 
-test("applySkillOps: maxOps를 넘는 작업은 거부한다", async (t) => {
+test("applySkillOps: 작업 수 제한 없이 모든 작업을 적용한다", async (t) => {
     const root = makeTempDir(t);
     makeSkill(root, "alpha");
     const results = await applySkillOps(
@@ -144,59 +137,15 @@ test("applySkillOps: maxOps를 넘는 작업은 거부한다", async (t) => {
             { op: "append", skill: "alpha", text: "a" },
             { op: "append", skill: "alpha", text: "b" },
         ],
-        { skillsDir: root, maxOps: 1 },
+        { skillsDir: root },
     );
     assert.deepEqual(
         results.map((r) => [r.ok, r.detail]),
         [
             [true, "alpha"],
-            [false, "over per-run cap"],
+            [true, "alpha"],
         ],
     );
-});
-
-test("buildSkillPrompt: 요약은 전부 넣고 본문은 한도 안에서 회전한다", (t) => {
-    const root = makeTempDir(t);
-    makeSkill(root, "alpha", "A".repeat(60));
-    makeSkill(root, "beta", "B".repeat(60));
-    makeSkill(root, "gamma", "C".repeat(60));
-
-    const first = buildSkillPrompt({ skillsDir: root, cursor: "", cap: 70 });
-    assert.deepEqual(first.included, ["alpha"]);
-    assert.equal(first.cursor, "beta");
-    assert.ok(first.text.includes("alpha | updated "));
-    assert.ok(first.text.includes("beta | updated "));
-    assert.ok(first.text.includes("gamma | updated "));
-    assert.ok(first.text.includes('### skill "beta"') === false);
-
-    const second = buildSkillPrompt({ skillsDir: root, cursor: "beta", cap: 70 });
-    assert.deepEqual(second.included, ["beta"]);
-    assert.equal(second.cursor, "gamma");
-
-    const third = buildSkillPrompt({ skillsDir: root, cursor: "gamma", cap: 70 });
-    assert.deepEqual(third.included, ["gamma"]);
-    assert.equal(third.cursor, "alpha");
-
-    const all = buildSkillPrompt({ skillsDir: root, cursor: "", cap: 10000 });
-    assert.deepEqual(all.included, ["alpha", "beta", "gamma"]);
-    assert.equal(all.cursor, "");
-});
-
-test("buildSkillPrompt: 본문이 한도를 넘으면 잘라서 포함하고 다음 스킬로 넘어간다", (t) => {
-    const root = makeTempDir(t);
-    makeSkill(root, "alpha", "A".repeat(200));
-    makeSkill(root, "beta", "B".repeat(50));
-
-    const result = buildSkillPrompt({ skillsDir: root, cursor: "", cap: 50 });
-    assert.deepEqual(result.included, ["alpha"]);
-    assert.equal(result.cursor, "beta");
-    assert.ok(result.text.includes("...[truncated]..."));
-});
-
-test("buildSkillPrompt: 스킬이 없으면 빈 목록을 돌려준다", (t) => {
-    const root = makeTempDir(t);
-    const result = buildSkillPrompt({ skillsDir: root });
-    assert.deepEqual(result, { text: "## SKILLS\n\n(none)", cursor: "", included: [], total: 0 });
 });
 
 test("describeSkillOp: 종류와 스킬 이름, 찾는 문자열을 보여준다", () => {
