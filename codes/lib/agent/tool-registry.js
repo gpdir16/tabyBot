@@ -15,7 +15,7 @@ import { vizToolDefinitions, executeVizTool } from "../tools/visualization.js";
 import { xvfbGuiToolDefinitions, executeXvfbGuiTool } from "../tools/xvfb-gui.js";
 import { browserToolDefinitions, BROWSER_TOOL_NAMES, executeBrowserTool } from "../tools/browser.js";
 import { withTerminalChallengeHint } from "../tools/browser-click.js";
-import { consultAgentToolDefinitions, executeConsultAgent } from "../tools/consult-agent.js";
+import { colleagueToolDefinitions, consultAgentToolDefinitions, executeAskColleague, executeConsultAgent } from "../tools/consult-agent.js";
 import { sessionSearchToolDefinitions, executeSessionSearchTool } from "../tools/session-search.js";
 import { mcpToolDefinitions, executeMcpTool } from "../tools/mcp-tool.js";
 import { listAgents } from "../agents-store.js";
@@ -38,9 +38,16 @@ export async function shutdownTools() {
     await disconnectMcpServers();
 }
 
-export async function getAllToolDefinitions() {
+const CONSULT_HIDDEN_TOOLS = new Set(["user_say", "user_ask", "report_progress", "secret_request"]);
+
+export function toolDefinitionsForContext(definitions, { consult = false } = {}) {
+    if (!consult) return definitions;
+    return [...definitions.filter((definition) => !CONSULT_HIDDEN_TOOLS.has(definition.function?.name)), ...colleagueToolDefinitions];
+}
+
+export async function getAllToolDefinitions({ consult = false } = {}) {
     await syncMcpServers();
-    return [
+    const definitions = [
         ...fileToolDefinitions,
         ...configToolDefinitions,
         ...skillsToolDefinitions,
@@ -60,6 +67,7 @@ export async function getAllToolDefinitions() {
         ...browserToolDefinitions,
         ...getDynamicMcpToolDefinitions(),
     ];
+    return toolDefinitionsForContext(definitions, { consult });
 }
 
 export async function executeTool(name, args, ctx = {}) {
@@ -92,6 +100,7 @@ async function runTool(name, args, ctx) {
     if (name === "user_say") return await executeUserSayTool(args, ctx);
     if (name === "report_progress") return await executeProgressTool(args, ctx);
     if (name === "consult_agent") return await executeConsultAgent(name, args, ctx);
+    if (name === "ask_colleague") return await executeAskColleague(name, args, ctx);
     if (name === "session_search" || name === "session_read") return await executeSessionSearchTool(name, args, ctx);
     if (name === "mcp_list" || name === "mcp_add" || name === "mcp_update" || name === "mcp_remove") return await executeMcpTool(name, args);
     if (name === "viz_create") return await executeVizTool(name, args, ctx);

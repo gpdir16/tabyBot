@@ -148,6 +148,13 @@ test("불변 조건: 예약 작업은 도구 확인과 실행 검증을 거친�
     assert.match(template, /Verify scheduled runs and delivery/);
 });
 
+test("불변 조건: 다른 에이전트는 서브에이전트가 아니라 동료로 협업한다", () => {
+    const template = fs.readFileSync(TEMPLATE_PATH, "utf8");
+    assert.match(template, /talk with the other listed agents as peers/);
+    assert.match(template, /They already know the user and shared context; only your specialties differ/);
+    assert.match(template, /ask you follow-up questions while they work and you answer them/);
+});
+
 test("불변 조건: 온보딩 안내가 사용자 말투와 지식 분야를 묻는다", () => {
     const template = fs.readFileSync(path.join(ROOT, "codes/templates/user/memory.md"), "utf8");
     assert.match(template, /preferred reply tone/);

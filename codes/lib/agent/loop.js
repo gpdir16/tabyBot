@@ -383,6 +383,7 @@ class AgentTurn {
             const result = await executeTool(tc.function.name, parsed.args, {
                 ...toolContext,
                 messages: this.messages,
+                llm: this.llm,
                 contextTokens: () => this.contextTokens(),
                 toolCall: tc,
                 onAskCreated: () => this.checkpoint(),
@@ -534,6 +535,8 @@ async function runAgentTurn(
         history = null,
         persistHistory = true,
         consultDepth = 0,
+        consultPath = null,
+        colleague = null,
         onCheckpoint,
         onPendingDelivered,
         quietEmpty = false,
@@ -558,7 +561,7 @@ async function runAgentTurn(
 
     setStatus("generating");
     const ownedMessageIds = [userMessageMeta?.id, ...(session?.pendingMessageIds?.() || [])].filter(Boolean);
-    const tools = await getAllToolDefinitions();
+    const tools = await getAllToolDefinitions({ consult: consultDepth > 0 });
     const toolTokens = countTokens(tools);
     const contextResult = await ensureWithinContextLimit(llm, userMessage, llm.modelMeta, {
         toolTokens,
@@ -607,6 +610,8 @@ async function runAgentTurn(
         sessionKey: resolvedSessionKey,
         agentId: resolvedAgentId,
         consultDepth,
+        consultPath: consultPath || [resolvedAgentId],
+        colleague,
         todoId,
         fileSnapshots: new Map(),
     };
