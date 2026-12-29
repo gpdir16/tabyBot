@@ -195,6 +195,7 @@
             badge: "/assets/icons/icon-192.png",
             data: { url: url || "/" },
         };
+        if (/^\/a\//.test(url || "")) opts.actions = [{ action: "reply", title: T.i18n.t("reply") }];
         if (swReg) {
             swReg.showNotification(title || "tabyBot", opts);
         } else {
@@ -318,7 +319,8 @@
             const url = ev.data?.type === "sw-navigate" ? String(ev.data.url || "") : "";
             if (!url?.startsWith("/") || url.startsWith("//")) return;
             if (location.pathname + location.search !== T.windows.urlWith(url)) T.util.pushUrl(url);
-            T.app?.renderRoute?.();
+            const routed = T.app?.renderRoute?.();
+            if (ev.data?.focusComposer) Promise.resolve(routed).then(() => T.composer?.focus?.());
         });
         window.addEventListener("beforeinstallprompt", (e) => {
             e.preventDefault();

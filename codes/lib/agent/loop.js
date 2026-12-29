@@ -582,6 +582,7 @@ async function runAgentTurn(
     const contextBaseLength = messages.length - 1;
     const current = messages[contextBaseLength];
     if (userMessageMeta?.id) current.id = userMessageMeta.id;
+    if (userMessageMeta?.replyTo) current.replyTo = userMessageMeta.replyTo;
     current.at = (userMessageMeta?.id && userMessageMeta.at) || new Date().toISOString();
 
     const turn = new AgentTurn({

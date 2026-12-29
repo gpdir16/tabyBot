@@ -21,6 +21,7 @@
         const qs = new URLSearchParams();
         if (params?.q) qs.set("q", params.q);
         if (params?.m != null) qs.set("m", String(params.m));
+        if (params?.reply) qs.set("reply", "1");
         const query = qs.toString();
         const path = bot?.uuid ? `/a/${bot.uuid}` : "/";
         T.util.replaceUrl(path + (query ? `?${query}` : ""));

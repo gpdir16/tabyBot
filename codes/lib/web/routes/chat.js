@@ -14,6 +14,30 @@ import { getVapidPublicKey, removeSubscription, saveSubscription, sendTest, setF
 import { etagMatches } from "../http/response.js";
 
 const CLIENT_ID_RE = /^[A-Za-z0-9_-]{8,80}$/;
+const REPLY_TEXT_MAX = 500;
+const REPLY_NAME_MAX = 80;
+
+function normalizeReplyTo(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const text = String(raw.text ?? "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, REPLY_TEXT_MAX);
+    if (!text) return null;
+    const id = typeof raw.id === "string" && CLIENT_ID_RE.test(raw.id) ? raw.id : null;
+    const name = String(raw.name ?? "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, REPLY_NAME_MAX);
+    const speaker = typeof raw.speaker === "string" && CLIENT_ID_RE.test(raw.speaker) ? raw.speaker : null;
+    return {
+        ...(id ? { id } : {}),
+        role: raw.role === "assistant" ? "assistant" : "user",
+        ...(name ? { name } : {}),
+        ...(speaker ? { speaker } : {}),
+        text,
+    };
+}
 
 function resolveConversationMeta(id) {
     return conversationsStore.getConversationMeta(id) || conversationsStore.ensureConversation(id);
@@ -102,14 +126,16 @@ function registerConversationsRoutes(router) {
 
         const published = stored.map(publicAttachment);
         const clientId = typeof body.clientId === "string" && CLIENT_ID_RE.test(body.clientId) ? body.clientId : null;
+        const replyTo = normalizeReplyTo(body.replyTo);
         const dispatched = isGroupId(id)
-            ? dispatchGroupMessage({ groupId: id, id: clientId, userText: text, attachments: stored })
+            ? dispatchGroupMessage({ groupId: id, id: clientId, userText: text, attachments: stored, replyTo })
             : dispatchMessage({
                   sessionKey: id,
                   agentId: meta.agentId,
                   id: clientId,
                   userText: text,
                   attachments: stored,
+                  replyTo,
               });
         if (!dispatched.duplicate) {
             emit({
@@ -118,6 +144,7 @@ function registerConversationsRoutes(router) {
                 messageId: dispatched.id,
                 text,
                 attachments: published,
+                ...(replyTo ? { replyTo } : {}),
             });
         }
         ctx.json200({ ok: true, id: dispatched.id });

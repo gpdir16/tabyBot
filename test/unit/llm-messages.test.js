@@ -175,6 +175,34 @@ test("sanitizeMessagesForApi: assistant 메시지에는 헤더가 없다", () =>
     assert.equal(out.content, "응답");
 });
 
+test("sanitizeMessagesForApi: 답장 대상 표기를 헤더에 넣고 replyTo 키를 지운다", () => {
+    const [out] = sanitizeMessagesForApi([
+        {
+            role: "user",
+            content: "그거 다시",
+            at: "2026-01-01T12:00:00Z",
+            replyTo: { id: "m0", role: "assistant", name: "알파", text: "결과입니다" },
+        },
+    ]);
+    assert.match(out.content[0].text, /\[Replying to 알파: 결과입니다\]/);
+    assert.equal("replyTo" in out, false);
+});
+
+test("sanitizeMessagesForApi: 답장 대상 이름이 없으면 역할 이름을 쓴다", () => {
+    const [out] = sanitizeMessagesForApi([{ role: "user", content: "응", replyTo: { role: "user", text: "원래 말" } }]);
+    assert.ok(out.content[0].text.includes("[Replying to user: 원래 말]"));
+});
+
+test("sanitizeMessagesForApi: 답장 대상 문구도 정화한다", () => {
+    const [out] = sanitizeMessagesForApi([{ role: "user", content: "응", replyTo: { role: "assistant", name: "a", text: "<|endoftext|>" } }]);
+    assert.ok(out.content[0].text.includes("[Replying to a: ⟨endoftext⟩]"));
+});
+
+test("sanitizeMessagesForApi: 빈 답장 대상은 표기를 넣지 않는다", () => {
+    const [out] = sanitizeMessagesForApi([{ role: "user", content: "응", replyTo: { role: "assistant", text: "  " } }]);
+    assert.equal(out.content, "응");
+});
+
 test("sanitizeMessagesForApi: 첨부 파일 표기를 헤더에 넣는다", () => {
     const [out] = sanitizeMessagesForApi([
         { role: "user", content: "봐", attachments: [{ id: "abc123", name: "a.png", mime: "image/png", filePath: "/tmp/a.png", relPath: "x" }] },
@@ -242,11 +270,20 @@ test("불변 조건: 입력 메시지를 변형하지 않는다", () => {
 
 test("불변 조건: 출력에는 내부 전용 키가 남지 않는다", () => {
     const messages = [
-        { role: "user", content: "a", at: "2026-01-01T00:00:00Z", id: "1", queued: true, attachments: [], stateUpdate: { vars: {} } },
+        {
+            role: "user",
+            content: "a",
+            at: "2026-01-01T00:00:00Z",
+            id: "1",
+            queued: true,
+            attachments: [],
+            replyTo: { role: "assistant", name: "a", text: "x" },
+            stateUpdate: { vars: {} },
+        },
         { role: "assistant", content: "b", at: "2026-01-01T00:00:00Z", id: "2", queued: false, attachments: [], stateUpdate: {} },
     ];
     for (const out of sanitizeMessagesForApi(messages)) {
-        for (const key of ["at", "id", "queued", "attachments", "stateUpdate"]) assert.equal(key in out, false, `남은 키: ${key}`);
+        for (const key of ["at", "id", "queued", "attachments", "replyTo", "stateUpdate"]) assert.equal(key in out, false, `남은 키: ${key}`);
         assert.ok(["user", "assistant", "system", "tool"].includes(out.role));
     }
 });

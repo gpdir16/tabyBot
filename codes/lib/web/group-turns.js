@@ -58,10 +58,21 @@ function appendUserTurn(groupId, message) {
                 content: message.text,
                 at: message.at,
                 ...(message.attachments.length ? { attachments: message.attachments } : {}),
+                ...(message.replyTo ? { replyTo: message.replyTo } : {}),
             },
         ],
     });
     writeGroupTurns(groupId, turns);
+}
+
+function replyContext(replyTo, maxChars = 200) {
+    const text = String(replyTo?.text ?? "")
+        .replace(/\s+/g, " ")
+        .trim();
+    if (!text) return "";
+    const clipped = text.length > maxChars ? `${text.slice(0, maxChars)}…` : text;
+    const name = String(replyTo?.name ?? "").trim() || (replyTo?.role === "assistant" ? "assistant" : "user");
+    return `[Replying to ${name}: ${clipped}] `;
 }
 
 function appendNotice(groupId, text) {
@@ -107,7 +118,7 @@ function turnEntries(turn) {
         else if (m.role === "user" || m.role === "assistant") {
             const files = (m.attachments || []).map((a) => a.name);
             const text = String(m.content || "").trim();
-            if (text || files.length) entries.push({ who, text, files });
+            if (text || files.length) entries.push({ who, text: `${replyContext(m.replyTo)}${text}`, files });
         }
     }
     const delivered = (turn.attachments || []).map((a) => a?.name).filter(Boolean);
@@ -272,10 +283,16 @@ async function runGroup(groupId, run) {
     }
 }
 
-export function dispatchGroupMessage({ groupId, id = null, userText, attachments = [] }) {
+export function dispatchGroupMessage({ groupId, id = null, userText, attachments = [], replyTo = null }) {
     markUserActivity();
     const group = getGroup(groupId);
-    const message = { id: id || newMessageId(), text: String(userText || "").trim(), attachments, at: new Date().toISOString() };
+    const message = {
+        id: id || newMessageId(),
+        text: String(userText || "").trim(),
+        attachments,
+        at: new Date().toISOString(),
+        ...(replyTo ? { replyTo } : {}),
+    };
     if (!group) return { id: message.id, duplicate: true };
     if (loadChatHistory(groupId).some((turn) => userMessageIdsOf(turn.messages).includes(message.id))) return { id: message.id, duplicate: true };
     appendUserTurn(groupId, message);
@@ -285,7 +302,7 @@ export function dispatchGroupMessage({ groupId, id = null, userText, attachments
         const { responders } = firstRound(message.text, membersOf(group));
         if (run.current && responders.includes(run.current)) {
             const key = memberSessionKey(groupId, run.current);
-            if (enqueueAgentMessage(key, { ...message, text: `[Group chat: ${group.name}] User: ${message.text}` })) {
+            if (enqueueAgentMessage(key, { ...message, text: `[Group chat: ${group.name}] User: ${replyContext(message.replyTo)}${message.text}` })) {
                 cancelPendingAsk(key, ASK_CANCEL_USER_MESSAGE);
                 run.injected = run.current;
             }

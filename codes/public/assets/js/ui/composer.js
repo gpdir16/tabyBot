@@ -17,6 +17,7 @@
     const DRAFT_PREFIX = "tabybot.composerDraft.";
 
     const touchMq = window.matchMedia?.("(max-width: 860px)");
+    const coarsePointer = window.matchMedia?.("(pointer: coarse)");
 
     let attachments = [];
     let handoffTo = null;
@@ -25,6 +26,7 @@
     let draftId = null;
     let editing = null;
     let editingHasAttachments = false;
+    let replyTo = null;
     const drafts = new Map();
     const HOME_DRAFT = "__home__";
 
@@ -37,7 +39,7 @@
         }
         input.style.height = "auto";
         input.style.height = `${Math.min(input.scrollHeight, 200)}px`;
-        box.classList.toggle("multiline", input.scrollHeight > 40 || attachments.length > 0 || !!handoffTo);
+        box.classList.toggle("multiline", input.scrollHeight > 40 || attachments.length > 0 || !!handoffTo || !!replyTo);
     }
 
     function updateSendState() {
@@ -52,10 +54,15 @@
         input.placeholder = editing ? t("editMessagePlaceholder") : todo ? t("todosQuickAdd") : t("sendPlaceholder");
     }
 
+    function replyName(reply) {
+        if (reply.role === "user") return t("you");
+        return String(reply.name || "").trim() || t("assistant");
+    }
+
     function renderChips() {
         chipsEl.textContent = "";
         const hand = handoffTo && T.todosUI?.isOpen?.() ? handoffTo : null;
-        chipsEl.classList.toggle("hidden", !attachments.length && !hand && !editing);
+        chipsEl.classList.toggle("hidden", !attachments.length && !hand && !editing && !replyTo);
         btnHandoff.classList.toggle("has", !!hand);
         btnHandoff.setAttribute("aria-expanded", handMenu ? "true" : "false");
         if (editing) {
@@ -67,9 +74,33 @@
                         {
                             class: "chip-x",
                             "aria-label": t("cancel"),
+                            onpointerdown: (e) => e.preventDefault(),
+                            onmousedown: (e) => e.preventDefault(),
                             onclick(e) {
                                 e.stopPropagation();
                                 cancelEdit();
+                            },
+                        },
+                        [T.icon("x")],
+                    ),
+                ]),
+            );
+        }
+        if (replyTo) {
+            chipsEl.append(
+                T.h("div", { class: "chip cm-reply" }, [
+                    T.icon("reply", "icon-sm"),
+                    T.h("span", { class: "cm-reply-text", text: `${replyName(replyTo)}: ${replyTo.text}` }),
+                    T.h(
+                        "button",
+                        {
+                            class: "chip-x",
+                            "aria-label": t("cancelReply"),
+                            onpointerdown: (e) => e.preventDefault(),
+                            onmousedown: (e) => e.preventDefault(),
+                            onclick(e) {
+                                e.stopPropagation();
+                                cancelReply();
                             },
                         },
                         [T.icon("x")],
@@ -315,7 +346,7 @@
         if (T.tooltip) T.tooltip.hide();
     }
 
-    function startEdit({ conversationId, id, text, attachments: files }) {
+    function startEdit({ conversationId, id, text, attachments: files, replyTo: reply = null }) {
         if (!conversationId || !id) return;
         if (editing?.id === id) {
             input.focus();
@@ -323,6 +354,7 @@
         }
         saveDraft();
         editing = { conversationId, id };
+        replyTo = reply?.text ? { ...reply } : null;
         attachments = (Array.isArray(files) ? files : []).map((a) => ({
             id: a.id,
             name: a.name,
@@ -345,6 +377,7 @@
         if (!editing) return;
         editing = null;
         editingHasAttachments = false;
+        replyTo = null;
         renderChips();
         grow();
         updateSendState();
@@ -355,6 +388,7 @@
     function endEdit({ keepText }) {
         editing = null;
         editingHasAttachments = false;
+        replyTo = null;
         if (!keepText) {
             input.value = "";
             attachments = [];
@@ -416,13 +450,15 @@
         input.value = "";
         const sent = attachments;
         const sentKey = draftId;
+        const sentReply = replyTo;
         attachments = [];
+        replyTo = null;
         renderChips();
         grow();
 
-        const ok = await T.chat.submitMessage({ text, attachments: readyAtts });
+        const ok = await T.chat.submitMessage({ text, attachments: readyAtts, replyTo: sentReply });
         if (!ok) {
-            restore(text, sent);
+            restore(text, sent, sentReply);
         } else {
             for (const a of sent) {
                 try {
@@ -451,9 +487,10 @@
         return sendChat();
     }
 
-    function restore(text, atts) {
+    function restore(text, atts, reply) {
         input.value = text;
         attachments = atts.filter((a) => a.id);
+        replyTo = reply || null;
         renderChips();
         grow();
         input.focus();
@@ -490,7 +527,11 @@
 
     function saveDraft() {
         if (!draftId) return;
-        drafts.set(draftId, { text: input.value, attachments: attachments.slice() });
+        drafts.set(draftId, {
+            text: input.value,
+            attachments: attachments.slice(),
+            replyTo: replyTo ? { ...replyTo } : null,
+        });
         if (draftTimer) return;
         draftTimer = setTimeout(() => {
             draftTimer = 0;
@@ -506,13 +547,14 @@
         if (draftId) {
             saveDraft();
             flushDraft();
-        } else if (input.value || attachments.length) {
-            drafts.set(key, { text: input.value, attachments: attachments.slice() });
+        } else if (input.value || attachments.length || replyTo) {
+            drafts.set(key, { text: input.value, attachments: attachments.slice(), replyTo: replyTo ? { ...replyTo } : null });
         }
         draftId = key;
         const d = drafts.get(key) || { text: readStoredDraft(key), attachments: [] };
         input.value = d.text || "";
         attachments = Array.isArray(d.attachments) ? d.attachments.slice() : [];
+        replyTo = d.replyTo && typeof d.replyTo === "object" ? d.replyTo : null;
         renderChips();
         grow();
         updateSendState();
@@ -732,5 +774,32 @@
         loadDraft(key);
     }
 
-    T.composer = { init, setValue, syncMode, startEdit, cancelEdit, endEdit, reloadDraft };
+    function startReply(reply) {
+        if (!reply?.text || T.todosUI?.isOpen?.()) return;
+        if (editing) cancelEdit();
+        replyTo = {
+            ...(reply.id ? { id: reply.id } : {}),
+            role: reply.role === "assistant" ? "assistant" : "user",
+            ...(reply.name ? { name: reply.name } : {}),
+            ...(reply.speaker ? { speaker: reply.speaker } : {}),
+            text: String(reply.text).replace(/\s+/g, " ").trim().slice(0, 500),
+        };
+        renderChips();
+        input.focus();
+    }
+
+    function cancelReply() {
+        if (!replyTo) return;
+        const keyboardClosed = !document.body.classList.contains("kb-open");
+        replyTo = null;
+        renderChips();
+        if (keyboardClosed && coarsePointer?.matches && document.activeElement === input) input.blur();
+    }
+
+    function focus() {
+        if (box.offsetParent === null) return;
+        input.focus({ preventScroll: true });
+    }
+
+    T.composer = { init, setValue, syncMode, startEdit, cancelEdit, endEdit, reloadDraft, startReply, cancelReply, focus };
 })(window.Taby);

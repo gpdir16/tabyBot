@@ -162,6 +162,7 @@
                 T.notices.alert({
                     title: chatTitle(msg.conversationId, msg.speaker),
                     text: T.i18n.t("errorPrefix") + (detail ? `: ${detail}` : ""),
+                    conversationId: msg.conversationId,
                 });
             }
             if (!msg.stopped && !msg.silent) {

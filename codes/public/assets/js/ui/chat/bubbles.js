@@ -89,10 +89,26 @@
         return items?.length ? T.h("div", { class: "msg-atts" }, items.map(buildAttachmentTile)) : null;
     }
 
-    function buildUserMessage(text, imageUrl, optimistic, attachments, at) {
+    function replyAuthor(replyTo) {
+        if (replyTo.role === "user") return t("you");
+        return String(replyTo.name || "").trim() || t("assistant");
+    }
+
+    function buildReplyQuote(replyTo) {
+        const text = String(replyTo?.text || "").trim();
+        if (!text) return null;
+        return T.h("div", { class: "reply-quote" }, [
+            T.h("span", { class: "reply-quote-name", text: replyAuthor(replyTo) }),
+            T.h("span", { class: "reply-quote-text", text }),
+        ]);
+    }
+
+    function buildUserMessage(text, imageUrl, optimistic, attachments, at, replyTo) {
         const items = attachments?.length ? attachments : imageUrl ? [{ objUrl: imageUrl, mime: "image/*" }] : [];
         const visibleText = T.util.displayUserText(text);
         const stack = T.h("div", { class: "msg-user-stack" });
+        const quote = buildReplyQuote(replyTo);
+        if (quote) stack.append(quote);
         const atts = buildMessageAttachments(items);
         if (atts) stack.append(atts);
         if (visibleText) {

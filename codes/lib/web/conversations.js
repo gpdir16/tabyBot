@@ -429,6 +429,7 @@ function publicPendingMessage(message, delivered) {
         id: message.id,
         text: String(message.text ?? message.content ?? ""),
         attachments: publicAttachments,
+        ...(message.replyTo ? { replyTo: message.replyTo } : {}),
         at: message.at || null,
         delivered: delivered === true,
     };
@@ -657,21 +658,22 @@ export function toDisplayTurns(rawTurns) {
 const USER_DUP_WINDOW_MS = 120_000;
 
 function collapseDuplicateUserMessages(turns) {
-    let lastText = null;
+    let lastKey = null;
     let lastAt = 0;
     for (const turn of turns) {
         const kept = [];
         for (const m of turn.messages) {
             if (m?.role !== "user") {
                 kept.push(m);
-                lastText = null; // 답변이 끼면 새 발화다
+                lastKey = null;
                 continue;
             }
-            const norm = String(m.content || "").replace(/\s+/g, ""); // 줄바꿈을 공백 없이 지운 복사본도 같은 발화다
+            const norm = String(m.content || "").replace(/\s+/g, "");
+            const key = norm ? `${norm}\u0000${JSON.stringify(m.replyTo || null)}` : "";
             const at = Date.parse(m.at || turn.at || "") || 0;
-            if (norm && norm === lastText && Math.abs(at - lastAt) <= USER_DUP_WINDOW_MS) continue;
+            if (key && key === lastKey && Math.abs(at - lastAt) <= USER_DUP_WINDOW_MS) continue;
             kept.push(m);
-            lastText = norm || null;
+            lastKey = key || null;
             lastAt = at;
         }
         turn.messages = kept;

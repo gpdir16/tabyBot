@@ -10,7 +10,7 @@ import { loadChatHistory, replaceChatHistory } from "./sessions.js";
 import { writePreview } from "./preview.js";
 import { sanitizeVerification } from "../verification.js";
 
-export function appendPendingUserTurn(chatId, { id, text, attachments = [], at = null } = {}) {
+export function appendPendingUserTurn(chatId, { id, text, attachments = [], at = null, replyTo = null } = {}) {
     const content = String(text || "").trim();
     if (!chatId || (!content && !attachments.length)) return false;
 
@@ -21,7 +21,16 @@ export function appendPendingUserTurn(chatId, { id, text, attachments = [], at =
     turns.push({
         at: now,
         status: "pending",
-        messages: [{ role: "user", ...(id ? { id } : {}), content, at: now, ...(attachments.length ? { attachments } : {}) }],
+        messages: [
+            {
+                role: "user",
+                ...(id ? { id } : {}),
+                content,
+                at: now,
+                ...(attachments.length ? { attachments } : {}),
+                ...(replyTo ? { replyTo } : {}),
+            },
+        ],
     });
     replaceChatHistory(chatId, turns);
     writePreview(chatId, turns);

@@ -232,6 +232,17 @@
                     stroke-linecap="round"
                 />
             </symbol>
+            <symbol id="i-reply" viewBox="0 0 24 24">
+                <path d="M9 17l-5-5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                <path
+                    d="M20 18v-2a4 4 0 0 0-4-4H4"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                />
+            </symbol>
             <symbol id="i-check" viewBox="0 0 24 24">
                 <path d="M4.5 12.5l5 5L19.5 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
             </symbol>
@@ -547,7 +558,7 @@
                                             <span class="at-sign" aria-hidden="true">@</span>
                                         </button>
                                         <input id="fileInput" type="file" multiple hidden />
-                                        <textarea id="composerInput" rows="1" enterkeyhint="send" data-i18n-ph="sendPlaceholder"></textarea>
+                                        <textarea id="composerInput" rows="1" enterkeyhint="enter" data-i18n-ph="sendPlaceholder"></textarea>
                                         <button id="btnSend" class="btn-send" disabled data-i18n-tip="send" data-i18n-aria="send">
                                             <svg class="icon"><use href="#i-send" /></svg>
                                         </button>
@@ -645,6 +656,7 @@
         <script src="assets/js/ui/chat/render.js"></script>
         <script src="assets/js/ui/chat/main.js"></script>
         <script src="assets/js/ui/viewer.js"></script>
+        <script src="assets/js/ui/chat/reply-swipe.js"></script>
         <script src="assets/js/ui/composer.js"></script>
         <script src="assets/js/ui/mentions.js"></script>
         <script src="assets/js/ui/settings/components.js"></script>

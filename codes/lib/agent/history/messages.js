@@ -146,6 +146,7 @@ export function buildPendingUserMessages(items) {
             content: String(item.text || "").trim(),
             ...(item.at ? { at: item.at } : {}),
             ...(item.attachments?.length ? { attachments: item.attachments } : {}),
+            ...(item.replyTo ? { replyTo: item.replyTo } : {}),
         }))
         .filter((message) => message.content || message.attachments?.length);
 }

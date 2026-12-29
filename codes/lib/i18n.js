@@ -64,6 +64,11 @@ const MESSAGES = {
         ko: "{name} 님이 삭제되어 방에서 나갔습니다.",
         ja: "{name}は削除されたため、ルームから退出しました。",
     },
+    push_reply: {
+        en: "Reply",
+        ko: "답장",
+        ja: "返信",
+    },
 };
 
 export function t(key, lang = "en", vars = {}) {

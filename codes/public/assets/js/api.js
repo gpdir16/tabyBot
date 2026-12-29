@@ -196,10 +196,11 @@
         activity: (id) => request(`/api/conversations/${enc(id)}/activity`),
         turnDetail: (id, index, raw) => request(`/api/conversations/${enc(id)}/turn/${Number(index)}${raw ? "?raw=1" : ""}`),
 
-        sendMessage: (id, text, attachmentIds, clientId) => {
+        sendMessage: (id, text, attachmentIds, clientId, replyTo) => {
             const body = { text };
             if (clientId) body.clientId = clientId;
             if (Array.isArray(attachmentIds) && attachmentIds.length) body.attachmentIds = attachmentIds;
+            if (replyTo) body.replyTo = replyTo;
             return request(`/api/conversations/${enc(id)}/messages`, { method: "POST", json: body });
         },
         markRead: (id) => request(`/api/conversations/${enc(id)}/read`, { method: "POST", json: {} }),

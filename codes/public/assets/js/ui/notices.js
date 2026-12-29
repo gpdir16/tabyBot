@@ -196,9 +196,66 @@
             id: n.id,
             title: titleOf(n),
             text: textOf(n),
+            conversationId: n.conversationId || null,
+            reply: Boolean(n.conversationId && state.chatByUuid(n.conversationId)),
             actions: actionsFor(n).map((a) => ({ label: a.label, run: () => runAction(n, a) })),
             dismiss: () => markRead([n.id]),
         };
+    }
+
+    function newClientId() {
+        if (window.crypto?.randomUUID) return window.crypto.randomUUID();
+        const bytes = new Uint8Array(16);
+        window.crypto.getRandomValues(bytes);
+        return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    function buildReplyRow(d) {
+        const input = T.h("input", {
+            class: "nt-reply-input",
+            type: "text",
+            placeholder: t("noticeReplyPlaceholder"),
+            autocomplete: "off",
+            onkeydown(e) {
+                e.stopPropagation();
+                if (e.key === "Escape") d.dismiss();
+                else if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) {
+                    e.preventDefault();
+                    void send();
+                }
+            },
+        });
+        const button = T.h(
+            "button",
+            {
+                class: "nt-reply-send",
+                type: "button",
+                "aria-label": t("send"),
+                "data-tip": t("send"),
+            },
+            [T.icon("send", "icon-sm")],
+        );
+        let busy = false;
+        async function send() {
+            const text = input.value.trim();
+            if (!text || busy) return;
+            busy = true;
+            button.disabled = true;
+            input.disabled = true;
+            try {
+                await T.api.sendMessage(d.conversationId, text, [], newClientId());
+                input.value = "";
+                d.dismiss();
+            } catch (err) {
+                busy = false;
+                button.disabled = false;
+                input.disabled = false;
+                T.toast.show("error", T.api.errorText(err, t("sendFailed")));
+                input.focus();
+            }
+        }
+        button.addEventListener("click", send);
+        return T.h("div", { class: "nt-reply" }, [input, button]);
     }
 
     function alert(opt) {
@@ -213,6 +270,8 @@
             id,
             title: opt.title || "tabyBot",
             text,
+            conversationId: opt.conversationId || null,
+            reply: Boolean(opt.conversationId && state.chatByUuid(opt.conversationId)),
             actions: (opt.actions || []).map((a) => ({
                 label: a.label,
                 run() {
@@ -251,18 +310,18 @@
                 }),
             ),
         ];
+        const alertChildren = [
+            T.h("div", { class: "nt-alert-body" }, [
+                T.h("h2", { id: "ntTitle", class: "nt-alert-title", text: d.title }),
+                T.md.render(d.text, { extraClass: "nt-alert-text", highlight: false }),
+            ]),
+        ];
+        if (d.reply && d.conversationId) alertChildren.push(buildReplyRow(d));
+        alertChildren.push(T.h("div", { class: `nt-alert-btns${buttons.length > 2 ? " stack" : ""}` }, buttons));
         const el = T.h(
             "div",
             { class: "nt-modal", role: "alertdialog", "aria-modal": "true", "aria-labelledby": "ntTitle", "aria-describedby": "ntText" },
-            [
-                T.h("div", { class: "nt-alert" }, [
-                    T.h("div", { class: "nt-alert-body" }, [
-                        T.h("h2", { id: "ntTitle", class: "nt-alert-title", text: d.title }),
-                        T.md.render(d.text, { extraClass: "nt-alert-text", highlight: false }),
-                    ]),
-                    T.h("div", { class: `nt-alert-btns${buttons.length > 2 ? " stack" : ""}` }, buttons),
-                ]),
-            ],
+            [T.h("div", { class: "nt-alert" }, alertChildren)],
         );
         el.querySelector(".nt-alert-text").id = "ntText";
         el.addEventListener("keydown", (e) => {

@@ -17,6 +17,7 @@ const KEYS = [
     "group_member_failed",
     "group_capped",
     "group_member_left",
+    "push_reply",
 ];
 
 // ── t ───────────────────────────────────────────────────

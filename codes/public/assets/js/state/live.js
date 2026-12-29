@@ -186,6 +186,7 @@
                     isParts,
                     imageUrl: m.imageUrl || null,
                     attachments: m.attachments || null,
+                    replyTo: m.replyTo && typeof m.replyTo === "object" ? m.replyTo : null,
                     hideTime: m.hideTime === true,
                 };
                 if (m.role === "ask") {
@@ -240,11 +241,25 @@
             id: p.id,
             text: String(p.text ?? ""),
             attachments: Array.isArray(p.attachments) ? p.attachments : [],
+            replyTo: p.replyTo && typeof p.replyTo === "object" ? p.replyTo : null,
             at: p.at || null,
             sent: true,
             server: true,
             delivered: p.delivered === true,
         };
+    }
+
+    function sameReply(a, b) {
+        return JSON.stringify(a || null) === JSON.stringify(b || null);
+    }
+
+    function samePending(cur, item) {
+        return (
+            cur.text === item.text &&
+            cur.delivered === item.delivered &&
+            sameAttachments(cur.attachments, item.attachments) &&
+            sameReply(cur.replyTo, item.replyTo)
+        );
     }
 
     function findOptimisticTwin(c, item) {
@@ -255,6 +270,7 @@
                 if (p.server || p.id === item.id) return false;
                 if (String(p.text || "") !== item.text) return false;
                 if ((p.attachments?.length || 0) !== (item.attachments?.length || 0)) return false;
+                if (!sameReply(p.replyTo || null, item.replyTo || null)) return false;
                 const sentAt = Date.parse(p.at || "");
                 return !Number.isFinite(at) || !Number.isFinite(sentAt) || Math.abs(at - sentAt) < 5000;
             }) || null
@@ -284,9 +300,7 @@
                 cur.id = item.id;
                 changed = true;
             }
-            if (cur.text !== item.text || cur.delivered !== item.delivered || !sameAttachments(cur.attachments, item.attachments)) {
-                changed = true;
-            }
+            if (!samePending(cur, item)) changed = true;
             Object.assign(cur, item);
             next.push(cur);
         }

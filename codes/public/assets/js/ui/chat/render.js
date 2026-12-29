@@ -115,6 +115,14 @@
         return speaker && !(prev && prev.m.role !== "user" && prev.m.role !== "notice" && prev.turn.speaker === speaker) ? speaker : null;
     }
 
+    function setRowMeta(el, f, i) {
+        if (f.m.role !== "user" && f.m.role !== "notice" && f.turn.speaker) el.dataset.speaker = f.turn.speaker;
+        el.dataset.midx = String(i);
+        el.dataset.t = String(f.t + drawnBase);
+        el.dataset.m = String(f.mi);
+        if (f.m.id) el.dataset.msgId = String(f.m.id);
+    }
+
     function buildRows(from, to) {
         const { visible, lastOfTurn } = drawn;
         const frag = document.createDocumentFragment();
@@ -138,7 +146,7 @@
                 el = T.h("div", { class: "msg-row assistant ask-row" }, [stack]);
             } else if (f.m.role === "user") {
                 const text = f.m.content || (f.m.isParts && !f.m.attachments?.length && !f.m.imageUrl ? t("imagePlaceholder") : "");
-                el = C.buildUserMessage(text, f.m.imageUrl, false, f.m.attachments, msgAt);
+                el = C.buildUserMessage(text, f.m.imageUrl, false, f.m.attachments, msgAt, f.m.replyTo);
             } else {
                 el = C.buildAssistant(f.m.content || "", {
                     verification: lastOfTurn.get(f.turn) === i ? f.turn.verification : null,
@@ -148,10 +156,7 @@
                     speakerName: f.turn.speakerName,
                 });
             }
-            if (f.m.role !== "user" && f.m.role !== "notice" && f.turn.speaker) el.dataset.speaker = f.turn.speaker;
-            el.dataset.midx = String(i);
-            el.dataset.t = String(f.t + drawnBase);
-            el.dataset.m = String(f.mi);
+            setRowMeta(el, f, i);
             frag.append(el);
             C.watchBubble(el.querySelector(".bubble"));
         }
@@ -437,8 +442,9 @@
     }
 
     function buildPendingRow(p) {
-        const el = C.buildUserMessage(p.text, null, !p.sent, p.attachments, p.at);
+        const el = C.buildUserMessage(p.text, null, !p.sent, p.attachments, p.at, p.replyTo);
         el.dataset.pending = p.id;
+        el.dataset.msgId = String(p.id);
         if (p.sent && !p.delivered) {
             el.classList.add("pending-queued");
             el.querySelector(".msg-user-stack")?.append(buildPendingStatus(p));
@@ -465,7 +471,7 @@
             return;
         }
         T.state.applyPendingChanged({ conversationId: convId, action: "cancel", id });
-        T.composer.startEdit({ conversationId: convId, id, text: p.text, attachments: p.attachments || [] });
+        T.composer.startEdit({ conversationId: convId, id, text: p.text, attachments: p.attachments || [], replyTo: p.replyTo || null });
     }
 
     async function cancelPending(id) {
@@ -492,6 +498,7 @@
     async function submitMessage(payload) {
         const text = (payload?.text ? String(payload.text) : "").trim();
         const atts = payload?.attachments || [];
+        const replyTo = payload?.replyTo && typeof payload.replyTo === "object" ? payload.replyTo : null;
         if (!text && !atts.length) return false;
 
         const convId = currentThreadId();
@@ -502,7 +509,14 @@
         const c = state.conv(convId);
         if (c.turnsNewer > 0 && T.state.loadLatestWindow) void T.state.loadLatestWindow(convId);
 
-        const pend = { id: newClientId(), text, attachments: atts, at: new Date().toISOString(), sent: false };
+        const pend = {
+            id: newClientId(),
+            text,
+            attachments: atts,
+            at: new Date().toISOString(),
+            sent: false,
+            ...(replyTo ? { replyTo } : {}),
+        };
         c.pending.push(pend);
 
         thread.querySelector(".thread-intro")?.remove();
@@ -512,7 +526,7 @@
         C.scrollToBottom(false);
 
         try {
-            const sent = await T.api.sendMessage(convId, text, atts.map((a) => a.id).filter(Boolean), pend.id);
+            const sent = await T.api.sendMessage(convId, text, atts.map((a) => a.id).filter(Boolean), pend.id, replyTo);
             const oldId = pend.id;
             if (sent?.id && String(sent.id) !== pend.id) pend.id = String(sent.id);
             pend.sent = true;

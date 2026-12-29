@@ -366,6 +366,7 @@
         return {
             q: p.get("q") || "",
             m: p.get("m") != null && !Number.isNaN(Number(p.get("m"))) ? Number(p.get("m")) : null,
+            reply: p.get("reply") === "1",
         };
     }
 
@@ -374,8 +375,10 @@
         const params = new URLSearchParams(location.search);
         params.delete("q");
         params.delete("m");
+        params.delete("reply");
         const query = params.toString();
         T.util.replaceUrl(location.pathname + (query ? `?${query}` : "") + location.hash);
+        if (p.reply) T.composer.focus?.();
     }
 
     function adoptLegacySettingsPath() {

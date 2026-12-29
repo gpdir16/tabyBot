@@ -72,8 +72,8 @@ function consumeCancelledPending(messageId) {
 function prepareTurnOrigin(sessionKey, messageId, userText, displayText) {
     if (consumeCancelledPending(messageId)) return { cancelled: true };
     const pending = findPendingUserTurn(sessionKey, messageId);
-    if (!pending) return { userText, displayText };
-    return { userText: String(pending.content ?? "").trim(), displayText: null };
+    if (!pending) return { userText, displayText, replyTo: null };
+    return { userText: String(pending.content ?? "").trim(), displayText: null, replyTo: pending.replyTo || null };
 }
 
 function skipCancelledOrigin({ session, sessionKey, agentId }) {
@@ -228,6 +228,7 @@ export async function runTurn({
     userText,
     displayText = null,
     attachments = [],
+    replyTo = null,
     messageId = null,
     messageAt = null,
     recovery = false,
@@ -248,6 +249,7 @@ export async function runTurn({
         }
         userText = origin.userText;
         displayText = origin.displayText;
+        if (origin.replyTo) replyTo = origin.replyTo;
         session.markDelivered([messageId]);
         emit({ type: "pending_delivered", conversationId: sessionKey, ids: [messageId] });
     }
@@ -279,7 +281,7 @@ export async function runTurn({
                 silenceHint,
                 todoId,
                 attachments: appendToRecovery ? [] : attachments,
-                userMessageMeta: appendToRecovery || !messageId ? null : { id: messageId, at: messageAt },
+                userMessageMeta: appendToRecovery || !messageId ? null : { id: messageId, at: messageAt, replyTo },
                 onStatusPhase: (phase, detail) => status(phase, detail),
                 onToolProgress: (event) => emit({ type: "tool_progress", conversationId: sessionKey, ...event, automated: automated || undefined }),
                 automated: automated || false,
@@ -415,6 +417,7 @@ function startUserTurn({ sessionKey, agentId, messages }) {
                 userText: first.text,
                 displayText: first.text,
                 attachments: first.attachments || [],
+                replyTo: first.replyTo || null,
                 messageId: first.id,
                 messageAt: first.at,
             }),
@@ -432,9 +435,15 @@ function startUserTurn({ sessionKey, agentId, messages }) {
     for (const message of rest) enqueueAgentMessage(sessionKey, message);
 }
 
-export function dispatchMessage({ sessionKey, agentId, id = null, userText, attachments = [] }) {
+export function dispatchMessage({ sessionKey, agentId, id = null, userText, attachments = [], replyTo = null }) {
     markUserActivity();
-    const message = { id: id || newMessageId(), text: String(userText || "").trim(), attachments, at: new Date().toISOString() };
+    const message = {
+        id: id || newMessageId(),
+        text: String(userText || "").trim(),
+        attachments,
+        at: new Date().toISOString(),
+        ...(replyTo ? { replyTo } : {}),
+    };
     try {
         if (!appendPendingUserTurn(sessionKey, message)) return { id: message.id, duplicate: true };
     } catch (err) {
@@ -511,7 +520,13 @@ export function editPendingMessage({ sessionKey, messageId, text }) {
         conversationId: sessionKey,
         action: "edit",
         id: messageId,
-        message: { id: messageId, text: next, attachments, at: state.message.at || null },
+        message: {
+            id: messageId,
+            text: next,
+            attachments,
+            at: state.message.at || null,
+            ...(state.message.replyTo ? { replyTo: state.message.replyTo } : {}),
+        },
     });
     emit({ type: "conversations_changed" });
     return { ok: true, id: messageId };

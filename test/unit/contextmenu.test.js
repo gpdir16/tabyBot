@@ -203,10 +203,53 @@ test("불변 조건: 메시지 본문의 문맥 메뉴는 데스크톱에서 유
     row.append(bubble);
     const spec = C.resolve(md, false);
     assert.deepEqual(
-        spec.items.map((it) => it.label),
-        ["copyMessage", "selectText"],
+        spec.items.map((it) => it.label || (it.sep ? "sep" : "")),
+        ["reply", "sep", "copyMessage", "selectText"],
     );
     assert.equal(spec.source, bubble);
+});
+
+test("불변 조건: 여러 버블 중 상호작용한 버블을 답장 대상으로 삼는다", () => {
+    reset();
+    let picked = null;
+    T.composer = {
+        startReply(reply) {
+            picked = reply;
+        },
+    };
+    const row = new FakeElement("div", { className: "msg-row assistant" });
+    const first = new FakeElement("div", { className: "bubble" });
+    const firstText = new FakeElement("div", { className: "md" });
+    firstText.textContent = "첫째";
+    first.append(firstText);
+    const second = new FakeElement("div", { className: "bubble" });
+    const secondText = new FakeElement("div", { className: "md" });
+    secondText.textContent = "둘째";
+    second.append(secondText);
+    row.append(first, second);
+    const spec = C.resolve(secondText, false);
+    spec.items.find((it) => it.label === "reply").onSelect();
+    assert.equal(picked.text, "둘째");
+    assert.equal(picked.role, "assistant");
+});
+
+test("반례: 본문이 없는 첨부 메시지도 답장 대상이 된다", () => {
+    reset();
+    let picked = null;
+    T.composer = {
+        startReply(reply) {
+            picked = reply;
+        },
+    };
+    const row = new FakeElement("div", { className: "msg-row user" });
+    const bubble = new FakeElement("div", { className: "bubble" });
+    const atts = new FakeElement("div", { className: "msg-atts" });
+    bubble.append(atts);
+    row.append(bubble);
+    const spec = C.resolve(atts, false);
+    spec.items.find((it) => it.label === "reply").onSelect();
+    assert.equal(picked.role, "user");
+    assert.equal(picked.text, "imagePlaceholder");
 });
 
 test("불변 조건: 데스크톱 우클릭에 사용자 메뉴가 없으면 브라우저 메뉴를 막지 않는다", () => {

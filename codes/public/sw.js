@@ -314,12 +314,14 @@ self.addEventListener("push", (event) => {
             // 페이로드 없음
         }
     }
+    const actions = Array.isArray(data.actions) ? data.actions.filter((action) => action?.action && action?.title) : [];
     event.waitUntil(
         self.registration.showNotification(data.title || "tabyBot", {
             body: data.body || "",
             tag: data.tag || "tabybot",
             icon: "/assets/icons/icon-192.png",
             badge: "/assets/icons/icon-192.png",
+            actions,
             data: { url: data.url || "/" },
         }),
     );
@@ -352,18 +354,20 @@ self.addEventListener("message", (event) => {
 self.addEventListener("notificationclick", (event) => {
     event.notification.close();
     const target = event.notification.data?.url || "/";
+    const focusComposer = event.action === "reply";
     event.waitUntil(
         self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
             const existing = list.find((c) => "focus" in c);
             if (existing) {
                 try {
-                    existing.postMessage({ type: "sw-navigate", url: target });
+                    existing.postMessage({ type: "sw-navigate", url: target, focusComposer });
                 } catch {
                     // 캐시와 메시지 전달은 최선 시도라 실패해도 동작에는 영향이 없다
                 }
                 return existing.focus();
             }
-            const url = appToken ? `${target + (target.includes("?") ? "&" : "?")}token=${encodeURIComponent(appToken)}` : target;
+            const routed = focusComposer ? `${target + (target.includes("?") ? "&" : "?")}reply=1` : target;
+            const url = appToken ? `${routed + (routed.includes("?") ? "&" : "?")}token=${encodeURIComponent(appToken)}` : routed;
             if (self.clients.openWindow) return self.clients.openWindow(url);
         }),
     );

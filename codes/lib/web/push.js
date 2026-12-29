@@ -4,6 +4,8 @@ import { readJsonFile, writeJsonAtomic } from "../atomic-file.js";
 import { getConversationMeta } from "./conversations.js";
 import { getAgent, getAgentByUuid } from "../agents-store.js";
 import { getGroup } from "../groups-store.js";
+import { loadUserConfig } from "../config-loader.js";
+import { t as translate } from "../i18n.js";
 
 const PUSH_FILE = WEB_PUSH_PATH;
 const FOREGROUND_TTL_MS = 45_000;
@@ -168,6 +170,11 @@ function convUrl(id) {
     return id ? `/a/${id}` : "/";
 }
 
+function replyActions() {
+    const lang = loadUserConfig().language || "en";
+    return [{ action: "reply", title: translate("push_reply", lang) }];
+}
+
 function payloadFor(event) {
     if (!event || typeof event !== "object") return null;
     if (event.type === "notice") {
@@ -180,12 +187,19 @@ function payloadFor(event) {
             body: String(event.question || "").slice(0, 180),
             tag: `ask-${event.askId || ""}`,
             url: convUrl(event.conversationId),
+            ...(event.conversationId ? { actions: replyActions() } : {}),
         };
     }
     if (event.type === "say") {
         const body = String(event.text || "").trim();
         if (!body || !event.conversationId) return null;
-        return { title: eventTitle(event), body: body.slice(0, 180), tag: `turn-${event.conversationId}`, url: convUrl(event.conversationId) };
+        return {
+            title: eventTitle(event),
+            body: body.slice(0, 180),
+            tag: `turn-${event.conversationId}`,
+            url: convUrl(event.conversationId),
+            actions: replyActions(),
+        };
     }
     if (event.type === "turn_done") {
         if (event.stopped || event.silent) return null;
@@ -196,6 +210,7 @@ function payloadFor(event) {
             body: body.slice(0, 180),
             tag: `turn-${event.conversationId || ""}`,
             url: convUrl(event.conversationId),
+            ...(event.conversationId ? { actions: replyActions() } : {}),
         };
     }
     if (event.type === "todo_due") {

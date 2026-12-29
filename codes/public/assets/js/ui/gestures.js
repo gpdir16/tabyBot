@@ -10,6 +10,8 @@
     const COMMIT_RATIO = 0.33;
     const FLICK_PX_MS = 0.5;
     const FLICK_MIN_PX = 30;
+    const MESSAGE_COMMIT_PX = 48;
+    const MESSAGE_FLICK_MIN_PX = 24;
     const PARALLAX_PCT = 30;
     const SETTLE_MS = 420;
     const SETTLE_EASE = "cubic-bezier(0.32, 0.72, 0, 1)";
@@ -54,8 +56,28 @@
         requestAnimationFrame(() => document.body.classList.remove("mobile-route-sync"));
     }
 
+    function inMainDragArea(target) {
+        return mainEl.contains(target) && !target.closest?.(OWN_DRAG) && !scrollsX(target, mainEl);
+    }
+
+    function swipeReplyAt(cur, dx) {
+        if (dx >= 0 || !inMainDragArea(cur.target)) return false;
+        const row = cur.target.closest?.(".msg-row");
+        if (!row || !T.chatCtx?.replySwipeStart?.(row, cur.target)) return false;
+        cur.row = row;
+        return true;
+    }
+
+    function chatOpenMode(cur, dx) {
+        if (dx < 0) return swipeReplyAt(cur, dx) ? "message" : null;
+        if (dx <= 0) return null;
+        if (cur.edge === "left") return "back";
+        return inMainDragArea(cur.target) ? "back" : null;
+    }
+
     function pickMode(cur, dx) {
-        if (!isMobile() || blocked()) return null;
+        if (blocked()) return null;
+        if (!isMobile()) return swipeReplyAt(cur, dx) ? "message" : null;
         const layer = T.windows?.gesture;
         if (layer?.canPop() && layer.host()?.contains(cur.target)) {
             if (dx <= 0) return null;
@@ -63,13 +85,7 @@
             cur.api = layer;
             return "panel";
         }
-        if (chatOpen()) {
-            if (dx <= 0) return null;
-            const back = "back";
-            if (cur.edge === "left") return back;
-            if (!mainEl.contains(cur.target) || cur.target.closest?.(OWN_DRAG) || scrollsX(cur.target, mainEl)) return null;
-            return back;
-        }
+        if (chatOpen()) return chatOpenMode(cur, dx);
         if (dx < 0 && cur.edge === "right" && forwardPath) return "forward";
         return null;
     }
@@ -77,6 +93,10 @@
     function begin(cur) {
         clearTimeout(settleTimer);
         document.body.classList.remove("gest-settle");
+        if (cur.mode === "message") {
+            T.tooltip?.hide?.();
+            return;
+        }
         document.body.classList.add("gest-drag");
         if (cur.mode === "panel") cur.views = cur.api.begin();
         if (cur.mode === "forward") {
@@ -90,6 +110,10 @@
 
     function update(cur, dx) {
         cur.dx = dx;
+        if (cur.mode === "message") {
+            T.chatCtx?.replySwipeMove?.(cur.row, dx);
+            return;
+        }
         if (cur.mode === "panel") {
             const x = Math.max(0, dx);
             setViews(cur.views, x, -PARALLAX_PCT * (1 - x / cur.w), false);
@@ -105,6 +129,12 @@
     function finish(cur, e) {
         const dist = Math.abs(cur.dx);
         const speed = dist / Math.max(1, e.timeStamp - cur.at);
+        if (cur.mode === "message") {
+            const pull = -cur.dx;
+            const commit = e.type === "touchend" && pull > 0 && (pull > MESSAGE_COMMIT_PX || (speed > FLICK_PX_MS && pull > MESSAGE_FLICK_MIN_PX));
+            T.chatCtx?.replySwipeEnd?.(cur.row, commit);
+            return;
+        }
         const moved = cur.mode === "forward" ? cur.dx < 0 : cur.dx > 0;
         const commit = e.type === "touchend" && moved && (dist > cur.w * COMMIT_RATIO || (speed > FLICK_PX_MS && dist > FLICK_MIN_PX));
         if (cur.mode === "panel") {
@@ -161,9 +191,11 @@
                     settleDone();
                 }
                 if (e.touches.length !== 1) {
+                    if (g?.mode === "message") T.chatCtx?.replySwipeEnd?.(g.row, false);
                     g = null;
                     return;
                 }
+                if (g?.mode === "message") T.chatCtx?.replySwipeEnd?.(g.row, false);
                 const t = e.touches[0];
                 const w = window.innerWidth;
                 const edge = t.clientX < EDGE_PX ? "left" : t.clientX > w - EDGE_PX ? "right" : null;
@@ -223,6 +255,7 @@
     function cancel() {
         clearTimeout(settleTimer);
         settleDone = null;
+        if (g?.mode === "message") T.chatCtx?.replySwipeEnd?.(g.row, false);
         const views = g?.views;
         g = null;
         for (const el of [views?.top, views?.under, ...document.querySelectorAll(".sp-lifted")]) {

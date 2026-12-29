@@ -55,10 +55,25 @@ function formatMessageStamp(at, timeZone = defaultTimeZone()) {
     }
 }
 
+function replyContextLine(replyTo) {
+    if (!replyTo || typeof replyTo !== "object") return "";
+    const text = String(replyTo.text ?? "")
+        .replace(/\s+/g, " ")
+        .trim();
+    if (!text) return "";
+    const name =
+        String(replyTo.name ?? "")
+            .replace(/\s+/g, " ")
+            .trim() || (replyTo.role === "assistant" ? "assistant" : "user");
+    return `[Replying to ${name}: ${text}]`;
+}
+
 function userMessageHeader(m) {
     const lines = [];
     const stamp = formatMessageStamp(m.at);
     if (stamp) lines.push(stamp);
+    const reply = replyContextLine(m.replyTo);
+    if (reply) lines.push(reply);
     for (const file of Array.isArray(m.attachments) ? m.attachments : []) {
         if (file?.id) lines.push(`[attached file: ${file.name || "file"} (${file.mime || "file"}) id=${file.id}]`);
         else if (file?.name) lines.push(`[attached file: ${file.name} (${file.mime || "file"})]`);
@@ -109,6 +124,7 @@ export function sanitizeMessagesForApi(messages) {
         delete out.id;
         delete out.queued;
         delete out.attachments;
+        delete out.replyTo;
         delete out.stateUpdate;
 
         if (typeof out.content === "string") {

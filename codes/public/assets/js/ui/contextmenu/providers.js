@@ -5,6 +5,14 @@
     const C = T.ctxCtx;
     const t = (k, v) => T.i18n.t(k, v);
 
+    function hasClass(el, name) {
+        return el.classList
+            ? el.classList.contains(name)
+            : String(el.className || "")
+                  .split(/\s+/)
+                  .includes(name);
+    }
+
     function editableEl(target) {
         const el = target?.closest?.(C.EDITABLE);
         if (!el || el.disabled) return null;
@@ -126,22 +134,60 @@
         C.selectingRow = null;
     }
 
+    function rowPlain(row, target) {
+        const bubble = target?.closest?.(".bubble");
+        const scope = bubble?.closest?.(".msg-row") === row ? bubble : row;
+        const textEl = scope.querySelector(".bubble-text, .md");
+        const plain = textEl?.cloneNode(true);
+        for (const n of plain?.querySelectorAll(".codeblock-head, .msg-time") ?? []) n.remove();
+        return { textEl, text: String(plain?.textContent || "") };
+    }
+
+    function replyTarget(row, target) {
+        const space = T.spaces?.space?.();
+        if (hasClass(row, "ask-row") || (space && space !== "chat")) return null;
+        const text = rowPlain(row, target).text.trim();
+        const file = text ? "" : row.querySelector(".file-attachment .file-name")?.textContent?.trim() || "";
+        const hasMedia = Boolean(text || file || row.querySelector("img, .msg-atts, .thumb, .file-attachment"));
+        if (!hasMedia) return null;
+        const excerpt = text || file || t("imagePlaceholder");
+        const role = hasClass(row, "user") ? "user" : "assistant";
+        const speaker = role === "assistant" ? row.dataset?.speaker || null : null;
+        const chat = T.state?.currentChat?.();
+        const name =
+            role === "assistant"
+                ? T.state?.botByUuid?.(speaker)?.name ||
+                  row.querySelector(".msg-speaker-name")?.textContent?.trim() ||
+                  (chat?.isGroup ? t("assistant") : chat?.name) ||
+                  ""
+                : "";
+        const id = row.dataset?.msgId || null;
+        return {
+            ...(id ? { id } : {}),
+            role,
+            ...(name ? { name } : {}),
+            ...(speaker ? { speaker } : {}),
+            text: excerpt.slice(0, 500),
+        };
+    }
+
     function messageSpec(target) {
         const row = target?.closest?.(".msg-row");
         if (!row) return null;
         const items = [];
+        const reply = replyTarget(row, target);
+        if (reply) items.push({ label: t("reply"), icon: "reply", onSelect: () => T.composer?.startReply?.(reply) });
         const link = target.closest("a[href]");
         if (link?.href && link.getAttribute("href") !== "#") {
+            if (items.length) items.push({ sep: true });
             items.push({ label: t("copyLink"), icon: "copy", onSelect: () => void T.copyText(link.href) });
         }
         const img = target.closest("img");
         if (img && (img.closest(".md") || img.classList.contains("thumb"))) {
+            if (items.length) items.push({ sep: true });
             items.push({ label: t("openImage"), icon: "eye", onSelect: () => openImage(img) });
         }
-        const textEl = row.querySelector(".bubble-text, .md");
-        const plain = textEl?.cloneNode(true);
-        for (const n of plain?.querySelectorAll(".codeblock-head, .msg-time") ?? []) n.remove();
-        const text = String(plain?.textContent || "");
+        const { textEl, text } = rowPlain(row, target);
         if (text.trim()) {
             if (items.length) items.push({ sep: true });
             items.push({ label: t("copyMessage"), icon: "copy", onSelect: () => void T.copyText(text) });
@@ -193,5 +239,6 @@
     }
 
     C.endTextSelection = endTextSelection;
+    C.replyTarget = replyTarget;
     C.resolve = resolve;
 })(window.Taby);
