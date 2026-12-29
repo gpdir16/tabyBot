@@ -266,6 +266,16 @@
             <symbol id="i-chevron-left" viewBox="0 0 24 24">
                 <path d="M14.5 5.5L8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
             </symbol>
+            <symbol id="i-backspace" viewBox="0 0 24 24">
+                <path
+                    d="M9 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6-7 6-7z"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linejoin="round"
+                />
+                <path d="M11.5 9.5l5 5M16.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+            </symbol>
             <symbol id="i-chevron" viewBox="0 0 24 24">
                 <path d="M6 9.5l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
             </symbol>
@@ -587,6 +597,9 @@
             </div>
         </div>
         <div id="overlayRoot"></div>
+        <div id="appLoading" class="app-loading" hidden aria-hidden="true">
+            <div class="app-spinner"></div>
+        </div>
         <div id="toasts" role="status" aria-live="polite"></div>
 
         <!-- Chrome은 file://에서 ES module을 CORS로 막는다. 전역 Taby를 공유하는 클래식 스크립트로 로드하며 순서가 의존 관계를 정의한다. -->
@@ -596,6 +609,9 @@
         <script src="assets/js/i18n/ko.js"></script>
         <script src="assets/js/i18n/ja.js"></script>
         <script src="assets/js/i18n/index.js"></script>
+        <script src="assets/js/ui/pin-pad.js"></script>
+        <script src="assets/js/secure-crypto.js"></script>
+        <script src="assets/js/secure-storage.js"></script>
         <script src="assets/js/state/store.js"></script>
         <script src="assets/js/state/turn-pages.js"></script>
         <script src="assets/js/state/live.js"></script>
@@ -636,9 +652,11 @@
         <script src="assets/js/ui/settings/layout.js"></script>
         <script src="assets/js/ui/settings/migration.js"></script>
         <script src="assets/js/ui/settings/general.js"></script>
+        <script src="assets/js/ui/settings/local.js"></script>
         <script src="assets/js/ui/settings/generation.js"></script>
         <script src="assets/js/ui/settings/storage.js"></script>
         <script src="assets/js/ui/settings/account.js"></script>
+        <script src="assets/js/ui/settings/applock.js"></script>
         <script src="assets/js/ui/settings/twofactor.js"></script>
         <script src="assets/js/ui/settings/provider.js"></script>
         <script src="assets/js/ui/settings/models.js"></script>

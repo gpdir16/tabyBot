@@ -17,12 +17,20 @@
 
     let snapTimer = 0;
 
-    function writeSnapshot() {
+    function putSnapshot(key, value, sync) {
+        if (sync || !T.secureStorage?.setItemAsync) {
+            localStorage.setItem(key, value);
+            return;
+        }
+        void T.secureStorage.setItemAsync(key, value);
+    }
+
+    function writeSnapshot(sync = false) {
         snapTimer = 0;
         if (C.state.offline || !C.state.bootstrap) return;
         if (C.state.account?.hasAccount && !T.api.getToken()) return;
         try {
-            localStorage.setItem(
+            putSnapshot(
                 SNAP_KEY,
                 JSON.stringify({
                     bootstrap: C.state.bootstrap,
@@ -33,6 +41,7 @@
                     conversations: C.state.conversations,
                     todos: { items: C.state.todos, suggestions: C.state.todoSuggestions },
                 }),
+                sync,
             );
             const conversations = {};
             const ids = C.state.currentId ? [C.state.currentId, ...C.state.convs.keys()] : [...C.state.convs.keys()];
@@ -52,7 +61,7 @@
                 conversations[id] = entry;
                 chars += size;
             }
-            if (Object.keys(conversations).length) localStorage.setItem(SNAP_TURNS_KEY, JSON.stringify({ version: 3, conversations }));
+            if (Object.keys(conversations).length) putSnapshot(SNAP_TURNS_KEY, JSON.stringify({ version: 3, conversations }), sync);
             else if (!skippedOldWindow) localStorage.removeItem(SNAP_TURNS_KEY);
             localStorage.removeItem(SNAP_TURNS_OLD_KEY);
             localStorage.removeItem("tabybot.snapshot.turns.v1");
@@ -146,7 +155,7 @@
     window.addEventListener("pagehide", () => {
         if (snapTimer) {
             clearTimeout(snapTimer);
-            writeSnapshot();
+            writeSnapshot(true);
         }
     });
 

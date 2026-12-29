@@ -7,12 +7,15 @@
 
     const NAV = [
         [
+            { id: "local", label: "localSettings", icon: "monitor", color: "#8e8e93" },
+            { id: "notices", label: "notices", icon: "bell", color: "#ff453a" },
+        ],
+        [
             { id: "general", label: "general", icon: "settings", color: "#8e8e93" },
             { id: "migration", label: "migrationTab", icon: "workspace", color: "#ff9f0a" },
             { id: "generation", label: "generationPolicy", icon: "text-select", color: "#5e5ce6" },
             { id: "storage", label: "storageTab", icon: "disk", color: "#32ade6" },
             { id: "folders", label: "folders", icon: "folder", color: "#0a84ff" },
-            { id: "notices", label: "notices", icon: "bell", color: "#ff453a" },
         ],
         [
             { id: "model", label: "modelsTab", icon: "cpu", color: "#bf5af2" },

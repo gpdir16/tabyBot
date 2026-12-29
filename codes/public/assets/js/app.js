@@ -53,6 +53,16 @@
             return null;
         }
     }
+
+    function showLoading() {
+        const el = document.getElementById("appLoading");
+        if (el) el.hidden = false;
+    }
+
+    function hideLoading() {
+        const el = document.getElementById("appLoading");
+        if (el) el.hidden = true;
+    }
     function syncKeyboardBackground(atY) {
         const root = document.documentElement;
         if (!document.body.classList.contains("kb-open")) {
@@ -307,6 +317,7 @@
     function handleUnauthorized() {
         if (authPromptOpen) return;
         authPromptOpen = true;
+        hideLoading();
         T.onboarding.showAuth("login", () => {
             authPromptOpen = false;
             boot();
@@ -336,6 +347,7 @@
     }
 
     function enterOffline(err) {
+        hideLoading();
         state.state.offline = true;
         state.setConn("disconnected");
         T.i18n.init(state.state.bootstrap?.language || null);
@@ -416,6 +428,7 @@
         if (!acct) return false;
         state.state.account = acct;
         if (!acct.hasAccount && !T.onboarding.setupSkipped()) {
+            hideLoading();
             T.onboarding.showAuth("setup", () => boot());
             return true;
         }
@@ -480,6 +493,7 @@
         if (token !== bootToken) return true;
         T.migrationNotice?.apply?.(migration);
         if (!migration?.needsMigration || !Array.isArray(migration.system) || !migration.system.length) return false;
+        hideLoading();
         T.onboarding.showMigration(migration);
         return true;
     }
@@ -513,7 +527,7 @@
             const [acctR, bsR, settingsR, agentsR, convsR, todosR] = await fetchBootData();
             if (token !== bootToken) return;
             if (showAccountGate(acctR)) return;
-            const bs = applyBootData(bsR, settingsR, agentsR, convsR, todosR);
+            applyBootData(bsR, settingsR, agentsR, convsR, todosR);
 
             booted = true;
             void T.sidebar.hydrate?.();
@@ -526,9 +540,9 @@
             T.events.connect({ fresh: true });
             prefetchThreads();
             T.notices?.refresh();
+            hideLoading();
 
-            if (bs.configured === false && !T.settingsUI.isOpen() && !T.onboarding.isSkipped()) T.onboarding.wizard();
-            else T.notifications?.offerInstallGuide?.();
+            showPostBootNotice();
         } catch (e) {
             if (token !== bootToken) return;
             if (e instanceof T.api.ApiError && e.status === 401) {
@@ -537,6 +551,13 @@
             }
             enterOffline(e);
         }
+    }
+
+    function showPostBootNotice() {
+        const bs = state.state.bootstrap;
+        if (!bs) return;
+        if (bs.configured === false && !T.settingsUI.isOpen() && !T.onboarding.isSkipped()) T.onboarding.wizard();
+        else T.notifications?.offerInstallGuide?.();
     }
 
     async function showRoute(pathBot, token) {
@@ -625,28 +646,67 @@
     });
 
     /* ── 시작 ───────────────────────────────────────────────── */
-    initViewportHeight();
-    initComposerHeight();
-    initTouchGuard();
-    applyTheme(storedTheme() || "dark");
-    T.i18n.init(null);
-    T.i18n.applyStatic();
+    function startApp() {
+        initViewportHeight();
+        initComposerHeight();
+        initTouchGuard();
+        applyTheme(storedTheme() || "dark");
+        T.i18n.init(null);
+        T.i18n.applyStatic();
 
-    T.spaces?.init?.();
-    T.sidebar.init();
-    T.ctxmenu?.init?.();
-    T.gestures?.init?.();
-    T.tooltip.init();
-    T.chat.init();
-    T.composer.init();
-    T.settingsUI.init();
-    T.todosUI?.init?.();
-    T.notices?.init?.();
-    T.computerUI?.init?.();
-    T.search?.init?.();
-    if (T.notifications) T.notifications.init();
+        T.spaces?.init?.();
+        T.sidebar.init();
+        T.ctxmenu?.init?.();
+        T.gestures?.init?.();
+        T.tooltip.init();
+        T.chat.init();
+        T.composer.init();
+        T.settingsUI.init();
+        T.todosUI?.init?.();
+        T.notices?.init?.();
+        T.computerUI?.init?.();
+        T.search?.init?.();
+        if (T.notifications) T.notifications.init();
 
-    boot();
+        if (startedLocked) {
+            showLoading();
+            T.spaces?.prebuildFromPath?.();
+            if (T.spaces?.space?.() === "todos") T.todosUI?.preload?.();
+            else if (T.spaces?.space?.() === "computer") T.computerUI?.preload?.();
+            return;
+        }
+        boot();
+    }
 
-    T.app = { applyTheme, retryBoot: boot, renderRoute, enterChat, openSettings, handleUnauthorized, syncComposerHeight };
+    function reloadLocalPrefs() {
+        applyTheme(storedTheme() || "dark");
+        T.sidebar?.reloadPrefs?.();
+        T.computerUI?.reloadPrefs?.();
+        T.todosUI?.reloadPrefs?.();
+        T.composer?.reloadDraft?.();
+    }
+
+    function storageReadyDone() {
+        reloadLocalPrefs();
+        if (startedLocked) {
+            boot();
+            return;
+        }
+        if (booted) showPostBootNotice();
+    }
+
+    const startedLocked = Boolean(T.secureStorage?.isLocked?.());
+    T.app = {
+        applyTheme,
+        applyStoredTheme: () => applyTheme(storedTheme() || "dark"),
+        retryBoot: boot,
+        renderRoute,
+        enterChat,
+        openSettings,
+        handleUnauthorized,
+        syncComposerHeight,
+    };
+    const storageReady = T.secureStorage?.whenReady?.();
+    startApp();
+    if (storageReady?.then) storageReady.then(storageReadyDone);
 })(window.Taby);

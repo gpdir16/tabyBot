@@ -20,11 +20,13 @@
     let frameRaf = 0;
 
     C.touchMode = "trackpad";
-    try {
-        C.touchMode = localStorage.getItem("cp.touchMode") === "direct" ? "direct" : "trackpad";
-    } catch {
-        // 저장소를 쓸 수 없는 환경(사생활 보호 모드 등)에서는 저장하지 않고 넘어간다
-    }
+    C.loadTouchMode = () => {
+        try {
+            C.touchMode = localStorage.getItem("cp.touchMode") === "direct" ? "direct" : "trackpad";
+        } catch {
+            C.touchMode = "trackpad";
+        }
+    };
 
     const cursor = { x: 640, y: 400 };
 

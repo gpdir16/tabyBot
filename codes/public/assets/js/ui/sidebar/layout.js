@@ -127,6 +127,13 @@
         onMq();
     }
 
+    C.reloadPrefs = () => {
+        const savedW = Number(lsGet(W_KEY));
+        if (savedW >= 240 && savedW <= 460) applyWidth(savedW);
+        const collapsed = lsGet(C_KEY) === "1";
+        C.collapsedState = collapsed;
+        applyCollapsed(collapsed);
+    };
     C.applyCollapsed = applyCollapsed;
     C.lsGet = lsGet;
     C.lsSet = lsSet;

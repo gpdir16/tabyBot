@@ -57,24 +57,6 @@
             ]),
         );
 
-        const curTheme = document.documentElement.dataset.theme === "light" ? "light" : "dark";
-        sec.append(
-            T.h("div", { class: "set-row" }, [
-                T.h("div", { class: "set-label", text: t("theme") }),
-                C.settingSelect(
-                    [
-                        { value: "dark", label: t("dark") },
-                        { value: "light", label: t("light") },
-                    ],
-                    curTheme,
-                    (v) => {
-                        if (T.app) T.app.applyTheme(v);
-                    },
-                    t("theme"),
-                ),
-            ]),
-        );
-
         sec.append(T.h("hr", { class: "divider" }));
 
         sec.append(
@@ -107,15 +89,6 @@
             ]),
         );
         sec.append(T.h("div", { class: "set-desc", text: t("userTodosEnabledDesc") }));
-
-        if (T.notifications?.canInstall() || T.notifications?.canGuideInstall()) {
-            sec.append(
-                C.actionRow(t("installApp"), () => {
-                    if (T.notifications.canInstall()) T.notifications.promptInstall().then(() => win.rebuild());
-                    else T.notifications.showInstallGuide();
-                }),
-            );
-        }
 
         body.append(sec);
     }

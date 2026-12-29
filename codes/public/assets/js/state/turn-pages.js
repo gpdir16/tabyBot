@@ -2,14 +2,33 @@
 ((T) => {
     "use strict";
 
-    const DB_NAME = "tabybot.turn-pages";
+    const DB_NAME = "tabybot.turn-pages.v2";
+    const LEGACY_DB_NAME = "tabybot.turn-pages";
     const STORE = "pages";
     const VERSION = 1;
     const SEP = "\u0001";
+    const DOMAIN = "turn-pages";
     let opening = null;
+    let connection = null;
+    let legacyRemoved = false;
+
+    function secure() {
+        return T.secureStorage;
+    }
+
+    function removeLegacyDb() {
+        if (legacyRemoved) return;
+        legacyRemoved = true;
+        try {
+            indexedDB.deleteDatabase(LEGACY_DB_NAME);
+        } catch {
+            /* 레거시 캐시가 없으면 넘어간다 */
+        }
+    }
 
     function openDb() {
         if (opening) return opening;
+        removeLegacyDb();
         opening = new Promise((resolve) => {
             if (typeof indexedDB === "undefined") {
                 resolve(null);
@@ -26,7 +45,10 @@
                 const db = req.result;
                 if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: "key" });
             };
-            req.onsuccess = () => resolve(req.result);
+            req.onsuccess = () => {
+                connection = req.result;
+                resolve(req.result);
+            };
             req.onerror = () => resolve(null);
             req.onblocked = () => resolve(null);
         });
@@ -37,19 +59,46 @@
         return `${convId}${SEP}${gen}${SEP}${before}`;
     }
 
+    function recordKey(convId, gen, before) {
+        return secure().keyedId(pageKey(convId, gen, before));
+    }
+
+    function recordOwner(convId) {
+        return secure().keyedId(`owner:${convId}`);
+    }
+
+    function recordGen(convId, gen) {
+        return secure().keyedId(`gen:${convId}:${gen}`);
+    }
+
+    function encodeRecord(convId, gen, before, turns, hasOlder, savedAt) {
+        const text = JSON.stringify({ convId, gen, before, turns, hasOlder: hasOlder === true, savedAt });
+        if (secure().encryptTextAsync) return secure().encryptTextAsync(text, DOMAIN);
+        return Promise.resolve(secure().encryptText(text, DOMAIN));
+    }
+
+    async function decodeRecord(blob) {
+        const text = secure().decryptTextAsync ? await secure().decryptTextAsync(blob, DOMAIN) : secure().decryptText(blob, DOMAIN);
+        return JSON.parse(text);
+    }
+
     async function put(convId, gen, page) {
         const db = await openDb();
-        if (!db) return false;
+        if (!db || !secure()?.hasKey()) return false;
+        const before = page.before;
+        let blob;
+        try {
+            blob = await encodeRecord(convId, gen, before, page.turns, page.hasOlder, Date.now());
+        } catch {
+            return false;
+        }
         return new Promise((resolve) => {
             const tx = db.transaction(STORE, "readwrite");
             tx.objectStore(STORE).put({
-                key: pageKey(convId, gen, page.before),
-                convId,
-                gen,
-                before: page.before,
-                turns: page.turns,
-                hasOlder: page.hasOlder === true,
-                savedAt: Date.now(),
+                key: recordKey(convId, gen, before),
+                owner: recordOwner(convId),
+                gen: recordGen(convId, gen),
+                blob,
             });
             tx.oncomplete = () => resolve(true);
             tx.onerror = () => resolve(false);
@@ -59,13 +108,26 @@
 
     async function get(convId, gen, before) {
         const db = await openDb();
-        if (!db) return null;
+        if (!db || !secure()?.hasKey()) return null;
+        const key = recordKey(convId, gen, before);
         return new Promise((resolve) => {
             const tx = db.transaction(STORE, "readonly");
-            const req = tx.objectStore(STORE).get(pageKey(convId, gen, before));
+            const req = tx.objectStore(STORE).get(key);
             req.onsuccess = () => {
-                const v = req.result;
-                resolve(v ? { before: v.before, turns: v.turns || [], hasOlder: v.hasOlder === true } : null);
+                const value = req.result;
+                if (!value?.blob) {
+                    resolve(null);
+                    return;
+                }
+                decodeRecord(value.blob)
+                    .then((data) => {
+                        resolve({
+                            before: data.before,
+                            turns: Array.isArray(data.turns) ? data.turns : [],
+                            hasOlder: data.hasOlder === true,
+                        });
+                    })
+                    .catch(() => resolve(null));
             };
             req.onerror = () => resolve(null);
         });
@@ -73,16 +135,22 @@
 
     async function cleanup(convId, gen) {
         const db = await openDb();
-        if (!db) return;
-        const prefix = `${convId}${SEP}`;
+        if (!db || !secure()?.hasKey()) return;
+        const ownerTag = recordOwner(convId);
+        const genTag = recordGen(convId, gen);
         return new Promise((resolve) => {
             const tx = db.transaction(STORE, "readwrite");
             const store = tx.objectStore(STORE);
-            const req = store.openCursor(IDBKeyRange.bound(prefix, `${prefix}\uffff`));
+            const req = store.openCursor();
             req.onsuccess = () => {
                 const cursor = req.result;
                 if (!cursor) return;
-                if (cursor.value?.gen !== gen) cursor.delete();
+                const value = cursor.value;
+                if (value?.owner === ownerTag) {
+                    if (value.gen !== genTag) cursor.delete();
+                } else if (!value?.owner) {
+                    cursor.delete();
+                }
                 cursor.continue();
             };
             tx.oncomplete = () => resolve(true);
@@ -115,5 +183,15 @@
         });
     }
 
-    T.turnPages = { put, get, cleanup, clearAll, count, key: pageKey };
+    function close() {
+        try {
+            connection?.close();
+        } catch {
+            /* 이미 닫힌 연결은 무시한다 */
+        }
+        connection = null;
+        opening = null;
+    }
+
+    T.turnPages = { put, get, cleanup, clearAll, count, close, key: pageKey };
 })(window.Taby);

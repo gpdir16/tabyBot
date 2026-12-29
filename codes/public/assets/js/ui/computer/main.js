@@ -55,6 +55,8 @@
     function init() {
         C.page = document.getElementById("computerPage");
         if (!C.page) return;
+        C.loadTouchMode?.();
+        T.compFiles?.loadPrefs?.();
     }
 
     T.computerUI = {
@@ -64,5 +66,12 @@
         openFile,
         syncUrl: (mode) => C.writeRoute(mode),
         isOpen: C.isOpen,
+        reloadPrefs: () => {
+            C.loadTouchMode?.();
+            T.compFiles?.loadPrefs?.();
+        },
+        preload: () => {
+            C.build();
+        },
     };
 })(window.Taby);

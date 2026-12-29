@@ -89,6 +89,13 @@
         activate(id, opt || {}, { writeUrl: true, push: !!opt?.push });
     }
 
+    function prebuildFromPath() {
+        const def = defs.find((d) => d.match(location.pathname || "/")) || defs[0];
+        if (!def) return;
+        setActive(def.id);
+        sync();
+    }
+
     function syncFromPath() {
         const def = defs.find((d) => d.match(location.pathname || "/")) || defs[0];
         if (!def) return null;
@@ -252,5 +259,5 @@
         return !!byId.get(id || current)?.main;
     }
 
-    T.spaces = { init, define, go, syncFromPath, space, spaceOfPath, ownsWindow, noteUrl, paneOf, hasMain, setBadge };
+    T.spaces = { init, define, go, syncFromPath, prebuildFromPath, space, spaceOfPath, ownsWindow, noteUrl, paneOf, hasMain, setBadge };
 })(window.Taby);

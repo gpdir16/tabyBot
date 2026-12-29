@@ -72,5 +72,6 @@
         showList: C.showMobileList,
         syncRoute: C.render,
         expand: C.expandSidebar,
+        reloadPrefs: C.reloadPrefs,
     };
 })(window.Taby);

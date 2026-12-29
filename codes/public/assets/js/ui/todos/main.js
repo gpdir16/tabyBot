@@ -129,6 +129,7 @@
     }
 
     function init() {
+        C.loadPrefs?.();
         const closeHandPop = () => {
             C.handPopFor = null;
             C.rebuild();
@@ -187,5 +188,13 @@
         isOpen: C.isOpen,
         addFromComposer: C.addFromComposer,
         describeDue,
+        reloadPrefs: () => {
+            C.loadPrefs?.();
+            if (C.isOpen()) C.rebuild();
+        },
+        preload: () => {
+            page.setAttribute("aria-label", t("todos"));
+            C.build();
+        },
     };
 })(window.Taby);

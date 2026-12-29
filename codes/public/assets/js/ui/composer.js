@@ -28,6 +28,7 @@
     const drafts = new Map();
     const HOME_DRAFT = "__home__";
 
+    let draftTimer = 0;
     let growPending = false;
     function grow() {
         if (input.offsetParent === null) {
@@ -477,17 +478,35 @@
         }
     }
 
+    function flushDraft() {
+        if (draftTimer) {
+            clearTimeout(draftTimer);
+            draftTimer = 0;
+        }
+        if (!draftId) return;
+        const d = drafts.get(draftId);
+        if (d) writeStoredDraft(draftId, d.text);
+    }
+
     function saveDraft() {
         if (!draftId) return;
         drafts.set(draftId, { text: input.value, attachments: attachments.slice() });
-        writeStoredDraft(draftId, input.value);
+        if (draftTimer) return;
+        draftTimer = setTimeout(() => {
+            draftTimer = 0;
+            const key = draftId;
+            const d = drafts.get(key);
+            if (d) writeStoredDraft(key, d.text);
+        }, 250);
     }
 
     function loadDraft(id) {
         const key = id || HOME_DRAFT;
         if (draftId === key) return;
-        if (draftId) saveDraft();
-        else if (input.value || attachments.length) {
+        if (draftId) {
+            saveDraft();
+            flushDraft();
+        } else if (input.value || attachments.length) {
             drafts.set(key, { text: input.value, attachments: attachments.slice() });
         }
         draftId = key;
@@ -688,6 +707,11 @@
             }
         }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
 
+        window.addEventListener("pagehide", flushDraft);
+        document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "hidden") flushDraft();
+        });
+
         grow();
         updateSendState();
     }
@@ -701,5 +725,12 @@
         saveDraft();
     }
 
-    T.composer = { init, setValue, syncMode, startEdit, cancelEdit, endEdit };
+    function reloadDraft() {
+        if (!draftId) return;
+        const key = draftId;
+        draftId = null;
+        loadDraft(key);
+    }
+
+    T.composer = { init, setValue, syncMode, startEdit, cancelEdit, endEdit, reloadDraft };
 })(window.Taby);

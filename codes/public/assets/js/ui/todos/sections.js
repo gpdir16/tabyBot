@@ -57,12 +57,17 @@
 
     const AGENT_OPEN_KEY = "tabybot.todos.agentOpenCollapsed";
 
-    let agentOpenCollapsed = false;
+    let agentOpenCollapsed = null;
 
-    try {
-        agentOpenCollapsed = localStorage.getItem(AGENT_OPEN_KEY) === "1";
-    } catch {
-        // 저장소를 쓸 수 없는 환경(사생활 보호 모드 등)에서는 저장하지 않고 넘어간다
+    function agentOpenCollapsedValue() {
+        if (agentOpenCollapsed === null) {
+            try {
+                agentOpenCollapsed = localStorage.getItem(AGENT_OPEN_KEY) === "1";
+            } catch {
+                agentOpenCollapsed = false;
+            }
+        }
+        return agentOpenCollapsed;
     }
 
     function agentsSectionEl(agentOpen, agentDone, jobsOpen, jobsDone) {
@@ -78,7 +83,7 @@
             return sec;
         }
         if (agentOpen.length) {
-            const collapsed = agentOpenCollapsed;
+            const collapsed = agentOpenCollapsedValue();
             const head = T.h(
                 "button",
                 { type: "button", class: `td-done-btn td-sub-head${collapsed ? "" : " open"}`, "aria-expanded": String(!collapsed) },
@@ -152,13 +157,16 @@
     const OWNER_KEY = "tabybot.todos.ownerFilter";
     let view = "list";
     let ownerFilter = "mine";
-    try {
-        if (localStorage.getItem(VIEW_KEY) === "calendar") view = "calendar";
-        const savedOwner = localStorage.getItem(OWNER_KEY);
-        if (savedOwner === "mine" || savedOwner === "agents") ownerFilter = savedOwner;
-    } catch {
-        // 저장소를 쓸 수 없는 환경(사생활 보호 모드 등)에서는 저장하지 않고 넘어간다
-    }
+    C.loadPrefs = () => {
+        try {
+            view = localStorage.getItem(VIEW_KEY) === "calendar" ? "calendar" : "list";
+            const savedOwner = localStorage.getItem(OWNER_KEY);
+            ownerFilter = savedOwner === "mine" || savedOwner === "agents" ? savedOwner : "mine";
+        } catch {
+            view = "list";
+            ownerFilter = "mine";
+        }
+    };
 
     function effectiveOwner() {
         return state.state.settings?.userTodosEnabled === false ? "agents" : ownerFilter;

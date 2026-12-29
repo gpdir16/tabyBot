@@ -10,6 +10,7 @@
     let putChain = Promise.resolve();
 
     const TABS = [
+        "local",
         "general",
         "migration",
         "generation",

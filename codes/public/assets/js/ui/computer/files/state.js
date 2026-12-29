@@ -47,7 +47,10 @@
             return fallback;
         }
     }
-    F.prefs = readPrefs();
+    F.prefs = { sort: "name", order: "asc", hidden: false };
+    F.loadPrefs = () => {
+        F.prefs = readPrefs();
+    };
     F.savePrefs = () => {
         try {
             localStorage.setItem(PREFS_KEY, JSON.stringify(F.prefs));
